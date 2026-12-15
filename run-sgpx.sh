@@ -15,7 +15,15 @@ mkdir -p "$PKG" "$BUILD/home"
 ln -sfn "$SG11/smokinguns/sg_pak0.pk3"          "$PKG/sg-pak0.pk3"
 ln -sfn "$SG11/smokinguns/included_fanpak0.pk3" "$PKG/included-fanpak0.pk3"
 ln -sfn "$SG11/baseq3/pak0.pk3"                 "$PKG/baseq3.pak0.pk3"
-ln -sfn "$REPO/pkg/smokinguns/sgpx_src.dpkdir"  "$PKG/sgpx_src.dpkdir"
+# The dpkdir links the files of the repository and the NaCl modules of package-sgpx.sh. On a
+# server without cheats the client resets vm.cgame.type and loads cgame-amd64.nexe from it.
+SRC=$PKG/sgpx_src.dpkdir
+[ -L "$SRC" ] && rm "$SRC"
+mkdir -p "$SRC"
+for f in "$REPO/pkg/smokinguns/sgpx_src.dpkdir"/*; do ln -sfn "$f" "$SRC/$(basename "$f")"; done
+for f in "$REPO"/build/nacl/*-stripped.nexe; do
+  [ -e "$f" ] && ln -sfn "$f" "$SRC/$(basename "$f" -stripped.nexe).nexe"
+done
 
 # Copy the images whose names Daemon refuses under the names of scripts/sgpx_names.shader.
 DPK=$REPO/pkg/smokinguns/sgpx_src.dpkdir

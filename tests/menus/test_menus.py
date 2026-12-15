@@ -629,6 +629,17 @@ def test_package_joins_server_without_cheats(client):
 		client.screenshot(os.path.join(SHOTS, "package_ingame.png"))
 
 
+def test_local_game_without_cheats(client):
+	# Create Server starts a local game with map, without cheats. The client then resets
+	# vm.cgame.type and loads the NaCl cgame, which run-sgpx.sh links into the dpkdir.
+	client.wait_menu("main")
+	client.cmd("set g_gametype 0")
+	client.cmd("map dm_fort")
+	in_game(client)
+	expect(cvar(client, "sv_cheats") == "0", "the server has cheats")
+	expect(re.search(r"Loading VM module cgame-\w+\.nexe", client.log_text()), "the client did not load the NaCl cgame")
+
+
 def test_server_console_say_reaches_players(client):
 	# An admin talks to the players with say on the server console, here through rcon.
 	# Daemon calls the rconPassword of 1.1 rcon.server.password and rcon.client.password.
