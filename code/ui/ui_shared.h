@@ -421,6 +421,7 @@ qboolean PC_Script_Parse(int handle, const char **out);
 int Menu_Count( void );
 void Menu_New(int handle);
 void Menu_PaintAll( void );
+const char *UI_DaemonCvarName( const char *name );
 void Menu_UpdatePosition(menuDef_t *menu);
 menuDef_t *Menus_ActivateByName(const char *p);
 void Menu_Reset( void );

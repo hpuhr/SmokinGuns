@@ -125,6 +125,29 @@ def test_quit_credits_play_their_video(client):
 	expect(changed is not None, "the credits video does not move")
 
 
+def test_options_menu_sets_renamed_engine_cvars(client):
+	# Daemon renamed engine cvars that the 1.1 menus set, such as s_muteWhenUnfocused.
+	# The UI sets Daemon's cvars in their place (UI_DaemonCvarName).
+	renamed = {"s_muteWhenUnfocused": "audio.muteWhenUnfocused", "com_maxfpsUnfocused": "common.framerate.maxUnfocused",
+		"r_dynamiclight": "r_drawDynamicLights"}
+	client.wait_menu("main")
+	client.click("main.menu", "settings_button")
+	client.wait_menu("setup_menu")
+	client.click("settings.menu", "gameoptions")
+	client.wait_menu("options_menu")
+	# The items are Yes/No, so a second click switches back. Daemon shows a bool as on or off,
+	# and r_drawDynamicLights is on by default.
+	def value(name):
+		return {"on": "1", "off": "0"}.get(cvar(client, name), cvar(client, name))
+	for old, new in renamed.items():
+		before = value(new)
+		client.click("settings_options.menu", "cvar:" + old)
+		after = value(new)
+		expect(after != before, f"the {old} item did not change {new}: {before} -> {after}")
+		client.click("settings_options.menu", "cvar:" + old)
+		expect(value(new) == before, f"a second click on {old} did not set {new} back to {before}")
+
+
 def test_join_lan_server_from_browser(client):
 	with Server(hostname="sgui-lan-test") as server:
 		client.wait_menu("main")

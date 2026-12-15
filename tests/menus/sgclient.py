@@ -50,30 +50,34 @@ def menu_rects(menu_file):
 	"""Return {key: (x, y, w, h)} in 640x480 screen units for the items of one .menu file.
 
 	The key is the item name, and also "cvar:<cvar>" for items with a cvar, such as the bind
-	items ("cvar:+forward"). Item rects are relative to the menu rect. When two items share
+	items ("cvar:+forward"). Item rects are relative to the menu rect, except in a fullscreen menu. When two items share
 	a key, the first one wins.
 	"""
 	with zipfile.ZipFile(SG_PAK) as pak:
 		text = pak.read("ui/" + menu_file).decode("latin-1")
 	text = re.sub(r"//[^\n]*", "", text)
+	defines = dict(re.findall(r"^#define\s+(\w+)\s+(\S+)", text, re.M))
 	items = []
-	menu_x = menu_y = 0.0
+	menu = {"x": 0.0, "y": 0.0}
 	item = None
 	for line in text.splitlines():
 		words = line.split()
 		if not words:
 			continue
 		if words[0] == "menuDef":
+			menu = {"x": 0.0, "y": 0.0}
 			item = None
 		elif words[0] == "itemDef":
-			item = {}
+			item = {"menu": menu}
 			items.append(item)
 		elif words[0] in ("name", "cvar") and len(words) > 1 and item is not None:
 			item.setdefault(words[0], words[1].strip('"'))
+		elif words[0] == "fullscreen" and item is None:
+			menu["fullscreen"] = words[1:2] == ["1"]
 		elif words[0] == "rect" and len(words) >= 5:
-			x, y, w, h = (float(v) for v in words[1:5])
+			x, y, w, h = (float(defines.get(v, v)) for v in words[1:5])
 			if item is None:
-				menu_x, menu_y = x, y
+				menu["x"], menu["y"] = x, y
 			else:
 				item.setdefault("rect", (x, y, w, h))
 	rects = {}
@@ -81,9 +85,13 @@ def menu_rects(menu_file):
 		if "rect" not in item:
 			continue
 		x, y, w, h = item["rect"]
+		# the UI draws a fullscreen menu at 0 0 640 480, whatever its rect says
+		menu = item["menu"]
+		if not menu.get("fullscreen"):
+			x, y = x + menu["x"], y + menu["y"]
 		for key in (item.get("name"), "cvar:" + item["cvar"] if "cvar" in item else None):
 			if key and key not in rects:
-				rects[key] = (x + menu_x, y + menu_y, w, h)
+				rects[key] = (x, y, w, h)
 	return rects
 
 

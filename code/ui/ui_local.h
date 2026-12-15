@@ -1130,7 +1130,7 @@ typedef struct postGameInfo_s {
 #define trap_Cmd_ExecuteText(when, text) trap_SendConsoleCommand(text) // DAEMON_TODO2 this is always EXEC_APPEND
 inline void trap_Cvar_SetValue(const char* var, float val) {
 	//DAEMON_TODO4 changed semantics a tiny bit
-	Cvar::SetValue(var, Str::Format("%g", val));
+	Cvar::SetValue(UI_DaemonCvarName(var), Str::Format("%g", val));
 }
 inline void trap_GetConfigString(int cs, char* buf, int size) {
 	extern const char* CG_ConfigString(int cs);

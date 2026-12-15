@@ -4979,6 +4979,25 @@ static void UI_Pause(qboolean b) {
 	}
 }
 
+// the menus use the cvar names of 1.1
+static void UI_SetCVar(const char *name, const char *value) {
+	trap_Cvar_Set(UI_DaemonCvarName(name), value);
+}
+
+static void UI_GetCVarString(const char *name, char *buffer, int size) {
+	trap_Cvar_VariableStringBuffer(UI_DaemonCvarName(name), buffer, size);
+}
+
+// Daemon shows a bool cvar as on or off, which atof reads as 0
+static float UI_GetCVarValue(const char *name) {
+	char value[MAX_CVAR_VALUE_STRING];
+	trap_Cvar_VariableStringBuffer(UI_DaemonCvarName(name), value, sizeof(value));
+	if (!Q_stricmp(value, "on")) {
+		return 1;
+	}
+	return atof(value);
+}
+
 static int UI_PlayCinematic(const char *name, float x, float y, float w, float h) {
 	return trap_CIN_PlayCinematic(name, x, y, w, h, (CIN_loop | CIN_silent));
 }
@@ -5111,9 +5130,9 @@ void _UI_Init(const WindowConfig & wc) {
 	uiInfo.uiDC.ownerDrawVisible = &UI_OwnerDrawVisible;
 	uiInfo.uiDC.runScript = &UI_RunMenuScript;
 	uiInfo.uiDC.getTeamColor = &UI_GetTeamColor;
-	uiInfo.uiDC.setCVar = trap_Cvar_Set;
-	uiInfo.uiDC.getCVarString = trap_Cvar_VariableStringBuffer;
-	uiInfo.uiDC.getCVarValue = trap_Cvar_VariableValue;
+	uiInfo.uiDC.setCVar = UI_SetCVar;
+	uiInfo.uiDC.getCVarString = UI_GetCVarString;
+	uiInfo.uiDC.getCVarValue = UI_GetCVarValue;
 	uiInfo.uiDC.drawTextWithCursor = &Text_PaintWithCursor;
 	uiInfo.uiDC.setOverstrikeMode = &trap_Key_SetOverstrikeMode;
 	uiInfo.uiDC.getOverstrikeMode = &trap_Key_GetOverstrikeMode;
