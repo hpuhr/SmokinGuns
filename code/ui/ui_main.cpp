@@ -720,12 +720,44 @@ int frameCount = 0;
 int startTime;
 
 #define	UI_FPS_FRAMES	4
+// What the UI shows for each connection state. In ioquake3 the engine
+// called UI_SET_ACTIVE_MENU and UI_DRAW_CONNECT_SCREEN. Daemon only reports
+// the connection state, so the UI switches when the state changes.
+enum class uiScreen_t { NONE, MAIN, CONNECT, GAME };
+
+static uiScreen_t UI_ScreenForState( connstate_t state ) {
+	switch ( state ) {
+	case connstate_t::CA_UNINITIALIZED:
+	case connstate_t::CA_DISCONNECTED:
+		return uiScreen_t::MAIN;
+	case connstate_t::CA_ACTIVE:
+		return uiScreen_t::GAME;
+	default:
+		return uiScreen_t::CONNECT;
+	}
+}
+
+static void UI_UpdateScreen( connstate_t state ) {
+	static uiScreen_t current = uiScreen_t::NONE;
+	uiScreen_t next = UI_ScreenForState( state );
+
+	if ( next != current ) {
+		current = next;
+		// the in-game menus close when a map starts; the main menu opens when the game ends
+		_UI_SetActiveMenu( next == uiScreen_t::MAIN ? UIMENU_MAIN : UIMENU_NONE );
+	}
+	if ( current == uiScreen_t::CONNECT ) {
+		UI_DrawConnectScreen( qfalse );
+	}
+}
+
 void _UI_Refresh( int realtime, cgClientState_t cstate )
 {
 	static int index;
 	static int	previousTimes[UI_FPS_FRAMES];
 
 	uiInfo.cstate = cstate;
+	UI_UpdateScreen( cstate.connState );
 
 	//if ( !( trap_Key_GetCatcher() & KEYCATCH_UI ) ) {
 	//	return;
@@ -5122,8 +5154,6 @@ void _UI_Init(const WindowConfig & wc) {
 
 	trap_Cvar_Set("ui_actualNetGameType", va("%d", uiInfo.gameTypes[ui_netGameType.integer].gtEnum));
 
-	// DAEMON_TODO1 I added this previously to see the main menu but it won't go away when the map starts
-	//_UI_SetActiveMenu(UIMENU_MAIN);
 }
 
 
@@ -5440,7 +5470,7 @@ to prevent it from blinking away too rapidly on local or lan games.
 */
 void UI_DrawConnectScreen( qboolean overlay ) {
 	const char			*s;
-	uiClientState_t	cstate;
+	const cgClientState_t	&cstate = uiInfo.cstate;
 	char			info[MAX_INFO_VALUE];
 	char text[256];
 	float centerPoint, yStart, scale;
@@ -5459,11 +5489,6 @@ void UI_DrawConnectScreen( qboolean overlay ) {
 	} else {
 		return;
 	}
-
-#ifdef DAEMON_TODO2
-	// see what information we should display
-	trap_GetClientState( &cstate );
-#endif
 
 	info[0] = '\0';
 	trap_GetConfigString( CS_SERVERINFO, info, sizeof(info) );
