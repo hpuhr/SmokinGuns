@@ -4850,8 +4850,6 @@ const char *UI_DaemonCvarName( const char *name ) {
 		{ "cg_musicvolume", "audio.volume.music" },
 		{ "r_inGameVideo", "r_video_enabled" },
 		{ "r_dynamiclight", "r_drawDynamicLights" },
-		{ "r_ext_max_anisotropy", "r_ext_texture_filter_anisotropic" },
-		{ "r_ext_multisample", "r_MSAA" },
 	};
 	for ( const auto &names : renamed ) {
 		if ( !Q_stricmp( name, names[0] ) ) {

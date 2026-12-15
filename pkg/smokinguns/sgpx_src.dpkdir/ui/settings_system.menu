@@ -274,9 +274,10 @@ itemDef {
 	itemDef {
 		name graphics
 		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "GL Extensions:"
-		cvar "r_allowExtensions"
+		type ITEM_TYPE_MULTI
+		text "Anisotropic Filtering:"
+		cvar "r_ext_texture_filter_anisotropic"
+		cvarFloatList { "Off" 0 "2x" 2 "4x" 4 "8x" 8 "16x" 16 }
 		rect 352 30 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 160
@@ -284,126 +285,6 @@ itemDef {
 		textscale .28
 		forecolor 1 1 1 1
 		visible 0
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "Compress Textures:"
-		cvar "r_ext_compressed_textures"
-		rect 352 50 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "MultiTexture:"
-		cvar "r_ext_multitexture"
-		rect 352 70 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "Compiled Vertex Array:"
-		cvar "r_ext_compiled_vertex_array"
-		rect 352 90 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "Texture Env Add:"
-		cvar "r_ext_texture_env_add"
-		rect 352 110 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "Anisotropic filtering:"
-		cvar "r_ext_texture_filter_anisotropic"
-		rect 352 130 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_MULTI
-		text "Max Anisotropy:"
-		cvar "r_ext_max_anisotropy"
-		cvarFloatList { "2x" 2 "4x" 4 "6x" 6 "8x" 8 "16x" 16 "24x" 24 "Max" 99999 }
-		rect 352 150 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "Round Images down:"
-		cvar "r_roundImagesDown"
-		rect 352 170 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
 	}
 
 	itemDef {
@@ -411,8 +292,113 @@ itemDef {
 		group grpOpenGLExt
 		type ITEM_TYPE_MULTI
 		text "Anti-aliasing:"
-		cvar "r_ext_multisample"
-		cvarFloatList { "None" 0 "2x" 2 "4x" 4 }
+		cvar "r_MSAA"
+		cvarFloatList { "Off" 0 "2x" 2 "4x" 4 "8x" 8 }
+		rect 352 50 256 20
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 160
+		textaligny 18
+		textscale .28
+		forecolor 1 1 1 1
+		visible 0
+	}
+
+	itemDef {
+		name graphics
+		group grpOpenGLExt
+		type ITEM_TYPE_YESNO
+		text "FXAA:"
+		cvar "r_FXAA"
+		rect 352 70 256 20
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 160
+		textaligny 18
+		textscale .28
+		forecolor 1 1 1 1
+		visible 0
+	}
+
+	itemDef {
+		name graphics
+		group grpOpenGLExt
+		type ITEM_TYPE_YESNO
+		text "Ambient Occlusion:"
+		cvar "r_SSAO"
+		rect 352 90 256 20
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 160
+		textaligny 18
+		textscale .28
+		forecolor 1 1 1 1
+		visible 0
+	}
+
+	itemDef {
+		name graphics
+		group grpOpenGLExt
+		type ITEM_TYPE_YESNO
+		text "HDR Rendering:"
+		cvar "r_highPrecisionRendering"
+		rect 352 110 256 20
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 160
+		textaligny 18
+		textscale .28
+		forecolor 1 1 1 1
+		visible 0
+	}
+
+	itemDef {
+		name graphics
+		group grpOpenGLExt
+		type ITEM_TYPE_YESNO
+		text "Tone Mapping:"
+		cvar "r_toneMapping"
+		rect 352 130 256 20
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 160
+		textaligny 18
+		textscale .28
+		forecolor 1 1 1 1
+		visible 0
+	}
+
+	itemDef {
+		name graphics
+		group grpOpenGLExt
+		type ITEM_TYPE_YESNO
+		text "Color Grading:"
+		cvar "r_colorGrading"
+		rect 352 150 256 20
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 160
+		textaligny 18
+		textscale .28
+		forecolor 1 1 1 1
+		visible 0
+	}
+
+	itemDef {
+		name graphics
+		group grpOpenGLExt
+		type ITEM_TYPE_YESNO
+		text "Real-time Lights:"
+		cvar "r_realtimeLighting"
+		rect 352 170 256 20
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 160
+		textaligny 18
+		textscale .28
+		forecolor 1 1 1 1
+		visible 0
+	}
+
+	itemDef {
+		name graphics
+		group grpOpenGLExt
+		type ITEM_TYPE_YESNO
+		text "Heat Haze:"
+		cvar "r_heatHaze"
 		rect 352 190 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 160
@@ -420,16 +406,14 @@ itemDef {
 		textscale .28
 		forecolor 1 1 1 1
 		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
 	}
 
 	itemDef {
 		name graphics
 		group grpOpenGLExt
 		type ITEM_TYPE_YESNO
-		text "Simple Mipmaps:"
-		cvar "r_simpleMipMaps"
+		text "Bloom:"
+		cvar "r_bloom"
 		rect 352 210 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 160
@@ -437,338 +421,36 @@ itemDef {
 		textscale .28
 		forecolor 1 1 1 1
 		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "Ignore FastPath:"
-		cvar "r_ignoreFastPath"
-		rect 352 230 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "GreyScale filtering:"
-		cvar "r_greyscale"
-		rect 352 250 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
 	}
 
 	itemDef {
 		name graphics
 		group grpOpenGLExt
 		type ITEM_TYPE_BUTTON
-		text "Reset extensions to default"
+		text "Reset to default"
 		rect 352 270 256 20
 		textalign ITEM_ALIGN_RIGHT
-		textalignx 220
+		textalignx 200
 		textaligny 18
 		textscale .28
 		forecolor 1 1 1 0.5
 		visible 0
 		action {
-			setcvar r_allowExtensions					1
-			setcvar r_ext_compressed_textures			0
-			setcvar r_ext_multitexture					1
-			setcvar r_ext_compiled_vertex_array			1
-			setcvar r_ext_texture_env_add				1
-			setcvar r_ext_texture_filter_anisotropic	0
-			setcvar r_ext_max_anisotropy				2
-			setcvar r_roundImagesDown					1
-			setcvar r_ext_multisample					0
-			setcvar r_simpleMipMaps						1
-			setcvar r_ignoreFastPath					1
-			setcvar r_greyscale							0
-			setcvar r_ext_framebuffer					0
-			setcvar r_ext_framebuffer_bloom				0
-			setcvar r_ext_framebuffer_bloom_sharpness	0.75
-			setcvar r_ext_framebuffer_bloom_brightness	0.85
-			setcvar r_ext_framebuffer_rotoscope			0
-			setcvar r_ext_framebuffer_rotoscope_zedge	0
+			setcvar r_ext_texture_filter_anisotropic 16
+			setcvar r_MSAA 4
+			setcvar r_FXAA 0
+			setcvar r_SSAO 1
+			setcvar r_highPrecisionRendering 1
+			setcvar r_toneMapping 1
+			setcvar r_colorGrading 1
+			setcvar r_realtimeLighting 1
+			setcvar r_heatHaze 1
+			setcvar r_bloom 0
 		}
-		cvartest "r_allowExtensions"
-		disableCvar { "0" }
 	}
 
 //  Effects //
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "FrameBuffer:"
-		cvar "r_ext_framebuffer"
-		rect 352 30 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 140
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		text "Bloom"
-		rect 352 50 256 20
-		textalign ITEM_ALIGN_CENTER
-		textalignx 140
-		textaligny 18
-		textscale .28
-		forecolor 1 .75 0 1
-		visible 0
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "Bloom effect:"
-		cvar "r_ext_framebuffer_bloom"
-		rect 352 70 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 140
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_ext_framebuffer"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		type ITEM_TYPE_MULTI
-		text "Blur size:"
-		cvar "r_ext_framebuffer_blur_size"
-		cvarFloatList { "2" 2 "4" 4 "8" 8 "16" 16 "32" 32 "64" 64 "128" 128 "256" 256 "512" 512 "1024" 1024 }
-		rect 352 90 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 140
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_ext_framebuffer"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		type ITEM_TYPE_MULTI
-		text "Blur samples:"
-		cvar "r_ext_framebuffer_blur_samples"
-		cvarFloatList { "5" 5 "7" 7 "9" 9 }
-		rect 352 110 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 140
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_ext_framebuffer"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		type ITEM_TYPE_SLIDER
-		text "Blur amount:"
-		cvarfloat "r_ext_framebuffer_blur_amount" 7 1 128
-		rect 352 136 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 140
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_ext_framebuffer"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		type ITEM_TYPE_SLIDER
-		text "Bloom sharpness:"
-		cvarfloat "r_ext_framebuffer_bloom_sharpness" 0.75 0 1
-		rect 352 156 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 140
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_ext_framebuffer"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		type ITEM_TYPE_SLIDER
-		text "Bloom brightness:"
-		cvarfloat "r_ext_framebuffer_bloom_brightness" 0.85 0 1
-		rect 352 176 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 140
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_ext_framebuffer"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		text "Rotoscope"
-		rect 352 190 256 20
-		textalign ITEM_ALIGN_CENTER
-		textalignx 140
-		textaligny 18
-		textscale .28
-		forecolor 1 .75 0 1
-		visible 0
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "Rotoscope effect:"
-		cvar "r_ext_framebuffer_rotoscope"
-		rect 352 210 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 140
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_ext_framebuffer"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "Rotoscope on depth edge:"
-		cvar "r_ext_framebuffer_rotoscope_zedge"
-		rect 322 230 286 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 170
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "r_ext_framebuffer"
-		disableCvar { "0" }
-	}
-
-	itemDef {
-		name effects
-		group grpOpenGLExt
-		type ITEM_TYPE_BUTTON
-		text "Reset framebuffer effects to default"
-		rect 352 270 256 20
-		textalign ITEM_ALIGN_CENTER
-		textalignx 120
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 0.5
-		visible 0
-		action {
-			setcvar r_ext_framebuffer					0
-			setcvar r_ext_framebuffer_bloom				0
-			setcvar r_ext_framebuffer_blur_size			256
-			setcvar r_ext_framebuffer_blur_amount		7
-			setcvar r_ext_framebuffer_blur_samples		9
-			setcvar r_ext_framebuffer_bloom_sharpness	0.75
-			setcvar r_ext_framebuffer_bloom_brightness	0.85
-			setcvar r_ext_framebuffer_rotoscope			0
-			setcvar r_ext_framebuffer_rotoscope_zedge	0
-		}
-		cvartest "r_ext_framebuffer"
-		disableCvar { "0" }
-	}
-
 // Bottom buttons //
-itemDef {
-	name effects
-	text "OpenGL extensions"
-	type 1
-	group grpOpenGLExt
-	textscale .3
-	style WINDOW_STYLE_FILLED
-	background "ui/wq3_assets/button.tga"
-	rect 280 294 150 26
-	textalign 1
-	textalignx 75
-	textaligny 20
-	forecolor 1 1 1 1
-	backcolor 1 1 1 1
-	visible 1
-	action { play "sound/misc/menu3.wav" ; hide grpOpenGLExt ; show graphics }
-	mouseEnter { show ctr_effects_alt }
-	mouseExit { hide ctr_effects_alt }
-	}
-itemDef {
-	name graphics
-	text "Other effects"
-	type 1
-	group grpOpenGLExt
-	textscale .3
-	style WINDOW_STYLE_FILLED
-	background "ui/wq3_assets/button.tga"
-	rect 280 294 150 26
-	textalign 1
-	textalignx 75
-	textaligny 20
-	forecolor 1 1 1 1
-	backcolor 1 1 1 1
-	visible 1
-	action { play "sound/misc/menu3.wav" ; hide grpOpenGLExt ; show effects }
-	mouseEnter { show ctr_effects_alt }
-	mouseExit { hide ctr_effects_alt }
-	cvartest "r_allowExtensions"
-	disableCvar { "0" }
-	}
-itemDef {
-	name ctr_effects_alt
-	group grpControlbutton
-	style WINDOW_STYLE_SHADER
-	background "ui/wq3_assets/button_selected.tga"
-	rect 280 294 150 26
-	visible 0
-	decoration
-	}
-
 itemDef {
 	name graphics
 	text "Apply"

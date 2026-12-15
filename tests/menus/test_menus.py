@@ -167,6 +167,32 @@ def click_slider(client, menu_file, item, fraction):
 	client.click_at(x + 128 + 8 + fraction * 96, y + h / 2)
 
 
+def test_system_menu_sets_daemon_rendering(client):
+	# The 1.1 System menus set GL extension and framebuffer effect cvars that Daemon lacks. Both
+	# now show Daemon's rendering settings in their place.
+	for menu_file in ("settings_system.menu", "ingame_system.menu"):
+		dead = [c for c in menu_rects(menu_file) if re.match(r"cvar:(r_allowExtensions|r_ext_(?!texture_filter))", c)]
+		expect(not dead, f"{menu_file} still sets {dead}")
+	open_system_tab(client, "ctr_graphics")
+	rendering = [c[5:] for c, (x, y, w, h) in menu_rects("settings_system.menu").items()
+		if c.startswith("cvar:") and x == 352]
+	expect(len(rendering) == 10, f"the Rendering column has {rendering}")
+	for name in rendering:
+		start = len(client.log_text())
+		client.cmd(name)
+		client.wait_log(rf'"{name}" - |Unknown command|unknown', start=start)
+		expect("nknown" not in client.log_text()[start:], f"Daemon has no cvar {name}")
+	# Daemon applies most of them at the next vid_restart, which Apply runs
+	for item, expected in (("cvar:r_bloom", "1"), ("cvar:r_MSAA", "8")):
+		client.click("settings_system.menu", item)
+		start = len(client.log_text())
+		client.cmd(item[5:])
+		line = client.wait_log(rf'"{item[5:]}" - [^\n]*', start=start).group(0)
+		values = re.findall(r'(?:^"\w+" - |latched value )"([^"^]*)', line)
+		expect(expected in values, f"{item} is {values} after a click")
+	client.screenshot(os.path.join(SHOTS, "system_rendering.png"))
+
+
 def test_system_menu_sets_the_volume(client):
 	# The menus set s_volume and s_musicvolume (cg_musicvolume in the 1.1 pak), which Daemon
 	# calls audio.volume.effects and audio.volume.music (UI_DaemonCvarName).
