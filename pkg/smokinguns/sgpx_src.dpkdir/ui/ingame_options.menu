@@ -196,6 +196,22 @@ itemDef {
       		forecolor 1 1 1 1
       		visible 1 
     		}
+
+	itemDef {
+		name options
+		group grpOptions
+		type ITEM_TYPE_MULTI
+		text "Limit FPS:"
+		cvar "common.framerate.max"
+		cvarFloatList { "30" 30 "60" 60 "120" 120 "144" 144 "240" 240 "Off" 0 }
+		rect ROW1 270 192 18
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 128
+		textaligny 20
+		textscale .28
+		forecolor 1 1 1 1
+		visible 1
+	}
 	
 
 // PERFORMANCE
