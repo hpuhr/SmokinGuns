@@ -780,9 +780,15 @@ def test_new_player_sees_fps_with_a_limit_of_120(client):
 
 
 def test_fps_counter_is_readable(client):
-	# The FPS counter changed its number each frame, so it flickered. It shows the frames of
-	# the last half second now, so over 3 seconds it changes at most 6 times.
+	# The FPS counter changed its number each frame, so it flickered, and from 100 fps its
+	# number left the screen. It shows the frames of the last half second now, so over 3 seconds
+	# it changes at most 6 times, and it leaves room for three digits.
+	from PIL import ImageGrab
 	client.wait_menu("main")
+	for name in ("r_MSAA", "r_SSAO", "common.framerate.max"):   # for a frame rate near 100
+		client.cmd(f"set {name} 0")
+	client.cmd("vid_restart")
+	time.sleep(3)
 	client.cmd("set g_gametype 0")
 	client.cmd("devmap dm_fort")
 	in_game(client)
@@ -790,16 +796,19 @@ def test_fps_counter_is_readable(client):
 	time.sleep(1.5)
 	client.cmd("-lookdown")
 	time.sleep(1)
-	from PIL import ImageGrab
 	changes, last, samples, start = 0, None, 0, time.time()
 	while time.time() - start < 3:
-		# the counter at x 585 of 640, in the top right corner
-		corner = ImageGrab.grab(bbox=(936, 0, 1024, 60), xdisplay=client.env["DISPLAY"]).tobytes()
-		changes += last is not None and corner != last
+		corner = ImageGrab.grab(bbox=(824, 0, 1024, 60), xdisplay=client.env["DISPLAY"])
+		changes += last is not None and corner.tobytes() != last.tobytes()
 		last, samples = corner, samples + 1
 		time.sleep(0.05)
+	last.save(os.path.join(SHOTS, "fps_corner.png"))
 	expect(samples > 30, f"only {samples} samples")
 	expect(changes <= 6, f"the FPS counter changed {changes} times in 3 seconds")
+	# the white text keeps 8 of 640 units, 12 pixels, away from the right edge
+	edge = [p for p in last.crop((200 - 12, 0, 200, 60)).getdata() if min(p[:3]) > 200]
+	expect(not edge, f"the FPS counter reaches the right edge of the screen: {len(edge)} pixels")
+	expect([p for p in last.getdata() if min(p[:3]) > 200], "no FPS counter in the corner")
 
 
 def test_new_player_has_maximum_quality(client):

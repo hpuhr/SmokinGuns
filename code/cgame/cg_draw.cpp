@@ -732,8 +732,9 @@ static float CG_DrawFPS( float y ) {
 	}
 
 	float color[] = {1.0f,1.0f,1.0f,1.0f};
-	const char *s = va( "%ifps", fps );
-	CG_Text_Paint(585, y + 5 + BIGCHAR_HEIGHT, 0.4f, color, s, 0, 0, 3);
+	// room for three digits, so that the text neither moves nor leaves the screen
+	int x = 640 - 8 - CG_Text_Width( "FPS: 000", 0.4f, 0 );
+	CG_Text_Paint( x, y + 5 + BIGCHAR_HEIGHT, 0.4f, color, va( "FPS: %i", fps ), 0, 0, 3 );
 
 	return y + BIGCHAR_HEIGHT + 4;
 }
