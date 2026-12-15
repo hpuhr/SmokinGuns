@@ -1,6 +1,7 @@
 #!/bin/sh
 # Smoke-test every game mode of the Daemon port on dedicated servers with bots.
 # Each scenario runs headless for $SECS seconds in its own homepath and port, all in parallel.
+# The joins column counts "connected" messages: bots that stay over a map_restart do not join again.
 # Result per scenario: "survived" (still running at the timeout), "GAME STOPPED" (the game module
 # stopped with an error but the server process kept running), or the exit code and signal.
 # Logs: build/sgpx/modetest/<scenario>.log
@@ -16,6 +17,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"
 # name|gametype|map|extra commands (Daemon's "delay"; give each word separately, never quoted)
 SCENARIOS='
 ffa|0|dm_fort|
+ffa-warmup|0|dm_fort|+set g_doWarmup 1 +set g_warmup 20 +delay 2s map_restart
 duel|1|du_highnoon|
 tdm|3|dm_fort|
 rtp|4|dm_fort|
@@ -51,11 +53,12 @@ $SCENARIOS
 EOF
 wait
 
-printf '%-18s %-22s %-8s %-6s %-10s %s\n' scenario result rounds errors gametypes last-map
+printf '%-18s %-22s %-8s %-6s %-6s %-10s %s\n' scenario result rounds errors joins gametypes last-map
 for r in "$OUT"/*.result; do
 	name=$(basename "$r" .result); log=$OUT/$name.log
 	rounds=$(grep -c '^Round ' "$log")
 	errs=$(grep -ciE 'error|fatal|assert|segmentation|crash' "$log")
+	joins=$(grep -c '^Broadcast: .* connected$' "$log")
 	lastmap=$(grep -o 'mapname\\[a-z_]*' "$log" | tail -1 | cut -d'\' -f2)
 	res=$(cat "$r")
 	# a game module error (G_Error) stops the game, but the server process keeps running
@@ -63,5 +66,5 @@ for r in "$OUT"/*.result; do
 	[ -n "$vmerr" ] && res="GAME STOPPED: ${vmerr#SGame VM: }"
 	# the game type at each map start, from the InitGame lines
 	gametypes=$(grep -o 'g_gametype\\[0-9]' "$log" | cut -d'\' -f2 | tr '\n' ' ')
-	printf '%-18s %-22s %-8s %-6s %-10s %s\n' "$name" "$res" "$rounds" "$errs" "$gametypes" "$lastmap"
+	printf '%-18s %-22s %-8s %-6s %-6s %-10s %s\n' "$name" "$res" "$rounds" "$errs" "$joins" "$gametypes" "$lastmap"
 done

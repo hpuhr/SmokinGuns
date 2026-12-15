@@ -1375,10 +1375,6 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
 
 	ent = &g_entities[ clientNum ];
 
-	if ( isBot && !firstTime ) {
-		return "DAEMON_TODO2: bot reconnect not implemented";
-	}
-
 	trap_GetUserinfo( clientNum, userinfo, sizeof( userinfo ) );
 
 	// IP filtering

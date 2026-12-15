@@ -820,10 +820,8 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 
 	//DAEMON_TODO3 latch
 	if ( trap_Cvar_VariableIntegerValue( "bot_enable" ) ) {
-		// DAEMON_TODO2 with ioq3, in case of a map_restart the bots stay connected and `restart`
-		// is true here. But for this code to work the game VM needs to retain its state. In
-		// Daemon the VM is wiped and reloaded on map_restart. So for now restart=false always
-		// and carried-over bots are rejected in ClientConnect.
+		// Daemon reloads the game module on map_restart, so the bot library always starts
+		// fresh. Bots that stay connected get their state back from the botsession cvars.
 		BotAISetup( restart );
 		BotAILoadMap( restart );
 		G_InitBots( restart );

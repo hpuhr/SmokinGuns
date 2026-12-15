@@ -30,7 +30,7 @@ These results come from `./test-modes.sh 90`. Each scenario ran a dedicated serv
 | Round Teamplay | `dm_fort` | Rounds run. 5 kills. |
 | Bank Robbery | `br_cobber` | Rounds start and bots buy weapons. |
 
-A map change (`map br_durango`) and `map_restart` work in Bank Robbery. Game type votes work: `g_gametype` is latched again, so a new game type starts with the next map or `map_restart`, as in 1.1. A vote from Free for All to Team Deathmatch on `dm_fort` plays Team Deathmatch after `map_restart`. On a `br_` map the map prefix keeps Bank Robbery. `test-modes.sh` prints the game type of each map start. `server_public.cfg` still disables the game type vote, because the other game modes have not been played with people.
+A map change (`map br_durango`) and `map_restart` work in Bank Robbery. Bots stay connected over a `map_restart`, such as the one after a warmup (scenario `ffa-warmup`), and keep their names and slots. The `joins` column of `test-modes.sh` counts the bots that join. Game type votes work: `g_gametype` is latched again, so a new game type starts with the next map or `map_restart`, as in 1.1. A vote from Free for All to Team Deathmatch on `dm_fort` plays Team Deathmatch after `map_restart`. On a `br_` map the map prefix keeps Bank Robbery. `test-modes.sh` prints the game type of each map start. `server_public.cfg` still disables the game type vote, because the other game modes have not been played with people.
 
 The client loads `br_cobber` and draws it correctly with the native game modules.
 
@@ -52,18 +52,17 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 
 1. **Fire and molotovs can make the frame rate very low.** Forum. illwieckz measured 4 to 6 fps with fire and 200 fps without it. slipher saw 30 fps with 5 molotovs and MSAA on. At a low frame rate the game does not read input correctly. Commit `3ab2329` (entityMergable) may fix it, but nobody has confirmed that.
 2. **Movement speed depends on the frame rate.** Forum. A higher client frame rate gives slower acceleration. The bug comes from ioquake3. `server_public.cfg` sets `sv_fps 20` as a workaround.
-3. **Bots leave after a warmup.** Code, not tested. With `g_doWarmup 1`, Free for All and Team Deathmatch maps send `map_restart` after the warmup. Daemon then reconnects the bots, and `ClientConnect` rejects them (`g_client.cpp:1379`). `bot_minplayers` adds new bots with zero scores. Bot state is also not kept over `map_restart` (`g_main.cpp:823`).
-4. **Bots do not dodge dynamite or molotovs.** Code. Without `trap_BotGetSnapshotEntity`, bots never see entity events (`ai_main.cpp:278`).
-5. **Game code cannot save cvars.** Code. `CVAR_ARCHIVE` is defined as 0, so the client forgets settings such as the player model. The server forgets `g_banIPs`, so bans do not persist (`g_main.cpp:244`, rating 1). `CVAR_ROM` is also 0 (`bg_public.h:32`). `vmcvar.cpp` now emulates `CVAR_LATCH` for game cvars such as `g_gametype`, `g_maxGameClients`, `g_maxMoney`, and `g_newShotgunPattern`. `sv_maxclients` is an engine cvar, and the game does not register it. [Daemon#1964](https://github.com/DaemonEngine/Daemon/issues/1964) asks for an ioquake3 compatibility library that would help here.
-6. **Clients do not get `pmove_fixed`, `pmove_msec`, and `sv_fps` from the server.** Code. `CVAR_SYSTEMINFO` was removed (commit `c21911a`).
-7. **Demo recording and playback do not work from the game.** Code. Daemon names the commands `demo_record` and `demo_play`. The UI and cgame still send `record` and `demo` (`cg_servercmds.cpp:451`, `ui_main.cpp:3431`). The demo browser is compiled out.
-8. **The server has no ban commands.** Code. Smokin' Guns 1.1 had `banaddr` and `listbans` in the engine. Daemon has no ban commands.
-9. **The in-game menu assumes that you are client 0.** Code. Daemon has no `trap_GetClientState` (`ui_main.cpp:1980`, rating 2).
-10. **Menus do not pause a local game.** Code. Daemon has no `cl_paused` (`ui_main.cpp:4854`).
-11. **`EXEC_NOW` and `EXEC_INSERT` act like `EXEC_APPEND`.** Code (`g_local.h:1296`, `ui_local.h:1131`).
-12. **Missiles and movers lose `SVF_USE_CURRENT_ORIGIN`.** Code. The flag is defined as 0 (`bg_qsharedcompat.h:399`).
-13. **VoIP does not exist.** Code. Daemon has no VoIP, but the controls menu still binds `+voiprecord`.
-14. **Map download for players without the map is untested.** The maps are legacy pk3 files.
+3. **Bots do not dodge dynamite or molotovs.** Code. Without `trap_BotGetSnapshotEntity`, bots never see entity events (`ai_main.cpp:278`).
+4. **Game code cannot save cvars.** Code. `CVAR_ARCHIVE` is defined as 0, so the client forgets settings such as the player model. The server forgets `g_banIPs`, so bans do not persist (`g_main.cpp:244`, rating 1). `CVAR_ROM` is also 0 (`bg_public.h:32`). `vmcvar.cpp` now emulates `CVAR_LATCH` for game cvars such as `g_gametype`, `g_maxGameClients`, `g_maxMoney`, and `g_newShotgunPattern`. `sv_maxclients` is an engine cvar, and the game does not register it. [Daemon#1964](https://github.com/DaemonEngine/Daemon/issues/1964) asks for an ioquake3 compatibility library that would help here.
+5. **Clients do not get `pmove_fixed`, `pmove_msec`, and `sv_fps` from the server.** Code. `CVAR_SYSTEMINFO` was removed (commit `c21911a`).
+6. **Demo recording and playback do not work from the game.** Code. Daemon names the commands `demo_record` and `demo_play`. The UI and cgame still send `record` and `demo` (`cg_servercmds.cpp:451`, `ui_main.cpp:3431`). The demo browser is compiled out.
+7. **The server has no ban commands.** Code. Smokin' Guns 1.1 had `banaddr` and `listbans` in the engine. Daemon has no ban commands.
+8. **The in-game menu assumes that you are client 0.** Code. Daemon has no `trap_GetClientState` (`ui_main.cpp:1980`, rating 2).
+9. **Menus do not pause a local game.** Code. Daemon has no `cl_paused` (`ui_main.cpp:4854`).
+10. **`EXEC_NOW` and `EXEC_INSERT` act like `EXEC_APPEND`.** Code (`g_local.h:1296`, `ui_local.h:1131`).
+11. **Missiles and movers lose `SVF_USE_CURRENT_ORIGIN`.** Code. The flag is defined as 0 (`bg_qsharedcompat.h:399`).
+12. **VoIP does not exist.** Code. Daemon has no VoIP, but the controls menu still binds `+voiprecord`.
+13. **Map download for players without the map is untested.** The maps are legacy pk3 files.
 
 ## Polish
 

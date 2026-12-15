@@ -1756,19 +1756,16 @@ int BotAIShutdown( int restart ) {
 
 	int i;
 
-	//if the game is restarted for a tournament
+	//on a map_restart the bots stay connected, so save their state for the next game module
 	if ( restart ) {
-		//shutdown all the bots in the botlib
 		for (i = 0; i < MAX_CLIENTS; i++) {
 			if (botstates[i] && botstates[i]->inuse) {
 				BotAIShutdownClient(botstates[i]->client, restart);
 			}
 		}
-		//don't shutdown the bot library
 	}
-	else {
-		bx.BotLibShutdown();
-	}
+	//Daemon unloads the game module, and the bot library with it
+	bx.BotLibShutdown();
 	return qtrue;
 }
 
