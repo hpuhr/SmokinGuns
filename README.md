@@ -54,7 +54,7 @@ The build makes the engine client `daemon`, the dedicated server `daemonded`, an
 `run-sgpx.sh` links the 1.1 pk3 files into `build/sgpx/pkg` under the names that `pkg/smokinguns/sgpx_src.dpkdir/DEPS` asks for. Then it starts the engine with the native game modules and a home directory in `build/sgpx/home`. If your 1.1 install is not in `/usr/games/smokinguns`, set `SG11` to its path.
 
 - To play Bank Robbery on a local map, run `./run-sgpx.sh client +devmap br_cobber`.
-- To start a dedicated server with 4 bots, run `./run-sgpx.sh server`. Give a map name as the second argument to start another map.
+- To start a dedicated server with 4 bots, run `./run-sgpx.sh server`. Give a map name as the second argument to start another map. The script starts the map with `devmap`, which turns on cheats, so that `./run-sgpx.sh client` can join it.
 - To join a server, click Multiplayer, then Join. The Local source lists the servers on your network on UDP ports 27960 to 27963. You can also open the console with the `` ` `` key and type `/connect <address>`. The native cgame can only join a server with `sv_cheats 1`, such as one started with `devmap`. On other servers Daemon resets the cheat cvar `vm.cgame.type` and looks for a NaCl cgame, which the port does not have.
 
 The script sets `server.private 1`. Without it, the server announces itself to the Unvanquished master servers as an Unvanquished server.
