@@ -5192,11 +5192,13 @@ void _UI_KeyEvent( int key, qboolean down ) {
 UI_MouseEvent
 =================
 */
-void _UI_MouseEvent( int absx, int absy )
+// The engine gives the mouse position in pixels. The UI scale is set by _UI_Init,
+// so it is valid in the main menu too, where cgs.screenXScale is still 0.
+void _UI_MouseEvent( int pixelx, int pixely )
 {
 	// update mouse screen position
-	uiInfo.uiDC.cursorx = absx;
-	uiInfo.uiDC.cursory = absy;
+	uiInfo.uiDC.cursorx = pixelx / uiInfo.uiDC.xscale;
+	uiInfo.uiDC.cursory = pixely / uiInfo.uiDC.yscale;
 
 	if (Menu_Count() > 0) {
 		//menuDef_t *menu = Menu_GetFocused();

@@ -40,7 +40,7 @@ void CG_Shutdown( void );
 void _UI_Init( const WindowConfig & );
 void _UI_Shutdown( void );
 void _UI_KeyEvent( int key, qboolean down );
-void _UI_MouseEvent( int absx, int absy );
+void _UI_MouseEvent( int pixelx, int pixely );
 void _UI_Refresh( int realtime, cgClientState_t cstate );
 
 static itemDef_t messageEditItem;
@@ -278,7 +278,7 @@ void VM::VMHandleSyscall(uint32_t id, Util::Reader reader) {
 					if ( trap_Key_GetCatcher() & KEYCATCH_CONSOLE ) return;
 
 					if ( CG_Key_GetCatcher() & KEYCATCH_UI ) {
-						_UI_MouseEvent(x / cgs.screenXScale, y / cgs.screenYScale);
+						_UI_MouseEvent(x, y);
 					} else if (!(CG_Key_GetCatcher() & KEYCATCH_MESSAGE)) {
 						CG_MouseEvent(x / cgs.screenXScale, y / cgs.screenYScale);
 					}

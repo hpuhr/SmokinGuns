@@ -36,6 +36,15 @@ def in_game(client, timeout=60):
 		"playing with no menu open", timeout)
 
 
+def back_to_main(client, presses=3):
+	"""Press Escape until the main menu is back. In the server browser, the first Escape only stops the refresh."""
+	for _ in range(presses):
+		client.key("Escape")
+		if "main" in client.state()["visible"]:
+			return
+	raise TestFailure(f"{presses} presses of Escape did not return to the main menu: {client.state()}")
+
+
 def test_main_menu_at_startup(client):
 	state = client.wait_menu("main")
 	expect(state["catcher"] & KEYCATCH_UI, f"the UI does not catch keys: {state}")
@@ -67,15 +76,20 @@ def test_disconnect_returns_to_main_menu(client):
 
 
 def test_main_menu_buttons_open_their_menus(client):
-	for button, menu in [
-		("joinserver_button", "joinserver"),
-		("createserver_button", "createserver"),
-		("settings_button", "settings"),
-	]:
+	# (clicks as (menu file, item), the menu that must open), as in Smokin' Guns 1.1
+	paths = [
+		([("main.menu", "createserver_button")], "skirmish"),
+		([("main.menu", "joinserver_button"), ("pop_multiplayer.menu", "join")], "joinserver"),
+		([("main.menu", "joinserver_button"), ("pop_multiplayer.menu", "create")], "createserver"),
+		([("main.menu", "settings_button")], "setup_menu"),
+		([("main.menu", "quit_button")], "quit_popmenu"),
+	]
+	for clicks, menu in paths:
 		client.wait_menu("main")
-		client.click("main.menu", button)
+		for menu_file, item in clicks:
+			client.click(menu_file, item)
 		client.wait_menu(menu)
-		client.key("Escape")
+		back_to_main(client)
 
 
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
