@@ -167,12 +167,11 @@ def click_slider(client, menu_file, item, fraction):
 
 
 def test_system_menu_sets_the_volume(client):
-	# The 1.1 menus set s_volume and s_musicvolume (cg_musicvolume in the 1.1 pak), which Daemon
+	# The menus set s_volume and s_musicvolume (cg_musicvolume in the 1.1 pak), which Daemon
 	# calls audio.volume.effects and audio.volume.music (UI_DaemonCvarName).
-	rects = menu_rects("settings_system.menu")
-	music = "cvar:s_musicvolume" if "cvar:s_musicvolume" in rects else "cvar:cg_musicvolume"
 	open_sound_settings(client)
-	for item, daemon, fraction in (("cvar:s_volume", "audio.volume.effects", 0.25), (music, "audio.volume.music", 0.75)):
+	for item, daemon, fraction in (("cvar:s_volume", "audio.volume.effects", 0.25),
+			("cvar:s_musicvolume", "audio.volume.music", 0.75)):
 		click_slider(client, "settings_system.menu", item, fraction)
 		value = float(cvar(client, daemon))
 		expect(abs(value - fraction) < 0.05, f"the {item[5:]} slider set {daemon} to {value}, expected {fraction}")

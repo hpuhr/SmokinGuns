@@ -30,7 +30,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../game/bg_qsharedcompat.h"
 #include "engine/client/keycodes.h"
 
-#include "../../ui/menudef.h"
+#include "../../pkg/smokinguns/sgpx_src.dpkdir/ui/menudef.h"
 
 namespace UI_NS {
 

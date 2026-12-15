@@ -21,6 +21,8 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 BUILD = os.path.join(REPO, "build", "sgpx")
 SG11 = os.environ.get("SG11", "/usr/games/smokinguns")
 SG_PAK = os.path.join(SG11, "smokinguns", "sg_pak0.pk3")
+# The port's menus, which replace those of SG_PAK
+SGPX_UI = os.path.join(REPO, "pkg", "smokinguns", "sgpx_src.dpkdir", "ui")
 
 # The client scans these UDP ports for LAN servers (PORT_SERVER and NUM_SERVER_PORTS in Daemon).
 LAN_PORT, NUM_LAN_PORTS = 27960, 4
@@ -53,8 +55,12 @@ def menu_rects(menu_file):
 	items ("cvar:+forward") and the sliders. Item rects are relative to the menu rect, except in a fullscreen menu. When two items share
 	a key, the first one wins.
 	"""
-	with zipfile.ZipFile(SG_PAK) as pak:
-		text = pak.read("ui/" + menu_file).decode("latin-1")
+	if os.path.exists(os.path.join(SGPX_UI, menu_file)):
+		with open(os.path.join(SGPX_UI, menu_file), "rb") as f:
+			text = f.read().decode("latin-1")
+	else:
+		with zipfile.ZipFile(SG_PAK) as pak:
+			text = pak.read("ui/" + menu_file).decode("latin-1")
 	text = re.sub(r"//[^\n]*", "", text)
 	defines = dict(re.findall(r"^#define\s+(\w+)\s+(\S+)", text, re.M))
 	items = []
