@@ -3557,11 +3557,12 @@ static void UI_RunMenuScript(const char **args) {
 			// 1.1 ran "exec default.cfg" and "cvar_restart". Daemon's exec reads the home folder
 			// and not the paks, and it has no cvar_restart. So bind the default keys again, and
 			// reset each cvar that the Controls, System, and Options menus set.
+			// default.cfg comes after the resets, because it sets some of these cvars.
 			trap_Cmd_ExecuteText( EXEC_APPEND, "unbindall\n");
-			trap_Cmd_ExecuteText( EXEC_APPEND, "preset default.cfg\n");
 			UI_ResetMenuCvars( "control_menu" );
 			UI_ResetMenuCvars( "system_menu" );
 			UI_ResetMenuCvars( "options_menu" );
+			trap_Cmd_ExecuteText( EXEC_APPEND, "preset default.cfg\n");
 			Controls_SetDefaults();
 			trap_Cvar_Set("com_introPlayed", "1" );
 			trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );

@@ -717,6 +717,32 @@ def test_new_player_has_default_binds(client):
 	expect(found == expected, f"default binds: {found}")
 
 
+MAXIMUM_QUALITY = {"r_MSAA": "4", "r_ext_texture_filter_anisotropic": "16", "r_subdivisions": "1",
+	"cg_mapLOD": "3", "ui_farclip": "0", "cg_farclip": "0"}
+
+
+def test_new_player_has_maximum_quality(client):
+	# default.cfg sets the highest values of the System menu, also after Settings, Defaults.
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")   # the cgame registers cg_mapLOD and cg_farclip
+	in_game(client)
+	found = {name: cvar(client, name) for name in MAXIMUM_QUALITY}
+	expect(found == MAXIMUM_QUALITY, f"a new player has {found}")
+	client.cmd("disconnect")
+	client.wait_menu("main")
+	client.cmd("set cg_mapLOD 0")
+	client.cmd("set r_MSAA 0")
+	client.click("main.menu", "settings_button")
+	client.wait_menu("setup_menu")
+	client.click("settings.menu", "defaults")
+	client.wait_menu("default_menu")
+	client.click("settings_default.menu", "yes")
+	time.sleep(3)   # vid_restart
+	client.wait_state(lambda s: s["visible"], "a menu after vid_restart")
+	found = {name: cvar(client, name) for name in MAXIMUM_QUALITY}
+	expect(found == MAXIMUM_QUALITY, f"Defaults set {found}")
+
+
 def view_position(client):
 	"""The view origin that the cgame command viewpos prints."""
 	start = len(client.log_text())
