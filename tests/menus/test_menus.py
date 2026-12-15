@@ -177,6 +177,14 @@ def test_controls_menu_commands_exist(client):
 	expect(unknown == KNOWN_MISSING_COMMANDS, f"unknown commands: {unknown}, expected only {KNOWN_MISSING_COMMANDS}")
 
 
+def test_new_player_has_default_binds(client):
+	client.wait_menu("main")
+	expected = {"w": "+forward", "a": "+moveleft", "SPACE": "+moveup", "r": "+button5",
+		"e": "+button2", "f": "+button7", "MOUSE1": "+attack", "MOUSE2": "+button6"}
+	found = {key: binding(client, key) for key in expected}
+	expect(found == expected, f"default binds: {found}")
+
+
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
 
 
