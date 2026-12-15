@@ -383,6 +383,59 @@ def test_server_moves_players_in_fixed_steps(client):
 		expect(cvar(client, "pmove_fixed") == "1", "the server does not use pmove_fixed")
 
 
+def draw_calls(client):
+	"""The most draw calls of a frame in half a second, from r_speeds."""
+	start = len(client.log_text())
+	client.cmd("r_speeds 1")
+	time.sleep(0.5)
+	client.cmd("r_speeds 0")
+	time.sleep(0.3)
+	client.cmd("showfps")  # its line ends the frames to count
+	end = client.wait_log(r"FPS: ", start=start).start()
+	draws = [int(n) for n in re.findall(r"(\d+) draws", client.log_text()[start:start + end])]
+	expect(draws, "r_speeds printed no draw calls")
+	return max(draws)
+
+
+def test_fire_draws_are_merged(client):
+	# Fire made the frame rate very low (TODOS.md). The fire shader is entityMergable, so the
+	# flames of all fires share draw calls. Four fires added 23 draw calls with it and 88 without.
+	client.wait_menu("main")
+	client.cmd("set g_gametype 0")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	client.cmd("team free")
+	time.sleep(3)
+	client.cmd("set logs.suppression.enabled 0")  # r_speeds prints the same lines each frame
+	client.cmd("god")
+	client.cmd("give all")
+	for _ in range(4):  # the fourth weapon of category 4 is the molotov
+		client.cmd("weapon 4")
+		time.sleep(0.8)
+	client.cmd("+attack")
+	time.sleep(0.2)
+	client.cmd("-attack")
+	time.sleep(1.5)
+	client.cmd("+lookdown")
+	time.sleep(0.5)
+	client.cmd("-lookdown")
+	before = draw_calls(client)
+	for _ in range(4):
+		client.cmd("give all")
+		client.cmd("+button6")  # light it
+		time.sleep(0.1)
+		client.cmd("-button6")
+		time.sleep(1.2)
+		client.cmd("+attack")  # throw it
+		time.sleep(0.1)
+		client.cmd("-attack")
+		time.sleep(0.8)
+	burning = draw_calls(client)
+	client.screenshot(os.path.join(SHOTS, "fire.png"))
+	expect(burning - before < 50, f"four fires added {burning - before} draw calls ({before} -> {burning})")
+	expect(burning - before > 10, f"no fire burns: {before} -> {burning} draw calls")
+
+
 def test_no_prediction(client):
 	# Without prediction the cgame updates the view angles alone. That used to crash.
 	client.wait_menu("main")
