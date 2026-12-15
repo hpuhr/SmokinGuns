@@ -41,7 +41,6 @@ itemDef {
 	action {
 		play "sound/misc/menu3.wav" ;
 		hide grpSystem ;
-		hide ctr_voip ;
 		show graphics ;
 		show ctr_gl_ext ;
 		show ctr_apply ;
@@ -818,10 +817,10 @@ itemDef {
 		disableCvar { "0" }
 	}
 
-//  Sound and VoIP  //
+//  Sound  //
 itemDef {
-	name ctr_snd_voip
-	text "Sound/VoIP"
+	name ctr_sound
+	text "Sound"
 	type 1
 	textscale .3
 	group grpSystembutton
@@ -837,45 +836,19 @@ itemDef {
 	action {
 		play "sound/misc/menu3.wav" ;
 		hide grpSystem ;
-		show sound ;
-		show ctr_voip
+		show sound
 	}
-	mouseEnter { show ctr_snd_voip_alt }
-	mouseExit { hide ctr_snd_voip_alt }
+	mouseEnter { show ctr_sound_alt }
+	mouseExit { hide ctr_sound_alt }
 	}
 itemDef {
-	name ctr_snd_voip_alt
+	name ctr_sound_alt
 	group grpControlbutton
 	style WINDOW_STYLE_SHADER
 	background "ui/wq3_assets/button_selected.tga"
 	rect 142 330 100 26
 	visible 0
 	decoration
-	}
-itemDef {
-	name ctr_voip
-	text "VoIP"
-	type 1
-	textscale .3
-	group grpSystem
-	style WINDOW_STYLE_FILLED
-	background "ui/wq3_assets/button.tga"
-	rect 27 294 100 26
-	textalign 1
-	textalignx 50
-	textaligny 20
-	forecolor 1 1 1 1
-	backcolor 1 1 1 1
-	visible 1
-	action {
-		play "sound/misc/menu3.wav" ;
-		hide grpSystem ;
-		hide sound ;
-		show ctr_voip ;
-		show voip
-	}
-	mouseEnter { show ctr_gl_ext_alt }
-	mouseExit { hide ctr_gl_ext_alt }
 	}
 // Sound //
 	itemDef {
@@ -960,22 +933,6 @@ itemDef {
 		textaligny 12
 		textscale .3
 		forecolor 1 .75 0 1
-		visible 0
-		cvartest "s_useOpenAL"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name sound
-		group grpSystem
-		type ITEM_TYPE_YESNO
-		text "Capture sound for VoIP:"
-		cvar "s_alCapture"
-		rect 64 160 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
 		visible 0
 		cvartest "s_useOpenAL"
 		disableCvar { "0" }
@@ -1097,214 +1054,6 @@ itemDef {
 				cvartest "s_useOpenAL"
 				disableCvar { "0" }
 			}
-// VoIP //
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_YESNO
-		text "Enable VoIP:"
-		cvar "cl_voip"
-		rect 64 40 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_YESNO
-		text "Show VoIP volume meter:"
-		cvar "cl_voipShowMeter"
-		rect 64 60 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_YESNO
-		text "Show VoIP sender:"
-		cvar "cl_voipShowSender"
-		rect 64 80 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_MULTI
-		text "VoIP shown sender pos:"
-		cvar "cl_voipSenderPos"
-		cvarFloatList { "Bottom left" 0 "bottom right" 1 "top right" 2 "top middle" 3 "bottom middle" 4 "Bottom left 2" 5 }
-		rect 64 100 300 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_YESNO
-		text "Send voice when speaking:"
-		cvar "cl_voipUseVAD"
-		rect 64 120 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_SLIDER
-		text "Speaking level detection threshold:"
-		cvarfloat "cl_voipVADThreshold" 0.25 0 1
-		rect 24 140 340 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 230
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_NUMERICFIELD
-		text "Threshold value:"
-		cvar "cl_voipVADThreshold"
-		rect 64 160 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_SLIDER
-		text "Voice gain during capture:"
-		cvarfloat "cl_voipGainDuringCapture" 0.2 0 1
-		rect 64 180 300 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_NUMERICFIELD
-		text "Capture gain value:"
-		cvar "cl_voipGainDuringCapture"
-		rect 64 200 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_SLIDER
-		text "Voice denoising power:"
-		cvarfloat "cl_voipCaptureMult" 2 0 4
-		rect 64 220 300 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_NUMERICFIELD
-		text "Denoising power value:"
-		cvar "cl_voipCaptureMult"
-		rect 64 240 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_SLIDER
-		text "Default VoIP gain:"
-		cvarfloat "cl_voipDefaultGain" 0 0 4
-		rect 64 260 300 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
-	itemDef {
-		name voip
-		group grpSystem
-		type ITEM_TYPE_NUMERICFIELD
-		text "Default gain value:"
-		cvar "cl_voipDefaultGain"
-		rect 64 280 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 190
-		textaligny 12
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		cvartest "cl_voip"
-		disableCvar { "0" }
-	}
 
 //  Other  //
 itemDef {
@@ -1326,7 +1075,6 @@ itemDef {
 		play "sound/misc/menu3.wav" ;
 		hide grpSystem ;
 		hide ctr_gl_ext ;
-		hide ctr_voip ;
 		hide ctr_apply ;
 		hide ctr_effects ;
 		show other

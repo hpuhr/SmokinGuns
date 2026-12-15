@@ -949,37 +949,7 @@ itemDef {
 		mouseexit { hide keyBindStatus }
 	}
 
-itemDef {
-	name chat
-	group grpControls
-	style 1
-	text "VoIP"
-	rect 300 260 220 25
-	textalign ITEM_ALIGN_CENTER
-	textalignx 110
-	textaligny 18
-	textscale .3
-	forecolor 1 .75 0 1
-	visible 0
-	decoration
-}
 
-	itemDef {
-		name chat
-		group grpControls
-		type ITEM_TYPE_BIND
-		text "Send Voice:"
-		cvar "+voiprecord"
-		rect 300 285 220 25
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 110
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-		mouseenter { show keyBindStatus }
-		mouseexit { hide keyBindStatus }
-	}
 
 
 //	TOOLS 	MESSAGE	//

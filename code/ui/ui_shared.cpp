@@ -3188,7 +3188,6 @@ static bind_t g_bindings[] =
 	{"messagemode2",	-1,					-1,		-1, -1},
 	{"messagemode3",	-1,					-1,		-1, -1},
 	{"messagemode4",	-1,					-1,		-1, -1},
-	{"+voiprecord",		-1,					-1,		-1, -1},
 	{"minimize",		-1,					-1,		-1, -1}
 };
 

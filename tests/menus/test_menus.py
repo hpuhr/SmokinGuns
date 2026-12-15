@@ -150,13 +150,13 @@ def test_options_menu_sets_renamed_engine_cvars(client):
 		expect(value(new) == before, f"a second click on {old} did not set {new} back to {before}")
 
 
-def open_sound_settings(client):
+def open_system_tab(client, tab):
 	client.wait_menu("main")
 	client.click("main.menu", "settings_button")
 	client.wait_menu("setup_menu")
 	client.click("settings.menu", "system")
 	client.wait_menu("system_menu")
-	client.click("settings_system.menu", "ctr_sound")
+	client.click("settings_system.menu", tab)
 
 
 def click_slider(client, menu_file, item, fraction):
@@ -169,7 +169,7 @@ def click_slider(client, menu_file, item, fraction):
 def test_system_menu_sets_the_volume(client):
 	# The menus set s_volume and s_musicvolume (cg_musicvolume in the 1.1 pak), which Daemon
 	# calls audio.volume.effects and audio.volume.music (UI_DaemonCvarName).
-	open_sound_settings(client)
+	open_system_tab(client, "ctr_sound")
 	for item, daemon, fraction in (("cvar:s_volume", "audio.volume.effects", 0.25),
 			("cvar:s_musicvolume", "audio.volume.music", 0.75)):
 		click_slider(client, "settings_system.menu", item, fraction)
@@ -177,10 +177,24 @@ def test_system_menu_sets_the_volume(client):
 		expect(abs(value - fraction) < 0.05, f"the {item[5:]} slider set {daemon} to {value}, expected {fraction}")
 
 
+def test_system_menu_has_mumble_and_no_voip(client):
+	# Daemon has no VoIP but has the Mumble link, so the System menu has a Mumble tab in place of
+	# the VoIP tab of 1.1. In the menus of the 1.1 pak, the item at this place enables VoIP.
+	rects = menu_rects("settings_system.menu")
+	expect(not [k for k in rects if "voip" in k.lower()], "the System menu still has VoIP items")
+	open_system_tab(client, "ctr_mumble")
+	client.click("settings_system.menu", "cvar:cl_useMumble")
+	# Daemon latches cl_useMumble until the next start
+	start = len(client.log_text())
+	client.cmd("cl_useMumble")
+	client.wait_log(r'"cl_useMumble" - .*latched value "1', start=start)
+	client.screenshot(os.path.join(SHOTS, "system_mumble.png"))
+
+
 def test_client_keeps_engine_settings(client):
 	# Daemon saves only the cvars that seta set, and audio.volume.effects has no flag that saves it
 	# when the menu changes it. The UI marks the engine cvars that the menus set for saving.
-	open_sound_settings(client)
+	open_system_tab(client, "ctr_sound")
 	click_slider(client, "settings_system.menu", "cvar:s_volume", 0.25)
 	client.cmd("quit")
 	client.proc.wait(20)
@@ -514,15 +528,11 @@ def test_controls_menu_replaces_both_old_keys(client):
 	expect(found == {"j": None, "l": None, "k": "+forward"}, f"bindings after the menu: {found}")
 
 
-# Commands of the 1.1 controls menu that the port does not have, see TODOS.md.
-KNOWN_MISSING_COMMANDS = ["+voiprecord"]  # Daemon has no VoIP
-
-
 def test_controls_menu_commands_exist(client):
-	# The controls menu binds these commands. Each must be a command of the port.
+	# The controls menus bind these commands. Each must be a command of the port.
 	from sgclient import menu_rects
-	commands = sorted({k[len("cvar:"):] for k in menu_rects("settings_controls.menu")
-		if k.startswith("cvar:+")})
+	commands = sorted({k[len("cvar:"):] for menu in ("settings_controls.menu", "ingame_controls.menu")
+		for k in menu_rects(menu) if k.startswith("cvar:+")})
 	expect(commands, "no +commands found in settings_controls.menu")
 	client.wait_menu("main")
 	client.cmd("devmap br_cobber")
@@ -535,7 +545,7 @@ def test_controls_menu_commands_exist(client):
 	# the client prints 'name', the server's reply prints "name"
 	log = client.log_text()[start:]
 	unknown = [c for c in commands if re.search(rf"Unknown command ['\"]{re.escape(c)}['\"]", log)]
-	expect(unknown == KNOWN_MISSING_COMMANDS, f"unknown commands: {unknown}, expected only {KNOWN_MISSING_COMMANDS}")
+	expect(not unknown, f"unknown commands: {unknown}")
 
 
 def test_new_player_has_default_binds(client):

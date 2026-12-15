@@ -5005,7 +5005,7 @@ static void UI_Pause(qboolean b) {
 UI_ResetMenuCvars
 
 Sets the cvars of the items of a menu back to their defaults. Skips the commands of the
-bind items, and the cvars that Daemon does not have, such as those of VoIP.
+bind items, and the cvars that Daemon does not have, such as those of OpenAL.
 ===============
 */
 static void UI_ResetMenuCvars( const char *menuName ) {
