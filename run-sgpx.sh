@@ -32,6 +32,7 @@ case $mode in
   # devmap turns on sv_cheats: Daemon lets a client use the native cgame only on such a server
   server) exec "$BUILD/daemonded" $COMMON -set bot_minplayers 4 +devmap "${1:-br_cobber}" ;;
   links) exit 0 ;;
-  client) exec "$BUILD/daemon" $COMMON -set client.allowRemotePakDir 1 "$@" ;;
+  # Daemon loads OpenGL with GLEW through GLX, which fails when SDL picks Wayland
+  client) export SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-x11}"; exec "$BUILD/daemon" $COMMON -set client.allowRemotePakDir 1 "$@" ;;
   *) echo "usage: $0 server [map] | client [args]" >&2; exit 2 ;;
 esac
