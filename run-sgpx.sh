@@ -20,7 +20,7 @@ COMMON="-homepath $BUILD/home -set server.private 1 -set fs_legacypaks 1 -set fs
 mode=${1:-server}; [ $# -gt 0 ] && shift
 case $mode in
   # devmap turns on sv_cheats: Daemon lets a client use the native cgame only on such a server
-  server) exec "$BUILD/daemonded" $COMMON -set bot_minplayers 4 +devmap "${1:-br_cobber}" ;;
+  server) exec "$BUILD/daemonded" $COMMON -set bot_minplayers 4 -set sv_wwwDownload 0 +devmap "${1:-br_cobber}" ;;
   links) exit 0 ;;
   client) exec "$BUILD/daemon" $COMMON -set client.allowRemotePakDir 1 "$@" ;;
   *) echo "usage: $0 server [map] | client [args]" >&2; exit 2 ;;

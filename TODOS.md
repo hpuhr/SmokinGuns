@@ -61,7 +61,7 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 6. **Menus do not pause a local game.** Code. Daemon has no `cl_paused` (`ui_main.cpp:4854`).
 7. **`EXEC_NOW` and `EXEC_INSERT` act like `EXEC_APPEND`.** Code (`g_local.h:1296`, `ui_local.h:1131`).
 8. **VoIP does not exist.** Code. Daemon has no VoIP, but the controls menu still binds `+voiprecord`.
-9. **Map download for players without the map is untested.** The maps are legacy pk3 files.
+9. **Map downloads are slow.** Tested. A client without the map downloads its pk3 from the server (`test_menus.py downloads`). Daemon's default `sv_wwwBaseURL` sends clients to Unvanquished's web server, so `server_public.cfg` sets `sv_wwwDownload 0`. The server then sends the pak over the game connection at about 26 KB/s with the default client `rate`. A 3.3 MB map took about 2 minutes. A web server for the paks, with `sv_wwwDownload 1` and `sv_wwwBaseURL`, would be faster.
 
 ## Polish
 

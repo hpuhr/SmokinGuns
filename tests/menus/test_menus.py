@@ -16,6 +16,9 @@ import re
 import sys
 import time
 import traceback
+import shutil
+import tempfile
+import zipfile
 
 from sgclient import BUILD, Client, Server, TestFailure, mean_brightness, menu_rects
 
@@ -215,6 +218,25 @@ def test_package_joins_server_without_cheats(client):
 		expect(cvar(client, "sv_cheats") == "0", "the server has cheats")
 		expect(re.search(r"Loading VM module cgame-\w+\.nexe", client.log_text()), "the client did not load the NaCl cgame")
 		client.screenshot(os.path.join(SHOTS, "package_ingame.png"))
+
+
+def test_client_downloads_missing_map(client):
+	# A server can run a map from a pk3 that the client does not have. The client downloads
+	# the pk3 from the server. The map is a copy of dm_fort, whose textures every client has.
+	paks = tempfile.mkdtemp(prefix="sgdl-")
+	os.makedirs(os.path.join(paks, "smokinguns"))
+	with zipfile.ZipFile(os.path.join(BUILD, "pkg", "smokinguns", "sg-pak0.pk3")) as src, \
+			zipfile.ZipFile(os.path.join(paks, "smokinguns", "sgtestdl.pk3"), "w", zipfile.ZIP_DEFLATED) as dst:
+		dst.writestr("maps/dm_testdl.bsp", src.read("maps/dm_fort.bsp"))
+	try:
+		with Server(hostname="sgui-download-test", map_name="dm_testdl", extra_args=["-pakpath", paks]) as server:
+			client.wait_menu("main")
+			client.cmd(f"connect localhost:{server.port}")
+			in_game(client, timeout=120)
+			downloaded = os.path.join(client.home, "pkg", "smokinguns", "sgtestdl.pk3")
+			expect(os.path.exists(downloaded), "the client did not download the map pk3")
+	finally:
+		shutil.rmtree(paks, ignore_errors=True)
 
 
 def binding(client, key):
