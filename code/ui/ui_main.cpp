@@ -5885,7 +5885,7 @@ static cvarTable_t		cvarTable[] = {
 	{ &ui_Q3Model, "ui_q3model", "0", CVAR_ARCHIVE},
 	{ &ui_sgFirstRun, "ui_sgFirstRun", "0", CVAR_ARCHIVE},
 	{ &ui_farclip, "ui_farclip", "3", CVAR_ARCHIVE},
-	{ &ui_realWarmUp, "g_warmup", "20", CVAR_ARCHIVE},
+	{ &ui_realWarmUp, "g_warmup", "20", CVAR_ARCHIVE | GAMELOGIC_CVAR_SHARED },
 	{ &ui_serverStatusTimeOut, "ui_serverStatusTimeOut", "7000", CVAR_ARCHIVE},
 
 };

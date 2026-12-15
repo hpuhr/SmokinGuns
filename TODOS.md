@@ -34,6 +34,8 @@ A map change (`map br_durango`) and `map_restart` work in Bank Robbery. Bots sta
 
 The client loads `br_cobber` and draws it correctly with the native game modules.
 
+The server sends `pmove_fixed`, `pmove_msec`, and `sv_fps` to its clients again (`test_menus.py movement_settings`). The game modules read cvars that the engine owns, such as `sv_fps`, and cvars that both modules of a local game register, such as `g_warmup`, from the engine (`GAMELOGIC_CVAR_SHARED`). Before, one of the two copies kept its default value, and the client printed "cannot be registered twice".
+
 The menus work again, and `tests/menus/test_menus.py` checks them in a headless client:
 
 - The main menu opens at startup and after a disconnect, and closes when a map starts. Escape opens the in-game menu.
@@ -52,17 +54,16 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 ## Degrades play
 
 1. **Fire and molotovs can make the frame rate very low.** Forum. illwieckz measured 4 to 6 fps with fire and 200 fps without it. slipher saw 30 fps with 5 molotovs and MSAA on. At a low frame rate the game does not read input correctly. Commit `3ab2329` (entityMergable) may fix it, but nobody has confirmed that.
-2. **Movement speed depends on the frame rate.** Forum. A higher client frame rate gives slower acceleration. The bug comes from ioquake3. `server_public.cfg` sets `sv_fps 20` as a workaround.
+2. **Movement speed depends on the frame rate.** Forum. A higher client frame rate gives slower acceleration. The bug comes from ioquake3. `server_public.cfg` sets `sv_fps 20` as a workaround. A server can now also set `pmove_fixed 1`, which makes ioquake3 movement independent of the frame rate. Nobody has tried that with the port.
 3. **Bots do not dodge dynamite or molotovs.** Code. Without `trap_BotGetSnapshotEntity`, bots never see entity events (`ai_main.cpp:278`).
 4. **The client does not save its settings.** Code. Commit `5c77aa4` defines `CVAR_ARCHIVE` as 0 in the cvar tables of the cgame, the UI, and the game, so the client forgets settings such as the player model. Daemon's `ARCHIVE` flag would save a cvar to `autogen.cfg` once it changes. But the engine is still branded Unvanquished (item 3 of Blocks play), so a client without `-homepath` shares `~/.local/share/unvanquished` with Unvanquished, and would write Smokin' Guns cvars into its config. A dedicated server never writes archived cvars, so the game keeps the IP bans of `addip` in `<homepath>/game/banips.txt` (`tests/server/test-bans.sh`). `CVAR_ROM` is 0 (`bg_public.h:32`). `vmcvar.cpp` emulates `CVAR_LATCH` for game cvars such as `g_gametype`, `g_maxGameClients`, `g_maxMoney`, and `g_newShotgunPattern`. `sv_maxclients` is an engine cvar, and the game does not register it. [Daemon#1964](https://github.com/DaemonEngine/Daemon/issues/1964) asks for an ioquake3 compatibility library that would help here.
-5. **Clients do not get `pmove_fixed`, `pmove_msec`, and `sv_fps` from the server.** Code. `CVAR_SYSTEMINFO` was removed (commit `c21911a`).
-6. **Demo recording and playback do not work from the game.** Code. Daemon names the commands `demo_record` and `demo_play`. The UI and cgame still send `record` and `demo` (`cg_servercmds.cpp:451`, `ui_main.cpp:3431`). The demo browser is compiled out.
-7. **The server has no ban commands.** Code. Smokin' Guns 1.1 had `banaddr` and `listbans` in the engine. Daemon has no ban commands.
-8. **Menus do not pause a local game.** Code. Daemon has no `cl_paused` (`ui_main.cpp:4854`).
-9. **`EXEC_NOW` and `EXEC_INSERT` act like `EXEC_APPEND`.** Code (`g_local.h:1296`, `ui_local.h:1131`).
-10. **Missiles and movers lose `SVF_USE_CURRENT_ORIGIN`.** Code. The flag is defined as 0 (`bg_qsharedcompat.h:399`).
-11. **VoIP does not exist.** Code. Daemon has no VoIP, but the controls menu still binds `+voiprecord`.
-12. **Map download for players without the map is untested.** The maps are legacy pk3 files.
+5. **Demo recording and playback do not work from the game.** Code. Daemon names the commands `demo_record` and `demo_play`. The UI and cgame still send `record` and `demo` (`cg_servercmds.cpp:451`, `ui_main.cpp:3431`). The demo browser is compiled out.
+6. **The server has no ban commands.** Code. Smokin' Guns 1.1 had `banaddr` and `listbans` in the engine. Daemon has no ban commands.
+7. **Menus do not pause a local game.** Code. Daemon has no `cl_paused` (`ui_main.cpp:4854`).
+8. **`EXEC_NOW` and `EXEC_INSERT` act like `EXEC_APPEND`.** Code (`g_local.h:1296`, `ui_local.h:1131`).
+9. **Missiles and movers lose `SVF_USE_CURRENT_ORIGIN`.** Code. The flag is defined as 0 (`bg_qsharedcompat.h:399`).
+10. **VoIP does not exist.** Code. Daemon has no VoIP, but the controls menu still binds `+voiprecord`.
+11. **Map download for players without the map is untested.** The maps are legacy pk3 files.
 
 ## Polish
 
@@ -70,9 +71,8 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 2. **Particles use a fixed grey light.** Code. Daemon has no `R_LightForPoint` (`cg_sg_utils.cpp:664`).
 3. **About 10 file names in the 1.1 pk3 files are invalid for Daemon.** Tested. Daemon skips files whose names contain a space, `'`, or `#`. The skipped files include the Remington '58 model in `included_fanpak0.pk3`.
 4. **`sound/player/male/jump1.wav` does not load.** Tested.
-5. **Some cvars are registered twice.** Tested. The client prints warnings for `sv_fps`, `cl_timeNudge`, `g_warmup`, `pmove_fixed`, and others.
-6. **Server console text does not go to players as `say`.** Code (`g_svcmds.cpp:1139`).
-7. **Timestamps from `trap_RealTime` are zero.** Code.
+5. **Server console text does not go to players as `say`.** Code (`g_svcmds.cpp:1139`).
+6. **Timestamps from `trap_RealTime` are zero.** Code.
 
 ## Not code
 

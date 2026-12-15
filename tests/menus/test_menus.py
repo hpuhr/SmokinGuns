@@ -140,16 +140,18 @@ def test_ingame_menu_knows_which_client_you_are(client):
 		expect(selected == name, f"the in-game menu selected {selected!r}, not the player {name!r}")
 
 
-def test_server_sends_pmove_fixed(client):
+def test_server_sends_movement_settings(client):
 	# The server sends pmove_fixed to its clients, so that client prediction and the server
 	# move the player in the same fixed steps. Predicting with pmove_fixed used to crash.
-	with Server(hostname="sgui-pmove-test", extra_args=["-set", "pmove_fixed", "1"]) as server:
+	# The cgame needs the server's sv_fps to place missiles.
+	with Server(hostname="sgui-pmove-test", extra_args=["-set", "pmove_fixed", "1", "-set", "sv_fps", "30"]) as server:
 		client.wait_menu("main")
 		client.cmd(f"connect localhost:{server.port}")
 		in_game(client)
 		time.sleep(2)
 		client.check_alive()
 		expect(cvar(client, "pmove_fixed") == "1", "the client did not get pmove_fixed from the server")
+		expect(cvar(client, "sv_fps") == "30", "the client did not get sv_fps from the server")
 
 
 def test_no_prediction(client):

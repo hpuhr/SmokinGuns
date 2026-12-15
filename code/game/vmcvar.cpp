@@ -29,6 +29,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #include "engine/qcommon/q_shared.h"
+#include "common/IPC/CommonSyscalls.h"
+#include "shared/VMMain.h"
 #include "bg_qsharedcompat.h"
 #include "bg_public.h"
 
@@ -42,9 +44,13 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 class VMCvarProxy : public Cvar::CvarProxy {
     public:
-        VMCvarProxy(Str::StringRef name, int flags, Str::StringRef defaultValue, bool latched)
-        : Cvar::CvarProxy(name, flags, defaultValue), modificationCount(0), value(defaultValue), latched(latched) {
-            Register("");
+        VMCvarProxy(Str::StringRef name, int flags, Str::StringRef defaultValue, bool latched, bool shared)
+        : Cvar::CvarProxy(name, flags, defaultValue), modificationCount(0), value(defaultValue), latched(latched),
+          shared(shared) {
+            // a shared cvar that exists already keeps its owner, and only gets the flags
+            if (!shared || !Cvar::AddFlags(name, flags)) {
+                Register("");
+            }
         }
 
         Cvar::OnValueChangedResult OnValueChanged(Str::StringRef newValue) override {
@@ -54,6 +60,14 @@ class VMCvarProxy : public Cvar::CvarProxy {
         }
 
         void Update(vmCvar_t* cvar) {
+            if (shared) {
+                // ask the engine: Cvar::GetValue answers from this module's cache
+                std::string current;
+                VM::SendMsg<VM::GetCvarMsg>(name, current);
+                if (current != value) {
+                    OnValueChanged(current);
+                }
+            }
             if (cvar->modificationCount == modificationCount) {
                 return;
             }
@@ -83,6 +97,7 @@ class VMCvarProxy : public Cvar::CvarProxy {
         int modificationCount;
         std::string value;
         bool latched;
+        bool shared;
 };
 
 std::vector<VMCvarProxy*> vmCvarProxies;
@@ -93,7 +108,9 @@ static void UpdateVMCvar(vmCvar_t* cvar) {
 
 void trap_Cvar_Register(vmCvar_t *cvar, const char *varName, const char *value, int flags) {
     bool latched = flags & GAMELOGIC_CVAR_LATCH;
-    vmCvarProxies.push_back(new VMCvarProxy(varName, flags & ~GAMELOGIC_CVAR_LATCH, value, latched));
+    bool shared = flags & GAMELOGIC_CVAR_SHARED;
+    flags &= ~(GAMELOGIC_CVAR_LATCH | GAMELOGIC_CVAR_SHARED);
+    vmCvarProxies.push_back(new VMCvarProxy(varName, flags, value, latched, shared));
 
     if (!cvar) {
         return;

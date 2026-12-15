@@ -35,6 +35,11 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // the value that the cvar had when the game module started, which is at each
 // map load and map_restart. The engine never sees this flag.
 #define GAMELOGIC_CVAR_LATCH BIT( 29 )
+// The engine accepts one proxy for each cvar. For a cvar that the engine owns, or that the
+// other game module of a local game registered first, a game module's proxy gets no new
+// values. vmcvar.cpp reads such a cvar from the engine on each update. The engine never
+// sees this flag.
+#define GAMELOGIC_CVAR_SHARED BIT( 28 )
 
 // because games can change separately from the main system version, we need a
 // second version that must match between game and cgame
