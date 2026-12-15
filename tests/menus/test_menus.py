@@ -185,6 +185,56 @@ def test_new_player_has_default_binds(client):
 	expect(found == expected, f"default binds: {found}")
 
 
+def view_position(client):
+	"""The view origin that the cgame command viewpos prints."""
+	start = len(client.log_text())
+	client.cmd("viewpos")
+	m = client.wait_log(r"\((-?[\d.]+) (-?[\d.]+) (-?[\d.]+)\) : ", start=start)
+	return tuple(float(v) for v in m.groups())
+
+
+def distance(a, b):
+	return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
+
+def walk_through_menu(client, release_in_menu):
+	"""Hold w, open and close the in-game menu, release w, and return how far the player moves afterwards."""
+	client.key_down("w")
+	time.sleep(0.5)
+	client.key("Escape")
+	client.wait_menu("ingame")
+	if release_in_menu:
+		client.key_up("w")
+	client.key("Escape")
+	in_game(client)
+	if not release_in_menu:
+		client.key_up("w")
+	time.sleep(0.5)
+	stopped = view_position(client)
+	time.sleep(1)
+	return distance(stopped, view_position(client))
+
+
+def test_movement_keys_do_not_stick_after_menu(client):
+	# Daemon issue 1961: Key_ClearStates, which the UI calls when a menu closes, can leave
+	# a + command pressed, and the player keeps moving after the key is released.
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	time.sleep(2)
+	# Without noclip a player who spawns facing a wall cannot move, and the test cannot tell.
+	client.cmd("noclip")
+	start = view_position(client)
+	client.key_down("w")
+	time.sleep(1)
+	client.key_up("w")
+	expect(distance(start, view_position(client)) > 20, "holding w did not move the player")
+	for release_in_menu in (True, False):
+		moved = walk_through_menu(client, release_in_menu)
+		where = "inside" if release_in_menu else "after"
+		expect(moved < 5, f"w released {where} the menu, and the player still moved {moved:.0f} units")
+
+
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
 
 

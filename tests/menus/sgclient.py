@@ -288,6 +288,14 @@ class Client:
 		x, y, w, h = rects[item]
 		self.click_at(x + w / 2, y + h / 2)
 
+	def key_down(self, key):
+		subprocess.run(["xdotool", "keydown", key], env=self.env, check=True)
+		time.sleep(0.3)
+
+	def key_up(self, key):
+		subprocess.run(["xdotool", "keyup", key], env=self.env, check=True)
+		time.sleep(0.3)
+
 	def key(self, *keys):
 		subprocess.run(["xdotool", "key"] + list(keys), env=self.env, check=True)
 		time.sleep(0.3)
