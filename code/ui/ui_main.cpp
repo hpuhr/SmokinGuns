@@ -1195,6 +1195,39 @@ int UI_SourceForLAN(void) {
 	}
 }
 
+/*
+Daemon returns the info string that the server sent, and the address and the
+protocol apart from it. Its info string has other keys than ioquake3's:
+"clients" counts only humans, and there is no "gametype". This adds the
+ioquake3 keys that the 1.1 browser code reads.
+*/
+static void UI_GetServerInfo(int source, int n, char *buf, int size) {
+	trustedServerInfo_t trusted;
+	std::string info;
+	trap_LAN_GetServerInfo(source, n, trusted, info);
+	Q_strncpyz(buf, info.c_str(), size);
+	Info_SetValueForKey(buf, "addr", trusted.addr);
+	Info_SetValueForKey(buf, "nettype", va("%d", int(trusted.responseProto)));
+	// Daemon gives 0 for a timeout and for an answer within 1 ms. Only an
+	// answer fills the info string. In ioquake3 a ping above 0 meant an answer.
+	int ping = trap_LAN_GetServerPing(source, n);
+	if (info.empty()) {
+		ping = 0;
+	} else if (ping < 1) {
+		ping = 1;
+	}
+	Info_SetValueForKey(buf, "ping", va("%d", ping));
+	int clients = atoi(Info_ValueForKey(buf, "clients")) + atoi(Info_ValueForKey(buf, "bots"));
+	Info_SetValueForKey(buf, "clients", va("%d", clients));
+	// Only the br_ and du_ maps fix the game type.
+	char map[MAX_QPATH];
+	Q_strncpyz(map, Info_ValueForKey(buf, "mapname"), sizeof(map));
+	int gametype = BG_MapPrefix(map, -1);
+	if (gametype >= 0) {
+		Info_SetValueForKey(buf, "gametype", va("%d", gametype));
+	}
+}
+
 
 static const char *handicapValues[] = {"None","95","90","85","80","75","70","65","60","55","50","45","40","35","30","25","20","15","10","5",NULL};
 
@@ -3006,11 +3039,36 @@ static float UI_GetValue(int ownerDraw) {
 UI_ServersQsortCompare
 =================
 */
-#ifdef DAEMON_TODO3
-static int QDECL UI_ServersQsortCompare( const void *arg1, const void *arg2 ) {
-	return trap_LAN_CompareServers( UI_SourceForLAN(), uiInfo.serverStatus.sortKey, uiInfo.serverStatus.sortDir, *(int*)arg1, *(int*)arg2);
+// Daemon has no trap_LAN_CompareServers. This is ioquake3's LAN_CompareServers.
+static int UI_CompareServers(int source, int sortKey, int sortDir, int s1, int s2) {
+	char info1[MAX_STRING_CHARS], info2[MAX_STRING_CHARS];
+	UI_GetServerInfo(source, s1, info1, sizeof(info1));
+	UI_GetServerInfo(source, s2, info2, sizeof(info2));
+	int res = 0;
+	switch (sortKey) {
+		case SORT_HOST:
+			res = Q_stricmp(Info_ValueForKey(info1, "hostname"), Info_ValueForKey(info2, "hostname"));
+			break;
+		case SORT_MAP:
+			res = Q_stricmp(Info_ValueForKey(info1, "mapname"), Info_ValueForKey(info2, "mapname"));
+			break;
+		case SORT_CLIENTS:
+		case SORT_GAME:
+		case SORT_PING: {
+			const char *key = sortKey == SORT_CLIENTS ? "clients" : sortKey == SORT_GAME ? "gametype" : "ping";
+			int v1 = atoi(Info_ValueForKey(info1, key)), v2 = atoi(Info_ValueForKey(info2, key));
+			res = v1 < v2 ? -1 : v1 > v2 ? 1 : 0;
+			break;
+		}
+	}
+	// UI_BinaryServerInsertion expects -1, 0 or 1.
+	res = (res > 0) - (res < 0);
+	return sortDir ? -res : res;
 }
-#endif
+
+static int QDECL UI_ServersQsortCompare( const void *arg1, const void *arg2 ) {
+	return UI_CompareServers( UI_SourceForLAN(), uiInfo.serverStatus.sortKey, uiInfo.serverStatus.sortDir, *(int*)arg1, *(int*)arg2);
+}
 
 
 /*
@@ -3019,7 +3077,6 @@ UI_ServersSort
 =================
 */
 void UI_ServersSort(int column, qboolean force) {
-#ifdef DAEMON_TODO3
 	if ( !force ) {
 		if ( uiInfo.serverStatus.sortKey == column ) {
 			return;
@@ -3028,7 +3085,6 @@ void UI_ServersSort(int column, qboolean force) {
 
 	uiInfo.serverStatus.sortKey = column;
 	qsort( &uiInfo.serverStatus.displayServers[0], uiInfo.serverStatus.numDisplayServers, sizeof(int), UI_ServersQsortCompare);
-#endif
 }
 
 /*
@@ -3880,7 +3936,6 @@ UI_BinaryServerInsertion
 ==================
 */
 static void UI_BinaryServerInsertion(int num) {
-#ifdef DAEMON_TODO3
 	int mid, offset, res, len;
 
 	// use binary search to insert server
@@ -3891,7 +3946,7 @@ static void UI_BinaryServerInsertion(int num) {
 	while(mid > 0) {
 		mid = len >> 1;
 		//
-		res = trap_LAN_CompareServers( UI_SourceForLAN(), uiInfo.serverStatus.sortKey,
+		res = UI_CompareServers( UI_SourceForLAN(), uiInfo.serverStatus.sortKey,
 					uiInfo.serverStatus.sortDir, num, uiInfo.serverStatus.displayServers[offset+mid]);
 		// if equal
 		if (res == 0) {
@@ -3912,7 +3967,6 @@ static void UI_BinaryServerInsertion(int num) {
 		offset++;
 	}
 	UI_InsertServerIntoDisplayList(num, offset);
-#endif
 }
 
 /*
@@ -3921,10 +3975,8 @@ UI_BuildServerDisplayList
 ==================
 */
 static void UI_BuildServerDisplayList(int force) {
-#if DAEMON_TODO1
-	int i, count, clients, maxClients, ping, game, len, visible;
+	int i, count, clients, maxClients, ping, game, len;
 	char info[MAX_STRING_CHARS];
-	static int numinvisible;
 	int	lanSource;
 
 	if (!(force || uiInfo.uiDC.realTime > uiInfo.serverStatus.nextDisplayRefresh)) {
@@ -3950,24 +4002,15 @@ static void UI_BuildServerDisplayList(int force) {
 	lanSource = UI_SourceForLAN();
 
 	if (force) {
-		numinvisible = 0;
 		// clear number of displayed servers
 		uiInfo.serverStatus.numDisplayServers = 0;
 		uiInfo.serverStatus.numPlayersOnServers = 0;
 		// set list box index to zero
 		Menu_SetFeederSelection(NULL, FEEDER_SERVERS, 0, NULL);
-		// mark all servers as visible so we store ping updates for them
-		// Nope, in SG we only mark current SG servers visible.
-		count = trap_LAN_GetServerCount(ui_netSource.integer);
-		for (i=0; i<count; i++) {
-			trap_LAN_GetServerInfo(ui_netSource.integer, i, info, MAX_STRING_CHARS);
-			// The second string of the comparison should translate in BASEGAME - and it does for normal SG
-			if (!Q_stricmp(Info_ValueForKey(info, "game"), serverFilters[ui_serverFilterType.integer].basedir)) {
-				trap_LAN_MarkServerVisible(lanSource, i, qtrue);
-			} else {
-				trap_LAN_MarkServerVisible(lanSource, i, qfalse);
-			}
-		}
+		// mark all servers as visible so we store ping updates for them.
+		// 1.1 marked only the servers whose "game" key was smokinguns, but
+		// Daemon servers send no "game" key.
+		trap_LAN_MarkServerVisible(lanSource, -1, qtrue);
 	}
 
 	// get the server count (comes from the master)
@@ -3980,18 +4023,14 @@ static void UI_BuildServerDisplayList(int force) {
 		return;
 	}
 
-	visible = qfalse;
 	for (i = 0; i < count; i++) {
 		// if we already got info for this server
 		if (!trap_LAN_ServerIsVisible(lanSource, i)) {
 			continue;
 		}
-		visible = qtrue;
-		// get the ping for this server
-		ping = trap_LAN_GetServerPing(lanSource, i);
+		UI_GetServerInfo(lanSource, i, info, sizeof(info));
+		ping = atoi(Info_ValueForKey(info, "ping"));
 		if (ping > 0 || ui_netSource.integer == UIAS_FAVORITES) {
-
-			trap_LAN_GetServerInfo(lanSource, i, info, MAX_STRING_CHARS);
 
 			clients = atoi(Info_ValueForKey(info, "clients"));
 			uiInfo.serverStatus.numPlayersOnServers += clients;
@@ -4011,7 +4050,8 @@ static void UI_BuildServerDisplayList(int force) {
 				}
 			}
 
-			if (uiInfo.joinGameTypes[ui_joinGameType.integer].gtEnum != -1) {
+			// hide only the servers whose game type is known and different
+			if (uiInfo.joinGameTypes[ui_joinGameType.integer].gtEnum != -1 && *Info_ValueForKey(info, "gametype")) {
 				game = atoi(Info_ValueForKey(info, "gametype"));
 				if (game != uiInfo.joinGameTypes[ui_joinGameType.integer].gtEnum) {
 					trap_LAN_MarkServerVisible(lanSource, i, qfalse);
@@ -4019,10 +4059,6 @@ static void UI_BuildServerDisplayList(int force) {
 				}
 			}
 
-			if (Q_stricmp(Info_ValueForKey(info, "game"), serverFilters[ui_serverFilterType.integer].basedir) != 0) {
-				trap_LAN_MarkServerVisible(ui_netSource.integer, i, qfalse);
-				continue;
-			}
 			// make sure we never add a favorite server twice
 			if (ui_netSource.integer == UIAS_FAVORITES) {
 				UI_RemoveServerFromDisplayList(i);
@@ -4032,15 +4068,11 @@ static void UI_BuildServerDisplayList(int force) {
 			// done with this server
 			if (ping > 0) {
 				trap_LAN_MarkServerVisible(lanSource, i, qfalse);
-				numinvisible++;
 			}
 		}
 	}
 
 	uiInfo.serverStatus.refreshtime = uiInfo.uiDC.realTime;
-
-	// if there were no servers visible for ping updates
-#endif
 }
 
 typedef struct
@@ -4575,11 +4607,10 @@ static const char *UI_FeederItemText(float feederID, int index, int column, qhan
 	} else if (feederID == FEEDER_MAPCYCLES) {
 		return uiInfo.mapCycles[index];
 	} else if (feederID == FEEDER_SERVERS) {
-#ifdef DAEMON_TODO1
 		if (index >= 0 && index < uiInfo.serverStatus.numDisplayServers) {
 			int ping, game;
 			if (lastColumn != column || lastTime > uiInfo.uiDC.realTime + 5000) {
-				trap_LAN_GetServerInfo(UI_SourceForLAN(), uiInfo.serverStatus.displayServers[index], info, MAX_STRING_CHARS);
+				UI_GetServerInfo(UI_SourceForLAN(), uiInfo.serverStatus.displayServers[index], info, sizeof(info));
 				lastColumn = column;
 				lastTime = uiInfo.uiDC.realTime;
 			}
@@ -4615,6 +4646,9 @@ static const char *UI_FeederItemText(float feederID, int index, int column, qhan
 					Com_sprintf( clientBuff, sizeof(clientBuff), "%s (%s)", Info_ValueForKey(info, "clients"), Info_ValueForKey(info, "sv_maxclients"));
 					return clientBuff;
 				case SORT_GAME :
+					if (!*Info_ValueForKey(info, "gametype")) {
+						return "?";
+					}
 					game = atoi(Info_ValueForKey(info, "gametype"));
 					if (game >= 0 && game < numTeamArenaGameTypes) {
 						return teamArenaGameTypes[game];
@@ -4629,7 +4663,6 @@ static const char *UI_FeederItemText(float feederID, int index, int column, qhan
 					}
 			}
 		}
-#endif
 	} else if (feederID == FEEDER_SERVERSTATUS) {
 		if ( index >= 0 && index < uiInfo.serverStatusInfo.numLines ) {
 			if ( column >= 0 && column < 4 ) {
@@ -5912,6 +5945,7 @@ static void UI_DoServerRefresh( void )
 	UI_BuildServerDisplayList(qfalse);
 }
 
+#ifdef DAEMON_TODO2
 /*
 =================
 RequestAllMasterServer
@@ -5926,6 +5960,7 @@ static void RequestAllMasterServer(char *ptr)
 		trap_Cmd_ExecuteText( EXEC_NOW, va( "globalservers %d %s full empty\n", masterNum-1, ptr));
 	}
 }
+#endif
 
 /*
 =================
@@ -5968,7 +6003,11 @@ static void UI_StartServerRefresh(qboolean full)
 
 	uiInfo.serverStatus.refreshtime = uiInfo.uiDC.realTime + 5000;
 		if( ui_netSource.integer >= UIAS_GLOBALS && ui_netSource.integer <= UIAS_GLOBAL5 ) {
-
+		// The Smokin' Guns master server is offline, and Daemon's masters list
+		// Unvanquished servers. The server info has no key that tells the games
+		// apart, so the Internet sources ask no master and list nothing.
+		Com_Printf("No Smokin' Guns master server, so the Internet list stays empty.\n");
+#ifdef DAEMON_TODO2
 		ptr = UI_Cvar_VariableString("debug_protocol");
 		if (strlen(ptr)) {
 			if ( ui_netSource.integer == UIAS_GLOBALS)
@@ -5982,6 +6021,7 @@ static void UI_StartServerRefresh(qboolean full)
 			else
 				trap_Cmd_ExecuteText( EXEC_NOW, va( "globalservers %d %d full empty\n", ui_netSource.integer-2, (int)trap_Cvar_VariableValue( "protocol" ) ) );
 		}
+#endif
 	}
 }
 
