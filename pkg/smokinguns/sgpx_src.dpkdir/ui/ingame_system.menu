@@ -138,8 +138,8 @@ itemDef {
 		group grpSystem
 		type ITEM_TYPE_MULTI
 		text "Lighting:"
-		cvar "r_vertexlight"
-		cvarFloatList { "Light Map (high)" 0 "Vertex (low)" 1  }
+		cvar "r_lightMode"
+		cvarFloatList { "Light Map (high)" 3 "Vertex (low)" 1 }
 		rect 64 130 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 128
@@ -185,29 +185,13 @@ itemDef {
 	}
 
 	itemDef {
-		name graphics
-		group grpSystem
-		type ITEM_TYPE_MULTI
-		text "Texture Quality:"
-		cvar "r_texturebits"
-		cvarFloatList { "Default" 0 "16 bit" 16 "32 bit" 32 }
-		rect 64 190 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 128
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-	}
-
-	itemDef {
 			name graphics
 		group grpSystem
 			type ITEM_TYPE_MULTI
 		text "Texture Filter:"
 		cvar "r_texturemode"
 		cvarStrList { "Bilinear", "GL_LINEAR_MIPMAP_NEAREST", "Trilinear", "GL_LINEAR_MIPMAP_LINEAR"  }
-		rect 64 210 256 20
+		rect 64 190 256 20
 			textalign ITEM_ALIGN_RIGHT
 			textalignx 128
 			textaligny 18
@@ -224,7 +208,7 @@ itemDef {
 		text "Curves Detail:"
 		cvar "r_subdivisions"
 		cvarFloatList { "Very Low" 20 "Low" 12 "Medium" 4 "High" 2 "Very High" 1 "Perfect" 0 }
-		rect 64 230 256 20
+		rect 64 210 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 128
 		textaligny 18
@@ -241,7 +225,7 @@ itemDef {
 		text "Far-clipping:"
 		cvar "ui_farclip"
 		cvarFloatList { "Close" 3 "Medium" 2 "Far" 1 "Never" 0 }
-		rect 64 250 256 20
+		rect 64 230 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 128
 		textaligny 18
@@ -258,7 +242,7 @@ itemDef {
 		text "Map Detail:"
 		cvar "cg_mapLOD"
 		cvarFloatList { "Low" 0 "Medium" 1 "High" 2 "Cinematic" 3 }
-		rect 64 270 256 20
+		rect 64 250 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 128
 		textaligny 18

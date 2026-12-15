@@ -169,10 +169,12 @@ def click_slider(client, menu_file, item, fraction):
 
 def test_system_menu_sets_daemon_rendering(client):
 	# The 1.1 System menus set GL extension and framebuffer effect cvars that Daemon lacks. Both
-	# now show Daemon's rendering settings in their place.
+	# now show Daemon's rendering settings in their place. Lighting sets Daemon's r_lightMode in
+	# place of r_vertexlight, and Texture Quality (r_texturebits) is gone.
 	for menu_file in ("settings_system.menu", "ingame_system.menu"):
-		dead = [c for c in menu_rects(menu_file) if re.match(r"cvar:(r_allowExtensions|r_ext_(?!texture_filter))", c)]
+		dead = [c for c in menu_rects(menu_file) if re.match(r"cvar:(r_allowExtensions|r_ext_(?!texture_filter)|r_vertexlight|r_texturebits)", c)]
 		expect(not dead, f"{menu_file} still sets {dead}")
+		expect("cvar:r_lightMode" in menu_rects(menu_file), f"{menu_file} has no Lighting item for r_lightMode")
 	open_system_tab(client, "ctr_graphics")
 	rendering = [c[5:] for c, (x, y, w, h) in menu_rects("settings_system.menu").items()
 		if c.startswith("cvar:") and x == 352]
@@ -183,7 +185,7 @@ def test_system_menu_sets_daemon_rendering(client):
 		client.wait_log(rf'"{name}" - |Unknown command|unknown', start=start)
 		expect("nknown" not in client.log_text()[start:], f"Daemon has no cvar {name}")
 	# Daemon applies most of them at the next vid_restart, which Apply runs
-	for item, expected in (("cvar:r_bloom", "1"), ("cvar:r_MSAA", "8")):
+	for item, expected in (("cvar:r_bloom", "1"), ("cvar:r_MSAA", "8"), ("cvar:r_lightMode", "1")):
 		client.click("settings_system.menu", item)
 		start = len(client.log_text())
 		client.cmd(item[5:])
