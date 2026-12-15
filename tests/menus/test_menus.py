@@ -18,6 +18,7 @@ import time
 import traceback
 import shutil
 import signal
+import subprocess
 import tempfile
 import zipfile
 
@@ -776,6 +777,29 @@ def test_new_player_sees_fps_with_a_limit_of_120(client):
 	time.sleep(0.5)
 	expect(cvar(client, "common.framerate.max") == "144", "Limit FPS did not go from 120 to 144")
 	client.screenshot(os.path.join(SHOTS, "options_fps.png"))
+
+
+def test_fps_counter_is_readable(client):
+	# The FPS counter changed its number each frame, so it flickered. It shows the frames of
+	# the last half second now, so over 3 seconds it changes at most 6 times.
+	client.wait_menu("main")
+	client.cmd("set g_gametype 0")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	client.cmd("+lookdown")   # the floor behind the counter stays the same
+	time.sleep(1.5)
+	client.cmd("-lookdown")
+	time.sleep(1)
+	from PIL import ImageGrab
+	changes, last, samples, start = 0, None, 0, time.time()
+	while time.time() - start < 3:
+		# the counter at x 585 of 640, in the top right corner
+		corner = ImageGrab.grab(bbox=(936, 0, 1024, 60), xdisplay=client.env["DISPLAY"]).tobytes()
+		changes += last is not None and corner != last
+		last, samples = corner, samples + 1
+		time.sleep(0.05)
+	expect(samples > 30, f"only {samples} samples")
+	expect(changes <= 6, f"the FPS counter changed {changes} times in 3 seconds")
 
 
 def test_new_player_has_maximum_quality(client):

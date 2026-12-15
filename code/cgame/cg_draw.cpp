@@ -716,20 +716,23 @@ CG_DrawFPS
 ==================
 */
 static float CG_DrawFPS( float y ) {
-	char		*s;
-	static	int	previous;
-	int		t, frameTime;
-	static float fps;
+	// the frames of the last half second, so that the number is readable
+	static int windowStart, frames, fps;
 
 	// don't use serverTime, because that will be drifting to
 	// correct for internet lag changes, timescales, timedemos, etc
-	t = trap_Milliseconds();
-	frameTime = t - previous;
-	previous = t;
-	Util::UpdateFPSCounter( 0.5f, frameTime, fps );
+	int t = trap_Milliseconds();
+	frames++;
+	if ( !windowStart ) {
+		windowStart = t;
+	} else if ( t - windowStart >= 500 ) {
+		fps = ( frames * 1000 + ( t - windowStart ) / 2 ) / ( t - windowStart );
+		frames = 0;
+		windowStart = t;
+	}
 
 	float color[] = {1.0f,1.0f,1.0f,1.0f};
-	s = va( "%.0ffps", fps );
+	const char *s = va( "%ifps", fps );
 	CG_Text_Paint(585, y + 5 + BIGCHAR_HEIGHT, 0.4f, color, s, 0, 0, 3);
 
 	return y + BIGCHAR_HEIGHT + 4;
