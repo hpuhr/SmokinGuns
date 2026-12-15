@@ -12,6 +12,7 @@ Set SGUI_KEEP=1 to keep each client's homepath and log.
 """
 
 import os
+import re
 import sys
 import time
 import traceback
@@ -150,6 +151,30 @@ def test_controls_menu_replaces_both_old_keys(client):
 	bind_in_controls_menu(client, "+forward", "k")
 	found = {key: binding(client, key) for key in "jlk"}
 	expect(found == {"j": None, "l": None, "k": "+forward"}, f"bindings after the menu: {found}")
+
+
+# Commands of the 1.1 controls menu that the port does not have, see TODOS.md.
+KNOWN_MISSING_COMMANDS = ["+voiprecord"]  # Daemon has no VoIP
+
+
+def test_controls_menu_commands_exist(client):
+	# The controls menu binds these commands. Each must be a command of the port.
+	from sgclient import menu_rects
+	commands = sorted({k[len("cvar:"):] for k in menu_rects("settings_controls.menu")
+		if k.startswith("cvar:+")})
+	expect(commands, "no +commands found in settings_controls.menu")
+	client.wait_menu("main")
+	client.cmd("devmap br_cobber")
+	in_game(client)
+	start = len(client.log_text())
+	for command in commands:
+		client.cmd(command)
+		client.cmd("-" + command[1:])
+	client.state()  # wait until the commands above have run
+	# the client prints 'name', the server's reply prints "name"
+	log = client.log_text()[start:]
+	unknown = [c for c in commands if re.search(rf"Unknown command ['\"]{re.escape(c)}['\"]", log)]
+	expect(unknown == KNOWN_MISSING_COMMANDS, f"unknown commands: {unknown}, expected only {KNOWN_MISSING_COMMANDS}")
 
 
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]

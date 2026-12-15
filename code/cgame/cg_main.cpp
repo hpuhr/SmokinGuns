@@ -2501,17 +2501,19 @@ void CG_Init( int serverMessageNum, int clientNum, const GameStateCSs &gamestate
 
 	trap_S_ClearLoopingSounds( qtrue );
 
+	// The Smokin' Guns 1.1 names, which its menus and configs use. ACTIVATE is
+	// button 9, because 7 is BUTTON_ANY in Daemon, but it keeps the name button7.
 	trap_RegisterButtonCommands(
 		"attack," // DAEMON_TODO4 also +button0?
 		"button1," // internal
-		"sprint," // USE_HOLDABLE
-		"taunt," // GESTURE
+		"button2," // USE_HOLDABLE: use scope
+		"button3," // GESTURE
 		"button4," // internal
 		"button5," // RELOAD
-		"attack2," // ALT_ATTACK
+		"button6," // ALT_ATTACK
 		"," // BUTTON_ANY
 		"button8," // internal
-		"activate," // ACTIVATE
+		"button7," // ACTIVATE
 		","
 		","
 		","

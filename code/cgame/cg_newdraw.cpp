@@ -68,7 +68,7 @@ void CG_CheckOrderPending(void) {
 			case TEAMTASK_OFFENSE:
 				p1 = VOICECHAT_ONOFFENSE;
 				p2 = VOICECHAT_OFFENSE;
-				b = "+activate; delay 1f -activate";
+				b = "+button7; delay 1f -button7";
 			break;
 			case TEAMTASK_DEFENSE:
 				p1 = VOICECHAT_ONDEFENSE;
