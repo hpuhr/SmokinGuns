@@ -310,6 +310,14 @@ def browse_lan(client):
 	client.wait_state(lambda s: s["source"] == "Local" and s["servers"] >= 1, "a LAN server listed")
 
 
+def test_unnamed_server_has_the_game_name(client):
+	# Daemon names a server without sv_hostname "Unnamed Unvanquished Server". The server list
+	# shows the sv_hostname of the server info.
+	with Server(hostname=None) as server:
+		m = server.wait_log(r"InitGame: .*?\\sv_hostname\\([^\\\n]*)")
+		expect(m.group(1) == "Unnamed Smokin' Guns Server", f"the server is named {m.group(1)!r}")
+
+
 def test_server_info_shows_the_server_status(client):
 	# Server Info asks the selected server for its status: its settings and players.
 	with Server(hostname="sgui-info-test"):

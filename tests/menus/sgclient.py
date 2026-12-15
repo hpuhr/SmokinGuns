@@ -136,7 +136,7 @@ class Server:
 				"-set", "vm.sgame.type", VM_TYPE, "-set", "bot_minplayers", "0",
 				# devmap sets sv_cheats 1. The client resets its cheat cvars on a server without
 				# cheats, and vm.cgame.type is one, so it would load a NaCl cgame that the port lacks.
-				"-set", "sv_hostname", self.hostname, *self.extra_args,
+				*(["-set", "sv_hostname", self.hostname] if self.hostname else []), *self.extra_args,
 				"+devmap" if self.cheats else "+map", self.map_name],
 			stdout=self.log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
 		try:

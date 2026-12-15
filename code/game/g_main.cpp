@@ -658,6 +658,21 @@ static void G_CheckDownloadURL( void ) {
 	}
 }
 
+/*
+============
+G_CheckHostname
+
+Daemon names a server without sv_hostname "Unnamed Unvanquished Server" in the server list.
+============
+*/
+static void G_CheckHostname( void ) {
+	char hostname[MAX_CVAR_VALUE_STRING];
+	trap_Cvar_VariableStringBuffer( "sv_hostname", hostname, sizeof( hostname ) );
+	if ( !strcmp( hostname, "Unnamed Unvanquished Server" ) ) {
+		trap_Cvar_Set( "sv_hostname", "Unnamed Smokin' Guns Server" );
+	}
+}
+
 void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	int					i;
 	char				map[64];
@@ -678,6 +693,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	G_ProcessIPBans();
 
 	G_CheckDownloadURL();
+	G_CheckHostname();
 
 	G_InitMemory();
 
