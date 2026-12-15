@@ -241,7 +241,7 @@ static cvarTable_t		gameCvarTable[] = {
 
 	{ &g_password, "g_password", "", CVAR_USERINFO, 0, qfalse  },
 
-	{ &g_banIPs, "g_banIPs", "", CVAR_ARCHIVE, 0, qfalse  }, // DAEMON_TODO1 this won't persist: servers can't archive variables
+	{ &g_banIPs, "g_banIPs", "", CVAR_ARCHIVE, 0, qfalse  }, // g_svcmds.cpp keeps a copy in a file, because servers do not archive cvars
 	{ &g_filterBan, "g_filterBan", "1", CVAR_ARCHIVE, 0, qfalse  },
 
 	{ &g_needpass, "g_needpass", "0", CVAR_SERVERINFO | GAMELOGIC_CVAR_ROM, 0, qfalse },

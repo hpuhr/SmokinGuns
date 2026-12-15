@@ -57,6 +57,8 @@ If 1 (the default), then ip addresses matching the current list will be prohibit
 If 0, then only addresses matching the list will be allowed.  This lets you easily set up a private game, or a game that only allows players from your local network.
 
 TTimo NOTE: for persistence, bans are stored in g_banIPs cvar MAX_CVAR_VALUE_STRING
+A dedicated Daemon server does not save archived cvars, so the list also goes to
+BAN_FILE in <homepath>/game, and a server that starts with an empty g_banIPs reads it
 The size of the cvar string buffer is limiting the banning to around 20 masks
 this could be improved by putting some g_banIPs2 g_banIps3 etc. maybe
 still, you should rely on PB for banning instead
@@ -133,6 +135,8 @@ static qboolean StringToFilter (char *s, ipFilter_t *f)
 	return qtrue;
 }
 
+static const char BAN_FILE[] = "banips.txt";
+
 /*
 =================
 UpdateIPBans
@@ -175,6 +179,14 @@ static void UpdateIPBans (void)
 	}
 
 	trap_Cvar_Set( "g_banIPs", iplist_final );
+
+	fileHandle_t f;
+	if ( trap_FS_FOpenFile( BAN_FILE, &f, fsMode_t::FS_WRITE ) < 0 ) {
+		G_Printf( "Could not write %s, the bans will not survive a server restart\n", BAN_FILE );
+		return;
+	}
+	trap_FS_Write( iplist_final, strlen( iplist_final ), f );
+	trap_FS_FCloseFile( f );
 }
 
 /*
@@ -235,8 +247,6 @@ static void AddIP( char *str )
 
 	if (!StringToFilter (str, &ipFilters[i]))
 		ipFilters[i].compare = 0xffffffffu;
-
-	UpdateIPBans();
 }
 
 /*
@@ -246,20 +256,31 @@ G_ProcessIPBans
 */
 void G_ProcessIPBans(void)
 {
-	char *s, *t;
-	char		str[MAX_CVAR_VALUE_STRING];
+	char	str[MAX_CVAR_VALUE_STRING];
+	qboolean	fromFile = qfalse;
 
 	Q_strncpyz( str, g_banIPs.string, sizeof(str) );
 
-	for (t = s = g_banIPs.string; *t; /* */ ) {
-		s = strchr(s, ' ');
-		if (!s)
-			break;
-		while (*s == ' ')
-			*s++ = 0;
-		if (*t)
-			AddIP( t );
-		t = s;
+	if ( !*str ) {
+		fileHandle_t f;
+		int len = trap_FS_FOpenFile( BAN_FILE, &f, fsMode_t::FS_READ );
+		if ( len > 0 ) {
+			len = std::min( len, (int)sizeof(str) - 1 );
+			trap_FS_Read( str, len, f );
+			str[len] = 0;
+			fromFile = qtrue;
+		}
+		if ( len >= 0 ) {
+			trap_FS_FCloseFile( f );
+		}
+	}
+
+	for ( char *t = strtok( str, " \n" ); t; t = strtok( NULL, " \n" ) ) {
+		AddIP( t );
+	}
+
+	if ( fromFile ) {
+		UpdateIPBans();
 	}
 }
 
@@ -281,6 +302,7 @@ void Svcmd_AddIP_f (void)
 	trap_Argv( 1, str, sizeof( str ) );
 
 	AddIP( str );
+	UpdateIPBans();
 
 }
 
