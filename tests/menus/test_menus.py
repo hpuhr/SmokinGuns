@@ -402,13 +402,19 @@ def test_server_console_say_reaches_players(client):
 
 def test_kicked_player_sees_why(client):
 	# Daemon puts the reason of a disconnect into com_errorMessage, and the UI opens the
-	# error popup over the main menu. Daemon has no engine kick, so the game's clientkick kicks.
-	with Server(hostname="sgui-kick-test", extra_args=["-set", "rcon.server.password", "sgtest"]) as server:
+	# error popup over the main menu. Daemon has no engine kick, so the game has one.
+	args = ["-set", "rcon.server.password", "sgtest", "+delay", "3s", "addbot", "Clint"]
+	with Server(hostname="sgui-kick-test", extra_args=args) as server:
 		client.wait_menu("main")
+		client.cmd("set name Kicked")
 		client.cmd(f"connect localhost:{server.port}")
 		in_game(client)
+		bot = server.wait_log(r"ClientUserinfoChanged: (\d+) n\\Clint\\").group(1)
 		client.cmd("set rcon.client.password sgtest")
-		client.cmd("rcon clientkick 0")
+		client.cmd("rcon kick allbots")
+		server.wait_log(rf"ClientDisconnect: {bot}\n")
+		expect(client.state()["connstate"] == CA_ACTIVE, "kick allbots kicked the player too")
+		client.cmd("rcon kick Kicked")
 		client.wait_menu("error_popmenu")
 		expect("was kicked" in cvar(client, "com_errorMessage"), "the error popup does not say why")
 

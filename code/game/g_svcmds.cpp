@@ -904,6 +904,43 @@ void Svcmd_SendAway_f(void) {
 }
 
 /*
+===================
+Svcmd_Kick_f
+
+kick <player name | client number | all | allbots>
+
+The engine of 1.1 had this command, and Daemon leaves it to the game.
+===================
+*/
+static void Svcmd_Kick_f( void ) {
+	if ( trap_Argc() < 2 ) {
+		G_Printf( "Usage: kick <player name | client number | all | allbots>\n" );
+		return;
+	}
+	const char *target = ConcatArgs( 1 );
+	bool all = !Q_stricmp( target, "all" );
+	if ( all || !Q_stricmp( target, "allbots" ) ) {
+		for ( int i = 0; i < level.maxclients; i++ ) {
+			gclient_t *cl = &level.clients[i];
+			bool bot = g_entities[i].r.svFlags & SVF_BOT;
+			if ( cl->pers.connected != CON_DISCONNECTED && !cl->pers.localClient && ( all || bot ) ) {
+				trap_DropClient( i, "was kicked" );
+			}
+		}
+		return;
+	}
+	gclient_t *cl = ClientForString( target );
+	if ( !cl ) {
+		G_Printf( "Can't kick %s\n", target );
+	} else if ( cl->pers.localClient ) {
+		G_Printf( "Cannot kick host player\n" );
+	} else {
+		PushMinilogf( "KICK: %i", int( cl - level.clients ) );
+		trap_DropClient( cl - level.clients, "was kicked" );
+	}
+}
+
+/*
 ==================
 Svcmd_CancelVote_f
 Tequila: Admin tool to cancel a vote
@@ -1129,6 +1166,11 @@ bool	ConsoleCommand( void ) {
 	}
 
 	// Tequila: Replacement for kick command from server engine with sendaway one
+	if (Q_stricmp (cmd, "kick") == 0) {
+		Svcmd_Kick_f();
+		return qtrue;
+	}
+
 	if (Q_stricmp (cmd, "sendaway") == 0) {
 		Svcmd_SendAway_f();
 		return qtrue;
@@ -1183,6 +1225,7 @@ void G_RegisterCommands()
 	trap_AddCommand("forceteamnum");
 	trap_AddCommand("kicknum");
 	trap_AddCommand("clientkick");
+	trap_AddCommand("kick");
 	trap_AddCommand("sendaway");
 	trap_AddCommand("cancelvote");
 	trap_AddCommand("playerstatus");
