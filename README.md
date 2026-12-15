@@ -59,6 +59,8 @@ The build makes the engine client `daemon`, the dedicated server `daemonded`, an
 
 The script sets `server.private 1`. Without it, the server announces itself to the Unvanquished master servers as an Unvanquished server.
 
+The client keeps the game's settings in `<homepath>/game/smokinguns.cfg`, here `build/sgpx/home/game/smokinguns.cfg`. The engine keeps its own settings, such as the binds, in `<homepath>/config`.
+
 ## Package
 
 `./package-sgpx.sh [version]` builds the game modules for NaCl, Daemon's sandbox, and puts them with the files of `sgpx_src.dpkdir` into `build/release/pkg/smokinguns/sgpx_<version>.dpk`. The version defaults to 0.1. Daemon clients on any system load these modules, also on servers without cheats. Set `NACL_TARGETS` to `all` to build for i686 and armhf too.
