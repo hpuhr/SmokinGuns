@@ -68,8 +68,7 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 1. **Cinematics do not play.** Forum and code. `trap_CIN_PlayCinematic` returns -1 (`ui_shared.h:477`). The menu video and the quit video `credit.roq` are disabled. Daemon plays RoQ only as a `videoMap` shader.
 2. **Particles use a fixed grey light.** Code. Daemon has no `R_LightForPoint` (`cg_sg_utils.cpp:664`).
 3. **About 10 file names in the 1.1 pk3 files are invalid for Daemon.** Tested. Daemon skips files whose names contain a space, `'`, or `#`. The skipped files include the Remington '58 model in `included_fanpak0.pk3`.
-4. **`sound/player/male/jump1.wav` does not load.** Tested.
-5. **Server console text does not go to players as `say`.** Code (`g_svcmds.cpp:1139`).
+4. **Server console text does not go to players as `say`.** Code (`g_svcmds.cpp:1139`).
 
 ## Not code
 
