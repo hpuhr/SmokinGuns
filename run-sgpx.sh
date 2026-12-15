@@ -36,6 +36,11 @@ done
 
 COMMON="-homepath $BUILD/home -set server.private 1 -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set vm.sgame.type 3 -set vm.cgame.type 3"
 mode=${1:-server}; [ $# -gt 0 ] && shift
+# The HD texture packages in build/hdpkg, such as smokinguns/sghdfort_src.dpkdir, load before the
+# base pak, so their files replace those of 1.1
+HD=$REPO/build/hdpkg
+EXTRA=$(for d in "$HD"/smokinguns/*_src.dpkdir; do [ -d "$d" ] && printf 'smokinguns/%s ' "$(basename "$d" _src.dpkdir)"; done; true)
+[ "$mode" = client ] && [ -n "$EXTRA" ] && set -- -pakpath "$HD" -set fs_extrapaks "${EXTRA% }" "$@"
 case $mode in
   # devmap turns on sv_cheats: Daemon lets a client use the native cgame only on such a server
   server) exec "$BUILD/daemonded" $COMMON -set bot_minplayers 4 +devmap "${1:-br_cobber}" ;;
