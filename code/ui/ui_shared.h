@@ -476,10 +476,16 @@ void trap_R_AddLightToScene( const vec3_t org, float intensity, float r, float g
 
 void trap_R_LerpTag( orientation_t *tag, clipHandle_t mod, int startFrame, int endFrame,float frac, const char *tagName );
 
-//DAEMON_TODO
-inline int trap_CIN_PlayCinematic(const char* arg0, int xpos, int ypos, int width, int height, int bits) {
-	Log::Warn("PlayCinematic %s", arg0);
-	return -1;
+// Daemon plays a RoQ video only as the videoMap of a shader. A video "name.roq" plays if the
+// shader "video/name" exists, such as in scripts/sgpx_video.shader. The handle is the shader,
+// which draws the current frame of the video.
+inline int trap_CIN_PlayCinematic(const char* name, int, int, int, int, int) {
+	char base[MAX_QPATH];
+	COM_StripExtension(name, base, sizeof(base));
+	if (!FS::PakPath::FileExists(va("video/%s.roq", base)))
+		return -1;
+	int shader = trap_R_RegisterShaderNoMip(va("video/%s", base));
+	return shader ? shader : -1;
 }
 
 #define K_CHAR_FLAG 1024

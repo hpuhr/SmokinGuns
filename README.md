@@ -86,7 +86,7 @@ The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` ma
 | --- | --- |
 | `CMakeLists.txt` | Build of the `sgame` and `cgame` modules against `DAEMON_DIR` |
 | `code/game`, `code/cgame`, `code/ui`, `code/botlib` | Game code, ported to C++ |
-| `pkg/smokinguns/sgpx_src.dpkdir` | The port's package: `DEPS`, `server_public.cfg`, the default binds and the 1.1 demo command names in `default.cfg`, shader fixes, and a silent jump sound that Daemon can load |
+| `pkg/smokinguns/sgpx_src.dpkdir` | The port's package: `DEPS`, `server_public.cfg`, the default binds and the 1.1 demo command names in `default.cfg`, shader fixes, the shader of the credits video, and a silent jump sound that Daemon can load |
 | `run-sgpx.sh` | Links the 1.1 data, copies the 1.1 images whose names Daemon refuses, and starts the client or a server |
 | `package-sgpx.sh` | Builds the NaCl game modules into a package |
 | `test-modes.sh` | Runs a server for each game mode and reports the result |

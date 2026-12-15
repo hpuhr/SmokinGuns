@@ -2270,23 +2270,15 @@ static int CG_PlayCinematic(const char *name, float x, float y, float w, float h
   return trap_CIN_PlayCinematic(name, x, y, w, h, CIN_loop);
 }
 
-static void CG_StopCinematic(int handle) {
-#ifdef DAEMON_TODO
-  trap_CIN_StopCinematic(handle);
-#endif
+// trap_CIN_PlayCinematic returns a shader that plays the video
+static void CG_StopCinematic(int) {
 }
 
 static void CG_DrawCinematic(int handle, float x, float y, float w, float h) {
-#ifdef DAEMON_TODO
-  trap_CIN_SetExtents(handle, x, y, w, h);
-  trap_CIN_DrawCinematic(handle);
- #endif
+  CG_DrawPic(x, y, w, h, handle);
 }
 
-static void CG_RunCinematicFrame(int handle) {
-#ifdef DAEMON_TODO
-  trap_CIN_RunCinematic(handle);
-#endif
+static void CG_RunCinematicFrame(int) {
 }
 
 /*

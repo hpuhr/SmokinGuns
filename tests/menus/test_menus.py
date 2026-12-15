@@ -109,6 +109,22 @@ def test_main_menu_buttons_open_their_menus(client):
 		back_to_main(client)
 
 
+def test_quit_credits_play_their_video(client):
+	# Yes in the quit popup opens the credits, which play video/credit.roq full screen.
+	# Daemon plays it as the videoMap of the shader video/credit.
+	from PIL import Image, ImageChops
+	client.wait_menu("main")
+	client.click("main.menu", "quit_button")
+	client.click("pop_quit.menu", "yes")
+	client.wait_menu("quitCredit")
+	first = client.screenshot(os.path.join(SHOTS, "quit_credits_1.png"))
+	time.sleep(1)
+	second = client.screenshot(os.path.join(SHOTS, "quit_credits_2.png"))
+	expect(mean_brightness(first) > 10, "the credits are black")
+	changed = ImageChops.difference(Image.open(first).convert("L"), Image.open(second).convert("L")).getbbox()
+	expect(changed is not None, "the credits video does not move")
+
+
 def test_join_lan_server_from_browser(client):
 	with Server(hostname="sgui-lan-test") as server:
 		client.wait_menu("main")

@@ -43,6 +43,7 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 - The in-game menu knows which client you are, also when you are not in slot 0, so its team lists show your team.
 - The key binding menu shows the bound keys, binds a key, and replaces the old keys. It binds letters by scan code, like Daemon's console `bind`, so one physical key has one bind. Keys that the 1.1 menus cannot name, such as non-ASCII characters, do not show.
 - A new player gets the 1.1 default binds from `pkg/smokinguns/sgpx_src.dpkdir/default.cfg`.
+- Yes in the quit popup plays the credits video `credit.roq` again (`test_menus.py quit_credits`). Daemon plays RoQ videos only as the `videoMap` of a shader, so the menus play `name.roq` through the shader `video/name` from `scripts/sgpx_video.shader`. The 1.1 data has no other videos, such as the map previews that the server menus would play.
 - Movement keys do not stick when a key is held while the in-game menu opens and closes (`test_menus.py movement`). The forum reported stuck keys, and slipher filed [Daemon#1961](https://github.com/DaemonEngine/Daemon/issues/1961): `Key_ClearStates` can leave a `+` command pressed. The UI call that caused it is compiled out (`ui_main.cpp`, `_UI_KeyEvent`). From reading Daemon's code, a key still sticks if its press and a `Key_ClearStates` fall into the same frame. The port's UI calls `Key_ClearStates` only while a menu has the keys, and Daemon runs no binds then, so the UI cannot cause that.
 
 ## Blocks play
@@ -65,9 +66,8 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 
 ## Polish
 
-1. **Cinematics do not play.** Forum and code. `trap_CIN_PlayCinematic` returns -1 (`ui_shared.h:477`). The menu video and the quit video `credit.roq` are disabled. Daemon plays RoQ only as a `videoMap` shader.
-2. **Particles use a fixed grey light.** Code. Daemon has no `R_LightForPoint` (`cg_sg_utils.cpp:664`).
-3. **1.1 server configs need changes.** Tested. Daemon calls the `rconPassword` of 1.1 `rcon.server.password`, and a client sets `rcon.client.password`. `say` on the server console reaches the players (`test_menus.py say`). In 1.1 any other text that was not a command also reached them, but Daemon passes the game only the commands that it registered.
+1. **Particles use a fixed grey light.** Code. Daemon has no `R_LightForPoint` (`cg_sg_utils.cpp:664`).
+2. **1.1 server configs need changes.** Tested. Daemon calls the `rconPassword` of 1.1 `rcon.server.password`, and a client sets `rcon.client.password`. `say` on the server console reaches the players (`test_menus.py say`). In 1.1 any other text that was not a command also reached them, but Daemon passes the game only the commands that it registered.
 
 ## Not code
 
