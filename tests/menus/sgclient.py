@@ -268,11 +268,11 @@ class Client:
 		start = len(self.log_text())
 		self.cmd("ui_menus")
 		m = self.wait_log(r"ui_menus: connstate=(\d+) catcher=(\d+) focus=(\S+) visible=(\S+)"
-			r" source=(\S+) servers=(\d+) bindwait=(\d)", start=start)
+			r" source=(\S+) servers=(\d+) bindwait=(\d) status=(\d+) found=(\d+)", start=start)
 		visible = [] if m.group(4) == "-" else m.group(4).split(",")
 		return {"connstate": int(m.group(1)), "catcher": int(m.group(2)),
 			"focus": m.group(3), "visible": visible, "source": m.group(5), "servers": int(m.group(6)),
-			"bindwait": m.group(7) == "1"}
+			"bindwait": m.group(7) == "1", "status": int(m.group(8)), "found": int(m.group(9))}
 
 	def wait_state(self, check, what, timeout=20):
 		"""Poll the UI state until check(state) is true."""

@@ -195,6 +195,43 @@ def test_join_lan_server_from_browser(client):
 		server.wait_log(r"ClientBegin: 0")
 
 
+def browse_lan(client):
+	"""Open the server browser on the Local source and wait for a server."""
+	client.wait_menu("main")
+	client.click("main.menu", "joinserver_button")
+	client.click("pop_multiplayer.menu", "join")
+	client.wait_menu("joinserver")
+	for _ in range(9):
+		if client.state()["source"] == "Local":
+			break
+		client.click("joinserver.menu", "gametypefield")
+	client.wait_state(lambda s: s["source"] == "Local" and s["servers"] >= 1, "a LAN server listed")
+
+
+def test_server_info_shows_the_server_status(client):
+	# Server Info asks the selected server for its status: its settings and players.
+	with Server(hostname="sgui-info-test"):
+		browse_lan(client)
+		x, y, w, h = menu_rects("joinserver.menu")["serverlist"]
+		client.click_at(x + w / 4, y + 10)   # the first row
+		client.click("joinserver.menu", "serverinfo")
+		client.wait_menu("serverinfo_popmenu")
+		client.wait_state(lambda s: s["status"] > 5, "the status of the server")
+		client.screenshot(os.path.join(SHOTS, "serverinfo.png"))
+
+
+def test_find_friend_finds_a_player(client):
+	# Find Friend asks each listed server for its players and lists the servers with a
+	# player of that name, here the bot Clint.
+	with Server(hostname="sgui-find-test", extra_args=["+delay", "3s", "addbot", "Clint"]) as server:
+		server.wait_log(r"ClientBegin: \d+", timeout=30)
+		browse_lan(client)
+		client.cmd("set ui_findPlayer clint")
+		client.click("joinserver.menu", "findplayer")
+		client.wait_menu("findplayer_popmenu")
+		client.wait_state(lambda s: s["found"] == 1, "a server with Clint")
+
+
 def cvar(client, name):
 	"""Return the value of a cvar, as the console prints it."""
 	start = len(client.log_text())

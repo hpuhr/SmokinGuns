@@ -1264,6 +1264,13 @@ protocol apart from it. Its info string has other keys than ioquake3's:
 "clients" counts only humans, and there is no "gametype". This adds the
 ioquake3 keys that the 1.1 browser code reads.
 */
+static void UI_GetServerAddress(int source, int n, char *buf, int size) {
+	trustedServerInfo_t trusted;
+	std::string info;
+	trap_LAN_GetServerInfo(source, n, trusted, info);
+	Q_strncpyz(buf, trusted.addr, size);
+}
+
 static void UI_GetServerInfo(int source, int n, char *buf, int size) {
 	trustedServerInfo_t trusted;
 	std::string info;
@@ -3621,9 +3628,7 @@ static void UI_RunMenuScript(const char **args) {
 			UI_BuildServerDisplayList(qtrue);
 			UI_FeederSelection(FEEDER_SERVERS, 0);
 		} else if (Q_stricmp(name, "ServerStatus") == 0) {
-#ifdef DAEMON_TODO3
-			trap_LAN_GetServerAddressString(UI_SourceForLAN(), uiInfo.serverStatus.displayServers[uiInfo.serverStatus.currentServer], uiInfo.serverStatusAddress, sizeof(uiInfo.serverStatusAddress));
-#endif
+			UI_GetServerAddress(UI_SourceForLAN(), uiInfo.serverStatus.displayServers[uiInfo.serverStatus.currentServer], uiInfo.serverStatusAddress, sizeof(uiInfo.serverStatusAddress));
 			UI_BuildServerStatus(qtrue);
 		} else if (Q_stricmp(name, "FoundPlayerServerStatus") == 0) {
 			Q_strncpyz(uiInfo.serverStatusAddress, uiInfo.foundPlayerServerAddresses[uiInfo.currentFoundPlayerServer], sizeof(uiInfo.serverStatusAddress));
@@ -4205,7 +4210,8 @@ static int UI_GetServerStatusInfo( const char *serverAddress, serverStatusInfo_t
 	int i, len;
 
 	if (!info) {
-		trap_LAN_ServerStatus( serverAddress, NULL, 0);
+		// ioquake3 reset the request for this address here. Daemon's game API cannot, and its
+		// client sends a pending request again after cl_serverStatusResendTime.
 		return qfalse;
 	}
 	memset(info, 0, sizeof(*info));
@@ -4347,7 +4353,7 @@ static void UI_BuildFindPlayerList(qboolean force) {
 		}
 		trap_Cvar_Set("cl_serverStatusResendTime", va("%d", resend));
 		// reset all server status requests
-		trap_LAN_ServerStatus( NULL, NULL, 0);
+		trap_LAN_ResetServerStatus();
 		//
 		uiInfo.numFoundPlayerServers = 1;
 		Com_sprintf(uiInfo.foundPlayerServerNames[uiInfo.numFoundPlayerServers-1],
@@ -4409,13 +4415,12 @@ static void UI_BuildFindPlayerList(qboolean force) {
 			// reuse pending slot
 			uiInfo.pendingServerStatus.server[i].valid = qfalse;
 			// if we didn't try to get the status of all servers in the main browser yet
-#ifdef DAEMON_TODO3
 			if (uiInfo.pendingServerStatus.num < uiInfo.serverStatus.numDisplayServers) {
 				uiInfo.pendingServerStatus.server[i].startTime = uiInfo.uiDC.realTime;
 				lanSource = UI_SourceForLAN();
-				trap_LAN_GetServerAddressString(lanSource, uiInfo.serverStatus.displayServers[uiInfo.pendingServerStatus.num],
+				UI_GetServerAddress(lanSource, uiInfo.serverStatus.displayServers[uiInfo.pendingServerStatus.num],
 							uiInfo.pendingServerStatus.server[i].adrstr, sizeof(uiInfo.pendingServerStatus.server[i].adrstr));
-				trap_LAN_GetServerInfo(lanSource, uiInfo.serverStatus.displayServers[uiInfo.pendingServerStatus.num], infoString, sizeof(infoString));
+				UI_GetServerInfo(lanSource, uiInfo.serverStatus.displayServers[uiInfo.pendingServerStatus.num], infoString, sizeof(infoString));
 				Q_strncpyz(uiInfo.pendingServerStatus.server[i].name, Info_ValueForKey(infoString, "hostname"), sizeof(uiInfo.pendingServerStatus.server[0].name));
 				uiInfo.pendingServerStatus.server[i].valid = qtrue;
 				uiInfo.pendingServerStatus.num++;
@@ -4423,7 +4428,6 @@ static void UI_BuildFindPlayerList(qboolean force) {
 								sizeof(uiInfo.foundPlayerServerNames[uiInfo.numFoundPlayerServers-1]),
 									"searching %d/%d...", uiInfo.pendingServerStatus.num, numFound);
 			}
-#endif
 		}
 	}
 	for (i = 0; i < MAX_SERVERSTATUSREQUESTS; i++) {
@@ -4470,7 +4474,7 @@ static void UI_BuildServerStatus(qboolean force) {
 		Menu_SetFeederSelection(NULL, FEEDER_SERVERSTATUS, 0, NULL);
 		uiInfo.serverStatusInfo.numLines = 0;
 		// reset all server status requests
-		trap_LAN_ServerStatus( NULL, NULL, 0);
+		trap_LAN_ResetServerStatus();
 	}
 	if (uiInfo.serverStatus.currentServer < 0 || uiInfo.serverStatus.currentServer > uiInfo.serverStatus.numDisplayServers || uiInfo.serverStatus.numDisplayServers == 0) {
 		return;
@@ -6102,11 +6106,14 @@ public:
 			}
 		}
 		menuDef_t *focus = Menu_GetFocused();
-		Print( "ui_menus: connstate=%d catcher=%d focus=%s visible=%s source=%s servers=%d bindwait=%d",
+		// status: lines of the Server Info popup; found: servers that Find Friend found,
+		// without its last line, which counts them
+		Print( "ui_menus: connstate=%d catcher=%d focus=%s visible=%s source=%s servers=%d bindwait=%d status=%d found=%d",
 			int( uiInfo.cstate.connState ), CG_Key_GetCatcher(),
 			focus ? focus->window.name : "-", visible.empty() ? "-" : visible,
 			netSources[ui_netSource.integer], uiInfo.serverStatus.numDisplayServers,
-			int( Display_KeyBindPending() ) );
+			int( Display_KeyBindPending() ), uiInfo.serverStatusInfo.numLines,
+			std::max( 0, uiInfo.numFoundPlayerServers - 1 ) );
 	}
 };
 static UiMenusCmd uiMenusRegistration;
