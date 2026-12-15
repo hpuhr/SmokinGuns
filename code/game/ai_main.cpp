@@ -269,23 +269,58 @@ int BotAI_GetEntityState( int entityNum, entityState_t *state ) {
 
 /*
 ==================
+BotAI_SeesEntity
+
+Whether the snapshot of a client would contain an entity. Daemon has no
+trap_BotGetSnapshotEntity, so the game checks what the server checks, with the
+PVS from the eye of the client to the center of the entity.
+==================
+*/
+static qboolean BotAI_SeesEntity( int clientNum, const vec3_t eye, gentity_t *ent ) {
+	vec3_t center;
+
+	if ( !ent->inuse || !ent->r.linked || ( ent->r.svFlags & SVF_NOCLIENT ) ) {
+		return qfalse;
+	}
+	if ( ( ent->r.svFlags & SVF_SINGLECLIENT ) && ent->r.singleClient != clientNum ) {
+		return qfalse;
+	}
+	if ( ( ent->r.svFlags & SVF_NOTSINGLECLIENT ) && ent->r.singleClient == clientNum ) {
+		return qfalse;
+	}
+	if ( ent->r.svFlags & SVF_BROADCAST ) {
+		return qtrue;
+	}
+	VectorAdd( ent->r.absmin, ent->r.absmax, center );
+	VectorScale( center, 0.5f, center );
+	return trap_InPVS( eye, center );
+}
+
+/*
+==================
 BotAI_GetSnapshotEntity
+
+Walks the entities that a snapshot of the client would contain. sequence is the
+entity number to start from, 0 for the first call. Returns the sequence for the
+next call, or -1 after the last entity.
 ==================
 */
 int BotAI_GetSnapshotEntity( int clientNum, int sequence, entityState_t *state ) {
-	int		entNum = -1;
+	gclient_t	*client = g_entities[clientNum].client;
+	vec3_t		eye;
 
-#ifdef DAEMON_TODO2
-	entNum = trap_BotGetSnapshotEntity( clientNum, sequence );
-#endif
-	if ( entNum == -1 ) {
-		memset(state, 0, sizeof(entityState_t));
-		return -1;
+	VectorCopy( client->ps.origin, eye );
+	eye[2] += client->ps.viewheight;
+
+	for ( int entNum = sequence; entNum < level.num_entities; entNum++ ) {
+		if ( entNum != clientNum && BotAI_SeesEntity( clientNum, eye, &g_entities[entNum] ) ) {
+			BotAI_GetEntityState( entNum, state );
+			return entNum + 1;
+		}
 	}
 
-	BotAI_GetEntityState( entNum, state );
-
-	return sequence + 1;
+	memset( state, 0, sizeof( entityState_t ) );
+	return -1;
 }
 
 /*
