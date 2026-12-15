@@ -196,6 +196,28 @@ def test_system_menu_sets_daemon_rendering(client):
 	client.screenshot(os.path.join(SHOTS, "system_rendering.png"))
 
 
+def test_quality_presets_set_daemon_rendering(client):
+	# The Quality item of the System menu sets a preset. In 1.1 the presets set r_vertexlight and
+	# GL extension cvars that Daemon lacks, and also changed the video mode and fullscreen. They
+	# now set Daemon's rendering cvars and keep the video mode.
+	open_system_tab(client, "ctr_graphics")
+	mode, fullscreen = cvar(client, "r_mode"), cvar(client, "r_fullscreen")
+	for _ in range(5):   # High Quality, Normal, Fast, Fastest and Custom
+		if cvar(client, "ui_glCustom") == "3":
+			break
+		client.click("settings_system.menu", "cvar:ui_glCustom")
+	expect(cvar(client, "ui_glCustom") == "3", "the Quality item never chose Fastest")
+	for name, expected in (("r_lightMode", "1"), ("r_MSAA", "0"), ("r_picmip", "2"),
+			("r_ext_texture_filter_anisotropic", "0"), ("cg_mapLOD", "0")):
+		start = len(client.log_text())
+		client.cmd(name)
+		line = client.wait_log(rf'"{name}" - [^\n]*', start=start).group(0)
+		values = re.findall(r'(?:^"[\w.]+" - |latched value )"([^"^]*)', line)
+		expect(expected in values, f"Fastest left {name} at {values}, expected {expected}")
+	expect(cvar(client, "r_mode") == mode, "Fastest changed the video mode")
+	expect(cvar(client, "r_fullscreen") == fullscreen, "Fastest changed fullscreen")
+
+
 def test_system_menu_sets_the_volume(client):
 	# The menus set s_volume and s_musicvolume (cg_musicvolume in the 1.1 pak), which Daemon
 	# calls audio.volume.effects and audio.volume.music (UI_DaemonCvarName).

@@ -154,6 +154,7 @@ static void UI_BuildServerDisplayList(int force);
 static void UI_BuildServerStatus(qboolean force);
 static void UI_BuildFindPlayerList(qboolean force);
 static void UI_ResetMenuCvars( const char *menuName );
+static void UI_SetCVar( const char *name, const char *value );
 static int QDECL UI_ServersQsortCompare( const void *arg1, const void *arg2 );
 static int UI_MapCountByGameType(qboolean singlePlayer);
 static void UI_ParseGameInfo(const char *teamFile);
@@ -181,6 +182,7 @@ vmCvar_t  ui_debug;
 vmCvar_t  ui_initialized;
 vmCvar_t  ui_sgFirstRun;
 vmCvar_t  ui_farclip;
+vmCvar_t  ui_glCustom;
 
 qboolean _UI_IsFullscreen( void );
 void Send_KeyBindings(void);
@@ -3357,89 +3359,30 @@ static void UI_Update(const char *name) {
 	} else if (Q_stricmp(name, "r_lodbias") == 0) {
 		// Joe Kari: Now r_subdivisions has its own menu entry -> Curves Detail
 	} else if (Q_stricmp(name, "ui_glCustom") == 0) {
-		switch (val) {
-			case 0:	// high quality
-				trap_Cvar_SetValue( "r_fullScreen", 1 );
-				trap_Cvar_SetValue( "r_subdivisions", 1 );
-				trap_Cvar_SetValue( "r_lightMode", 3 );
-				trap_Cvar_SetValue( "r_lodbias", 0 );
-				trap_Cvar_SetValue( "r_colorbits", 32 );
-				trap_Cvar_SetValue( "r_depthbits", 24 );
-				trap_Cvar_SetValue( "r_picmip", 0 );
-				trap_Cvar_SetValue( "r_mode", 4 );
-				trap_Cvar_SetValue( "r_fastSky", 0 );
-				trap_Cvar_SetValue( "r_inGameVideo", 1 );
-				trap_Cvar_SetValue( "cg_shadows", 1 );
-				trap_Cvar_SetValue( "cg_brassTime", 2500 );
-				trap_Cvar_Set( "r_texturemode", "GL_LINEAR_MIPMAP_LINEAR" );
-				//trap_Cvar_SetValue( "ui_farclip", 0 );
-				//trap_Cvar_SetValue( "cg_farclip", 0 );
-				trap_Cvar_SetValue( "ui_farclip", 1 );
-				trap_Cvar_SetValue( "cg_farclip", 1 );
-				trap_Cvar_SetValue( "cg_farclipValue", 2 );
-				trap_Cvar_SetValue( "cg_farclipZoomValue", 6 );
-				trap_Cvar_SetValue( "cg_mapLOD", 2 );
-			break;
-			case 1: // normal
-				trap_Cvar_SetValue( "r_fullScreen", 1 );
-				trap_Cvar_SetValue( "r_subdivisions", 4 );
-				trap_Cvar_SetValue( "r_lightMode", 3 );
-				trap_Cvar_SetValue( "r_lodbias", 0 );
-				trap_Cvar_SetValue( "r_colorbits", 0 );
-				trap_Cvar_SetValue( "r_depthbits", 24 );
-				trap_Cvar_SetValue( "r_picmip", 1 );
-				trap_Cvar_SetValue( "r_mode", 3 );
-				trap_Cvar_SetValue( "r_fastSky", 0 );
-				trap_Cvar_SetValue( "r_inGameVideo", 1 );
-				trap_Cvar_SetValue( "cg_brassTime", 2500 );
-				trap_Cvar_Set( "r_texturemode", "GL_LINEAR_MIPMAP_LINEAR" );
-				trap_Cvar_SetValue( "cg_shadows", 0 );
-				trap_Cvar_SetValue( "ui_farclip", 2 );
-				trap_Cvar_SetValue( "cg_farclip", 1 );
-				trap_Cvar_SetValue( "cg_farclipValue", 1.5 );
-				trap_Cvar_SetValue( "cg_farclipZoomValue", 4.5 );
-				trap_Cvar_SetValue( "cg_mapLOD", 2 );
-			break;
-			case 2: // fast
-				trap_Cvar_SetValue( "r_fullScreen", 1 );
-				trap_Cvar_SetValue( "r_subdivisions", 12 );
-				trap_Cvar_SetValue( "r_lightMode", 3 );
-				trap_Cvar_SetValue( "r_lodbias", 1 );
-				trap_Cvar_SetValue( "r_colorbits", 0 );
-				trap_Cvar_SetValue( "r_depthbits", 0 );
-				trap_Cvar_SetValue( "r_picmip", 1 );
-				trap_Cvar_SetValue( "r_mode", 3 );
-				trap_Cvar_SetValue( "cg_shadows", 0 );
-				trap_Cvar_SetValue( "r_fastSky", 1 );
-				trap_Cvar_SetValue( "r_inGameVideo", 0 );
-				trap_Cvar_SetValue( "cg_brassTime", 0 );
-				trap_Cvar_Set( "r_texturemode", "GL_LINEAR_MIPMAP_NEAREST" );
-				trap_Cvar_SetValue( "ui_farclip", 3 );
-				trap_Cvar_SetValue( "cg_farclip", 1 );
-				trap_Cvar_SetValue( "cg_farclipValue", 1 );
-				trap_Cvar_SetValue( "cg_farclipZoomValue", 3 );
-				trap_Cvar_SetValue( "cg_mapLOD", 1 );
-			break;
-			case 3: // fastest
-				trap_Cvar_SetValue( "r_fullScreen", 1 );
-				trap_Cvar_SetValue( "r_subdivisions", 20 );
-				trap_Cvar_SetValue( "r_lightMode", 1 );
-				trap_Cvar_SetValue( "r_lodbias", 2 );
-				trap_Cvar_SetValue( "r_colorbits", 16 );
-				trap_Cvar_SetValue( "r_depthbits", 16 );
-				trap_Cvar_SetValue( "r_mode", 3 );
-				trap_Cvar_SetValue( "r_picmip", 2 );
-				trap_Cvar_SetValue( "cg_shadows", 0 );
-				trap_Cvar_SetValue( "cg_brassTime", 0 );
-				trap_Cvar_SetValue( "r_fastSky", 1 );
-				trap_Cvar_SetValue( "r_inGameVideo", 0 );
-				trap_Cvar_Set( "r_texturemode", "GL_LINEAR_MIPMAP_NEAREST" );
-				trap_Cvar_SetValue( "ui_farclip", 3 );
-				trap_Cvar_SetValue( "cg_farclip", 1 );
-				trap_Cvar_SetValue( "cg_farclipValue", 1 );
-				trap_Cvar_SetValue( "cg_farclipZoomValue", 3 );
-				trap_Cvar_SetValue( "cg_mapLOD", 0 );
-			break;
+		// High Quality, Normal, Fast, and Fastest. 1.1 also set the video mode and fullscreen,
+		// which are not a matter of quality.
+		static const struct { const char *name; const char *values[4]; } presets[] = {
+			{ "r_MSAA", { "4", "2", "0", "0" } },
+			{ "r_ext_texture_filter_anisotropic", { "16", "8", "4", "0" } },
+			{ "r_SSAO", { "1", "1", "0", "0" } },
+			{ "r_subdivisions", { "1", "4", "12", "20" } },
+			{ "r_lightMode", { "3", "3", "3", "1" } },
+			{ "r_lodbias", { "0", "0", "1", "2" } },
+			{ "r_picmip", { "0", "1", "1", "2" } },
+			{ "r_texturemode", { "GL_LINEAR_MIPMAP_LINEAR", "GL_LINEAR_MIPMAP_LINEAR", "GL_LINEAR_MIPMAP_NEAREST", "GL_LINEAR_MIPMAP_NEAREST" } },
+			{ "r_inGameVideo", { "1", "1", "0", "0" } },
+			{ "cg_shadows", { "1", "0", "0", "0" } },
+			{ "cg_brassTime", { "2500", "2500", "0", "0" } },
+			{ "ui_farclip", { "0", "2", "3", "3" } },
+			{ "cg_farclip", { "0", "1", "1", "1" } },
+			{ "cg_farclipValue", { "2", "1.5", "1", "1" } },
+			{ "cg_farclipZoomValue", { "6", "4.5", "3", "3" } },
+			{ "cg_mapLOD", { "3", "2", "1", "0" } },
+		};
+		if (val >= 0 && val < 4) {
+			for (const auto &preset : presets) {
+				UI_SetCVar(preset.name, preset.values[val]);
+			}
 		}
 	} else if (Q_stricmp(name, "ui_mousePitch") == 0) {
 		if (val == 0) {
@@ -5932,6 +5875,7 @@ static cvarTable_t		cvarTable[] = {
 	{ &ui_Q3Model, "ui_q3model", "0", CVAR_ARCHIVE},
 	{ &ui_sgFirstRun, "ui_sgFirstRun", "0", CVAR_ARCHIVE},
 	{ &ui_farclip, "ui_farclip", "3", CVAR_ARCHIVE},
+	{ &ui_glCustom, "ui_glCustom", "4", CVAR_ARCHIVE },
 	{ &ui_realWarmUp, "g_warmup", "20", CVAR_ARCHIVE | GAMELOGIC_CVAR_SHARED },
 	{ &ui_serverStatusTimeOut, "ui_serverStatusTimeOut", "7000", CVAR_ARCHIVE},
 
