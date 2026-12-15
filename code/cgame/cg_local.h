@@ -1387,6 +1387,7 @@ extern	vmCvar_t		cg_timescaleFadeEnd;
 extern	vmCvar_t		cg_timescaleFadeSpeed;
 extern	vmCvar_t		cg_timescale;
 extern	vmCvar_t		cg_cameraMode;
+extern	vmCvar_t		cg_flyView;
 extern  vmCvar_t		ui_smallFont;
 extern  vmCvar_t		ui_bigFont;
 extern	vmCvar_t		cg_noTaunt;

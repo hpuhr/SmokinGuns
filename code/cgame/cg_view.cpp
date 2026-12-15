@@ -789,6 +789,17 @@ static int CG_CalcViewValues( void ) {
 	CG_CalcVrect();
 
 	ps = &cg.predictedPlayerState;
+
+	// debug camera for scripted fly-throughs: "x y z pitch yaw" renders from there
+	if ( cg_flyView.string[0] ) {
+		vec3_t angles = { 0, 0, 0 };
+		if ( sscanf( cg_flyView.string, "%f %f %f %f %f", &cg.refdef.vieworg[0], &cg.refdef.vieworg[1],
+				&cg.refdef.vieworg[2], &angles[PITCH], &angles[YAW] ) == 5 ) {
+			VectorCopy( angles, cg.refdefViewAngles );
+			AnglesToAxis( cg.refdefViewAngles, cg.refdef.viewaxis );
+			return CG_CalcFov();
+		}
+	}
 /*
 	if (cg.cameraMode) {
 		vec3_t origin, angles;
