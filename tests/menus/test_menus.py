@@ -196,6 +196,27 @@ def test_create_server_starts_a_game_with_bots(client):
 		time.sleep(1)
 
 
+def test_defaults_button_resets_settings(client):
+	# Settings, Defaults, Yes sets the controls, graphics, and game options back to their
+	# defaults. 1.1 did it with "exec default.cfg" and cvar_restart, which Daemon lacks.
+	client.wait_menu("main")
+	client.cmd("set cg_drawFPS 1")
+	client.cmd("set r_drawDynamicLights 0")
+	client.cmd('bind x "say hi"')
+	client.cmd("unbind w")
+	client.click("main.menu", "settings_button")
+	client.wait_menu("setup_menu")
+	client.click("settings.menu", "defaults")
+	client.wait_menu("default_menu")
+	client.click("settings_default.menu", "yes")
+	time.sleep(3)   # vid_restart
+	client.wait_state(lambda s: s["visible"], "a menu after vid_restart")
+	expect(cvar(client, "cg_drawFPS") == "0", "Defaults did not reset cg_drawFPS")
+	expect(cvar(client, "r_drawDynamicLights") in ("on", "1"), "Defaults did not reset r_drawDynamicLights")
+	expect(binding(client, "w") == "+forward", "Defaults did not bind w again")
+	expect(not binding(client, "x"), "Defaults kept the bind of x")
+
+
 def test_join_lan_server_from_browser(client):
 	with Server(hostname="sgui-lan-test") as server:
 		client.wait_menu("main")

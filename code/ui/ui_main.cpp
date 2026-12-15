@@ -152,6 +152,7 @@ static void UI_FeederSelection(float feederID, int index);
 static void UI_BuildServerDisplayList(int force);
 static void UI_BuildServerStatus(qboolean force);
 static void UI_BuildFindPlayerList(qboolean force);
+static void UI_ResetMenuCvars( const char *menuName );
 static int QDECL UI_ServersQsortCompare( const void *arg1, const void *arg2 );
 static int UI_MapCountByGameType(qboolean singlePlayer);
 static void UI_ParseGameInfo(const char *teamFile);
@@ -894,6 +895,8 @@ _UI_Shutdown
 =================
 */
 void _UI_Shutdown( void ) {
+	// a vid_restart restarts the module, which reads the settings again
+	VMCvar_WriteArchive(SETTINGS_FILE);
 #ifdef DAEMON_TODO4
 	trap_LAN_SaveCachedServers();
 #endif
@@ -3550,8 +3553,14 @@ static void UI_RunMenuScript(const char **args) {
 			UI_GameType_HandleKey(0, NULL, K_MOUSE1, qfalse);
 			UI_GameType_HandleKey(0, NULL, K_MOUSE2, qfalse);
 		} else if (Q_stricmp(name, "resetDefaults") == 0) {
-			trap_Cmd_ExecuteText( EXEC_APPEND, "exec default.cfg\n");
-			trap_Cmd_ExecuteText( EXEC_APPEND, "cvar_restart\n");
+			// 1.1 ran "exec default.cfg" and "cvar_restart". Daemon's exec reads the home folder
+			// and not the paks, and it has no cvar_restart. So bind the default keys again, and
+			// reset each cvar that the Controls, System, and Options menus set.
+			trap_Cmd_ExecuteText( EXEC_APPEND, "unbindall\n");
+			trap_Cmd_ExecuteText( EXEC_APPEND, "preset default.cfg\n");
+			UI_ResetMenuCvars( "control_menu" );
+			UI_ResetMenuCvars( "system_menu" );
+			UI_ResetMenuCvars( "options_menu" );
 			Controls_SetDefaults();
 			trap_Cvar_Set("com_introPlayed", "1" );
 			trap_Cmd_ExecuteText( EXEC_APPEND, "vid_restart\n" );
@@ -4987,6 +4996,32 @@ static void UI_Pause(qboolean b) {
 		CG_Key_SetCatcher( CG_Key_GetCatcher() & ~KEYCATCH_UI );
 		trap_Key_ClearStates();
 		trap_Cvar_Set( "cl_paused", "0" );
+	}
+}
+
+/*
+===============
+UI_ResetMenuCvars
+
+Sets the cvars of the items of a menu back to their defaults. Skips the commands of the
+bind items, and the cvars that Daemon does not have, such as those of VoIP.
+===============
+*/
+static void UI_ResetMenuCvars( const char *menuName ) {
+	menuDef_t *menu = Menus_FindByName( menuName );
+	if ( !menu ) {
+		return;
+	}
+	for ( int i = 0; i < menu->itemCount; i++ ) {
+		const itemDef_t *item = menu->items[i];
+		if ( !item->cvar || item->type == ITEM_TYPE_BIND || strchr( item->cvar, ' ' ) ) {
+			continue;
+		}
+		const char *name = UI_DaemonCvarName( item->cvar );
+		// adding no flags tells whether the cvar exists
+		if ( Cvar::AddFlags( name, 0 ) ) {
+			trap_Cmd_ExecuteText( EXEC_APPEND, va( "reset %s\n", name ) );
+		}
 	}
 }
 
