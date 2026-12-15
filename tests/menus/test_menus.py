@@ -250,6 +250,19 @@ def test_create_server_starts_a_game_with_bots(client):
 		time.sleep(1)
 
 
+def test_create_server_sets_duel_trios(client):
+	# The Duel settings Enable Trios and Force Trios of 1.1 set g_enabletrio and g_forcetrio,
+	# but the game reads du_enabletrio and du_forcetrio.
+	client.wait_menu("main")
+	client.cmd("set ui_netGameType 1")  # Duel
+	client.click("main.menu", "createserver_button")
+	client.wait_menu("skirmish")
+	for name in ("du_enabletrio", "du_forcetrio"):
+		# the game registers these cvars when a map starts, so the Yes/No items read them as No
+		client.click("skirmish.menu", "cvar:" + name)
+		expect(cvar(client, name) == "1", f"the item did not set {name}")
+
+
 def test_defaults_button_resets_settings(client):
 	# Settings, Defaults, Yes sets the controls, graphics, and game options back to their
 	# defaults. 1.1 did it with "exec default.cfg" and cvar_restart, which Daemon lacks.

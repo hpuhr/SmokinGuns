@@ -515,7 +515,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Enable Trios:"
-	cvar "g_enabletrio"
+	cvar "du_enabletrio"
       	rect 447 390 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -531,7 +531,7 @@ itemDef {
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Force Trios:"
-	cvar "g_forcetrio"
+	cvar "du_forcetrio"
       	rect 447 405 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
