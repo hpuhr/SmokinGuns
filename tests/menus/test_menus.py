@@ -164,6 +164,26 @@ def test_no_prediction(client):
 	client.check_alive()
 
 
+def test_record_and_play_demo_with_1_1_commands(client):
+	# default.cfg makes the 1.1 commands record, stoprecord, and demo aliases of Daemon's
+	# demo_record, demo_record_stop, and demo_play.
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	start = len(client.log_text())
+	client.cmd("record sgtest")
+	client.wait_log(r"recording to demos/sgtest\.dm_\d+", start=start)
+	time.sleep(3)
+	client.cmd("stoprecord")
+	client.wait_log(r"Stopped demo", start=start)
+	client.cmd("disconnect")
+	client.wait_menu("main")
+	client.cmd("demo sgtest")
+	client.wait_log(r"Loading tex-file\.\.\. maps/dm_fort\.tex", start=start)
+	client.wait_log(r"Demo completed", start=start, timeout=30)
+	client.wait_menu("main")
+
+
 def binding(client, key):
 	"""Return the command bound to key, or None. Reads the output of Daemon's bind command."""
 	start = len(client.log_text())
