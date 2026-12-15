@@ -1,0 +1,209 @@
+"""Drive the Smokin' Guns Daemon client headless, for the menu tests.
+
+The client runs in its own Xvfb display, with no sound, and a fresh homepath.
+Console commands reach the running client through Daemon's single-instance
+socket: a second engine process with the same homepath forwards its
++commands and exits. Mouse clicks go through xdotool, so they take the same
+input path as a player's clicks.
+"""
+
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+import zipfile
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+BUILD = os.path.join(REPO, "build", "sgpx")
+SG11 = os.environ.get("SG11", "/usr/games/smokinguns")
+SG_PAK = os.path.join(SG11, "smokinguns", "sg_pak0.pk3")
+
+# 4:3, so the 640x480 UI fills the screen with no side bars.
+WIDTH, HEIGHT = 1024, 768
+
+ENGINE_ARGS = [
+	"-set", "server.private", "1",
+	"-set", "fs_legacypaks", "1",
+	"-set", "fs_basepak", "smokinguns/sgpx",
+	"-set", "vm.cgame.type", "3",
+	"-set", "vm.sgame.type", "3",
+]
+
+
+class TestFailure(Exception):
+	pass
+
+
+def menu_rects(menu_file):
+	"""Return {item name: (x, y, w, h)} in 640x480 screen units for one .menu file.
+
+	Item rects are relative to the menu rect. When two items share a name, the first one wins.
+	"""
+	with zipfile.ZipFile(SG_PAK) as pak:
+		text = pak.read("ui/" + menu_file).decode("latin-1")
+	text = re.sub(r"//[^\n]*", "", text)
+	rects = {}
+	menu_x = menu_y = 0.0
+	in_item = False
+	name = None
+	for line in text.splitlines():
+		words = line.split()
+		if not words:
+			continue
+		if words[0] == "menuDef":
+			in_item = False
+		elif words[0] == "itemDef":
+			in_item, name = True, None
+		elif words[0] == "name" and len(words) > 1 and in_item:
+			name = words[1].strip('"')
+		elif words[0] == "rect" and len(words) >= 5:
+			x, y, w, h = (float(v) for v in words[1:5])
+			if not in_item:
+				menu_x, menu_y = x, y
+			elif name and name not in rects:
+				rects[name] = (x + menu_x, y + menu_y, w, h)
+	return rects
+
+
+class Client:
+	"""One headless client. Use it as a context manager."""
+
+	def __init__(self, *extra_args, name="client"):
+		self.name = name
+		self.extra_args = list(extra_args)
+		self.home = tempfile.mkdtemp(prefix="sgui-")
+		self.log_path = os.path.join(self.home, "client.log")
+		self.xvfb = None
+		self.proc = None
+		self.env = None
+
+	def __enter__(self):
+		subprocess.run([os.path.join(REPO, "run-sgpx.sh"), "links"], check=True)
+		self.xvfb = subprocess.Popen(
+			["Xvfb", "-displayfd", "1", "-screen", "0", f"{WIDTH}x{HEIGHT}x24", "-nolisten", "tcp"],
+			stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+		display = self.xvfb.stdout.readline().decode().strip()
+		env = dict(os.environ)
+		env.pop("WAYLAND_DISPLAY", None)
+		env.update(DISPLAY=":" + display, SDL_VIDEO_DRIVER="x11",
+			SDL_AUDIO_DRIVER="dummy", ALSOFT_DRIVERS="null")
+		self.env = env
+		self.log = open(self.log_path, "w")
+		self.proc = subprocess.Popen(
+			[os.path.join(BUILD, "daemon"), "-homepath", self.home] + ENGINE_ARGS + [
+				"-set", "r_fullscreen", "0", "-set", "r_mode", "-1",
+				"-set", "r_customwidth", str(WIDTH), "-set", "r_customheight", str(HEIGHT),
+			] + self.extra_args,
+			stdout=self.log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
+		self.wait_log(r"ui_menus|UI menu load time", timeout=60, start=0)
+		return self
+
+	def __exit__(self, *exc):
+		if self.proc and self.proc.poll() is None:
+			self.proc.terminate()
+			try:
+				self.proc.wait(10)
+			except subprocess.TimeoutExpired:
+				self.proc.kill()
+		if self.xvfb:
+			self.xvfb.terminate()
+			self.xvfb.wait()
+		self.log.close()
+		keep = os.environ.get("SGUI_KEEP")
+		if keep:
+			print(f"  kept {self.home}")
+		else:
+			shutil.rmtree(self.home, ignore_errors=True)
+		return False
+
+	# --- log ---
+
+	def log_text(self):
+		with open(self.log_path, errors="replace") as f:
+			return f.read()
+
+	def wait_log(self, pattern, timeout=20, start=None):
+		"""Wait for a log line that matches pattern, after offset start. Return the match."""
+		if start is None:
+			start = len(self.log_text())
+		deadline = time.time() + timeout
+		while time.time() < deadline:
+			self.check_alive()
+			m = re.search(pattern, self.log_text()[start:])
+			if m:
+				return m
+			time.sleep(0.2)
+		raise TestFailure(f"{self.name}: no log line matched {pattern!r} within {timeout}s")
+
+	def check_alive(self):
+		if self.proc.poll() is not None:
+			raise TestFailure(f"{self.name}: the client exited with code {self.proc.returncode}."
+				f" Last log lines:\n" + "\n".join(self.log_text().splitlines()[-15:]))
+
+	# --- commands and state ---
+
+	def cmd(self, command):
+		"""Run a console command in the running client."""
+		self.check_alive()
+		subprocess.run([os.path.join(BUILD, "daemon"), "-homepath", self.home, "+" + command],
+			env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
+
+	def state(self):
+		"""Return the UI state that the ui_menus command prints."""
+		start = len(self.log_text())
+		self.cmd("ui_menus")
+		m = self.wait_log(r"ui_menus: connstate=(\d+) catcher=(\d+) focus=(\S+) visible=(\S+)", start=start)
+		visible = [] if m.group(4) == "-" else m.group(4).split(",")
+		return {"connstate": int(m.group(1)), "catcher": int(m.group(2)),
+			"focus": m.group(3), "visible": visible}
+
+	def wait_state(self, check, what, timeout=20):
+		"""Poll the UI state until check(state) is true."""
+		deadline = time.time() + timeout
+		state = None
+		while time.time() < deadline:
+			state = self.state()
+			if check(state):
+				return state
+			time.sleep(0.5)
+		raise TestFailure(f"{self.name}: {what} did not happen within {timeout}s. Last state: {state}")
+
+	def wait_menu(self, menu, timeout=20):
+		return self.wait_state(lambda s: menu in s["visible"], f"menu {menu!r} visible", timeout)
+
+	# --- input ---
+
+	def click_at(self, x, y):
+		"""Click at a point in 640x480 UI units."""
+		sx, sy = int(x * WIDTH / 640), int(y * HEIGHT / 480)
+		subprocess.run(["xdotool", "mousemove", str(sx), str(sy)], env=self.env, check=True)
+		time.sleep(0.3)
+		subprocess.run(["xdotool", "click", "1"], env=self.env, check=True)
+		time.sleep(0.5)
+
+	def click(self, menu_file, item):
+		"""Click the middle of a named item from a .menu file."""
+		rects = menu_rects(menu_file)
+		if item not in rects:
+			raise TestFailure(f"no item {item!r} in {menu_file}. Items: {sorted(rects)}")
+		x, y, w, h = rects[item]
+		self.click_at(x + w / 2, y + h / 2)
+
+	def key(self, *keys):
+		subprocess.run(["xdotool", "key"] + list(keys), env=self.env, check=True)
+		time.sleep(0.3)
+
+	# --- screen ---
+
+	def screenshot(self, path):
+		"""Save the Xvfb screen. This bypasses the engine, so it shows what a player sees."""
+		subprocess.run(["import", "-display", self.env["DISPLAY"], "-window", "root", path], check=True)
+		return path
+
+
+def mean_brightness(path):
+	"""Mean grey level of an image, from 0 (black) to 255 (white)."""
+	from PIL import Image, ImageStat
+	return ImageStat.Stat(Image.open(path).convert("L")).mean[0]

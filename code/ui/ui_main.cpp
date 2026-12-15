@@ -5971,6 +5971,29 @@ public:
 };
 static ToggleMenuCmd togglemenuRegistration;
 
+// Prints the UI state in one line. The menu tests in tests/menus read it.
+class UiMenusCmd : public Cmd::StaticCmd {
+public:
+	UiMenusCmd() : StaticCmd("ui_menus", "print the connection state, the key catcher and the visible menus") {}
+
+	void Run(const Cmd::Args&) const override {
+		std::string visible;
+		for ( int i = 0; i < menuCount; i++ ) {
+			if ( Menus[i].window.flags & WINDOW_VISIBLE ) {
+				if ( !visible.empty() ) {
+					visible += ',';
+				}
+				visible += Menus[i].window.name;
+			}
+		}
+		menuDef_t *focus = Menu_GetFocused();
+		Print( "ui_menus: connstate=%d catcher=%d focus=%s visible=%s",
+			int( uiInfo.cstate.connState ), CG_Key_GetCatcher(),
+			focus ? focus->window.name : "-", visible.empty() ? "-" : visible );
+	}
+};
+static UiMenusCmd uiMenusRegistration;
+
 static qboolean insertMode;
 void trap_Key_SetOverstrikeMode(qboolean m) { insertMode = m; }
 int trap_Key_GetOverstrikeMode() { return insertMode; }

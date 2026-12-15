@@ -401,6 +401,8 @@ void Item_Text_Paint(itemDef_t *item);
 qboolean Item_TextField_HandleKey(itemDef_t *item, int key);
 void Menu_PostParse(menuDef_t *menu);
 menuDef_t *Menu_GetFocused( void );
+extern menuDef_t Menus[];
+extern int menuCount;
 void Menu_HandleKey(menuDef_t *menu, int key, qboolean down);
 void Menu_HandleMouseMove(menuDef_t *menu, float x, float y);
 void Menu_ScrollFeeder(menuDef_t *menu, int feeder, qboolean down);
