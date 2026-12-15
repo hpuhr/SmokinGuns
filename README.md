@@ -1,0 +1,89 @@
+# Smokin' Guns on the Daemon engine
+
+This branch ports [Smokin' Guns](https://www.smokin-guns.org/) 1.1, a Wild West shooter on ioquake3, to the [Daemon engine](https://github.com/DaemonEngine/Daemon), the engine of Unvanquished.
+
+slipher wrote the port between April and June 2026 and published it as tags `sgpx_1` and `sgpx_2`. The `daemon-port` branch starts at `sgpx_2`.
+
+The game code in `code/game`, `code/cgame`, `code/ui`, and `code/botlib` is C++ now. The game builds as two Daemon game modules, `sgame` and `cgame`. The old ioquake3 engine code (`code/client`, `code/server`, `code/renderer*`, `Makefile`) is still in the tree, but the build does not use it.
+
+The port is playable but not complete. You can play Bank Robbery from the console. The main menu, the server browser, and the key binding menu do not work. [TODOS.md](TODOS.md) lists what is missing.
+
+## Requirements
+
+- Linux on x86_64. The port was built on Ubuntu 26.04 with gcc 15.2 and cmake 4.2. Windows and macOS builds have not been tried.
+- The Smokin' Guns 1.1 data files. The port uses three pk3 files from a 1.1 install:
+	- `smokinguns/sg_pak0.pk3`
+	- `smokinguns/included_fanpak0.pk3`
+	- `baseq3/pak0.pk3`
+- A Daemon source tree.
+- The development packages that Daemon needs. On Ubuntu, install the packages that a default system often lacks:
+
+	```sh
+	sudo apt install libogg-dev libvorbis-dev libopus-dev libopusfile-dev libopenal-dev
+	```
+
+	Daemon also needs the development packages for zlib, ncurses, nettle, GMP, curl, WebP, JPEG, PNG, GLEW, and freetype.
+
+## Build
+
+1. Clone Daemon next to this repository. Check out the last `master` commit before `sgpx_2`. Nobody recorded which commit slipher used, so this commit is a guess that works.
+
+	```sh
+	git clone https://github.com/DaemonEngine/Daemon.git ../smoking_guns_daemon
+	git -C ../smoking_guns_daemon checkout 71521e0a
+	git -C ../smoking_guns_daemon submodule update --init --recursive
+	```
+
+2. Configure the build. The first run downloads Daemon's prebuilt dependencies (SDL3 and the NaCl tools) into `../smoking_guns_daemon/external_deps`.
+
+	```sh
+	cmake -S . -B build/sgpx -DDAEMON_DIR=$PWD/../smoking_guns_daemon \
+		-DCMAKE_BUILD_TYPE=Debug -DBUILD_GAME_NATIVE_DLL=ON -DBUILD_GAME_NACL=OFF -DBUILD_TTY_CLIENT=OFF
+	```
+
+3. Build.
+
+	```sh
+	cmake --build build/sgpx -j$(nproc)
+	```
+
+The build makes the engine client `daemon`, the dedicated server `daemonded`, and the game modules `sgame-native-dll.so` and `cgame-native-dll.so` in `build/sgpx`.
+
+## Run
+
+`run-sgpx.sh` links the 1.1 pk3 files into `build/sgpx/pkg` under the names that `pkg/smokinguns/sgpx_src.dpkdir/DEPS` asks for. Then it starts the engine with the native game modules and a home directory in `build/sgpx/home`. If your 1.1 install is not in `/usr/games/smokinguns`, set `SG11` to its path.
+
+- To play Bank Robbery on a local map, run `./run-sgpx.sh client +devmap br_cobber`.
+- To start a dedicated server with 4 bots, run `./run-sgpx.sh server`. Give a map name as the second argument to start another map.
+- To join a server, open the console with the `` ` `` key and type `/connect <address>`.
+
+The script sets `server.private 1`. Without it, the server announces itself to the Unvanquished master servers as an Unvanquished server.
+
+The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` map plays Duel. On a `dm_` map, `g_gametype` picks Free for All (0), Team Deathmatch (3), or Round Teamplay (4).
+
+## Test the game modes
+
+`./test-modes.sh [seconds]` starts one headless server with bots for each game mode, and for map and mode changes. It runs them all at the same time and prints one line for each scenario. The logs are in `build/sgpx/modetest`.
+
+## Files
+
+| Path | Content |
+| --- | --- |
+| `CMakeLists.txt` | Build of the `sgame` and `cgame` modules against `DAEMON_DIR` |
+| `code/game`, `code/cgame`, `code/ui`, `code/botlib` | Game code, ported to C++ |
+| `pkg/smokinguns/sgpx_src.dpkdir` | The port's package: `DEPS`, `server_public.cfg`, and one shader fix |
+| `run-sgpx.sh` | Links the 1.1 data and starts the client or a server |
+| `test-modes.sh` | Runs a server for each game mode and reports the result |
+| `TODOS.md` | What the port lacks before it is a full game |
+| `ioq3-readme.md` | The old ioquake3 readme |
+
+## Links
+
+- Port thread on the Unvanquished forum: https://forums.unvanquished.net/viewtopic.php?t=2618
+- slipher's repository: https://github.com/slipher/SmokinGuns
+- Official Smokin' Guns repository: https://github.com/smokin-guns/SmokinGuns
+- Daemon engine: https://github.com/DaemonEngine/Daemon
+
+## License
+
+The code is under the GPL, version 2 or later. See `COPYING.txt`. The Smokin' Guns data files have their own licenses, and the port does not include them.
