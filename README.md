@@ -65,6 +65,10 @@ The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` ma
 
 `./test-modes.sh [seconds]` starts one headless server with bots for each game mode, and for map and mode changes. It runs them all at the same time and prints one line for each scenario. The logs are in `build/sgpx/modetest`.
 
+`tests/menus/test_menus.py [filter]` starts the client in a hidden X server and checks the menus, the key binds, and key handling. It needs `Xvfb`, `xdotool`, and ImageMagick. Screenshots go to `build/sgpx/menutest`.
+
+`tests/server/test-bans.sh` checks that IP bans survive a server restart.
+
 ## Files
 
 | Path | Content |
@@ -74,6 +78,7 @@ The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` ma
 | `pkg/smokinguns/sgpx_src.dpkdir` | The port's package: `DEPS`, `server_public.cfg`, the default binds in `default.cfg`, and one shader fix |
 | `run-sgpx.sh` | Links the 1.1 data and starts the client or a server |
 | `test-modes.sh` | Runs a server for each game mode and reports the result |
+| `tests` | Menu tests in a headless client, and server tests |
 | `TODOS.md` | What the port lacks before it is a full game |
 | `ioq3-readme.md` | The old ioquake3 readme |
 
