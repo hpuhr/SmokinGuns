@@ -16,7 +16,7 @@ import sys
 import time
 import traceback
 
-from sgclient import BUILD, Client, TestFailure, mean_brightness
+from sgclient import BUILD, Client, Server, TestFailure, mean_brightness, menu_rects
 
 CA_DISCONNECTED = 1
 CA_ACTIVE = 8
@@ -90,6 +90,30 @@ def test_main_menu_buttons_open_their_menus(client):
 			client.click(menu_file, item)
 		client.wait_menu(menu)
 		back_to_main(client)
+
+
+def test_join_lan_server_from_browser(client):
+	with Server(hostname="sgui-lan-test") as server:
+		client.wait_menu("main")
+		client.click("main.menu", "joinserver_button")
+		client.click("pop_multiplayer.menu", "join")
+		client.wait_menu("joinserver")
+		# The source button steps through the sources. Go once around and back to Local.
+		client.click("joinserver.menu", "gametypefield")
+		state = client.state()
+		expect(state["source"] == "Internet", f"the source button did not switch to Internet: {state}")
+		expect(state["servers"] == 0, f"the Internet source lists servers: {state}")
+		for _ in range(8):
+			client.click("joinserver.menu", "gametypefield")
+			if client.state()["source"] == "Local":
+				break
+		client.wait_state(lambda s: s["source"] == "Local" and s["servers"] >= 1, "a LAN server listed")
+		client.screenshot(os.path.join(SHOTS, "joinserver_lan.png"))
+		x, y, w, h = menu_rects("joinserver.menu")["serverlist"]
+		client.click_at(x + w / 4, y + 10)   # the first row
+		client.click("joinserver.menu", "accept")
+		in_game(client)
+		server.wait_log(r"ClientBegin: 0")
 
 
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]

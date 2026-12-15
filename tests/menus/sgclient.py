@@ -4,12 +4,14 @@ The client runs in its own Xvfb display, with no sound, and a fresh homepath.
 Console commands reach the running client through Daemon's single-instance
 socket: a second engine process with the same homepath forwards its
 +commands and exits. Mouse clicks go through xdotool, so they take the same
-input path as a player's clicks.
+input path as a player's clicks. Server runs a dedicated server on a LAN port,
+for the server browser test.
 """
 
 import os
 import re
 import shutil
+import socket
 import subprocess
 import tempfile
 import time
@@ -20,6 +22,9 @@ BUILD = os.path.join(REPO, "build", "sgpx")
 SG11 = os.environ.get("SG11", "/usr/games/smokinguns")
 SG_PAK = os.path.join(SG11, "smokinguns", "sg_pak0.pk3")
 
+# The client scans these UDP ports for LAN servers (PORT_SERVER and NUM_SERVER_PORTS in Daemon).
+LAN_PORT, NUM_LAN_PORTS = 27960, 4
+
 # 4:3, so the 640x480 UI fills the screen with no side bars.
 WIDTH, HEIGHT = 1024, 768
 
@@ -29,6 +34,8 @@ ENGINE_ARGS = [
 	"-set", "fs_basepak", "smokinguns/sgpx",
 	"-set", "vm.cgame.type", "3",
 	"-set", "vm.sgame.type", "3",
+	# The servers load the port's dpkdir, so a client that joins over the network must allow that.
+	"-set", "client.allowRemotePakDir", "1",
 ]
 
 
@@ -65,6 +72,80 @@ def menu_rects(menu_file):
 			elif name and name not in rects:
 				rects[name] = (x + menu_x, y + menu_y, w, h)
 	return rects
+
+
+def free_lan_port():
+	"""Return a free UDP port among the ports that the client scans for LAN servers."""
+	for port in range(LAN_PORT, LAN_PORT + NUM_LAN_PORTS):
+		with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+			try:
+				s.bind(("0.0.0.0", port))
+				return port
+			except OSError:
+				pass
+	raise TestFailure(f"no free UDP port from {LAN_PORT} to {LAN_PORT + NUM_LAN_PORTS - 1}")
+
+
+class Server:
+	"""One dedicated server on a LAN port, with no bots. Use it as a context manager."""
+
+	def __init__(self, hostname, map_name="br_cobber"):
+		self.hostname = hostname
+		self.map_name = map_name
+		self.home = tempfile.mkdtemp(prefix="sgsrv-")
+		self.log_path = os.path.join(self.home, "server.log")
+		self.port = None
+		self.proc = None
+
+	def __enter__(self):
+		self.port = free_lan_port()
+		self.log = open(self.log_path, "w")
+		self.proc = subprocess.Popen(
+			[os.path.join(BUILD, "daemonded"), "-homepath", self.home,
+				"-set", "server.private", "1", "-set", "net_port", str(self.port),
+				"-set", "fs_legacypaks", "1", "-set", "fs_basepak", "smokinguns/sgpx",
+				"-set", "vm.sgame.type", "3", "-set", "bot_minplayers", "0",
+				# devmap sets sv_cheats 1. The client resets its cheat cvars on a server without
+				# cheats, and vm.cgame.type is one, so it would load a NaCl cgame that the port lacks.
+				"-set", "sv_hostname", self.hostname, "+devmap", self.map_name],
+			stdout=self.log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+		try:
+			self.wait_log(r"InitGame:", timeout=60)
+		except Exception:
+			self.__exit__()
+			raise
+		return self
+
+	def __exit__(self, *exc):
+		if self.proc.poll() is None:
+			self.proc.terminate()
+			try:
+				self.proc.wait(10)
+			except subprocess.TimeoutExpired:
+				self.proc.kill()
+				self.proc.wait()
+		self.log.close()
+		if os.environ.get("SGUI_KEEP"):
+			print(f"  kept {self.home}")
+		else:
+			shutil.rmtree(self.home, ignore_errors=True)
+		return False
+
+	def log_text(self):
+		with open(self.log_path, errors="replace") as f:
+			return f.read()
+
+	def wait_log(self, pattern, timeout=20):
+		deadline = time.time() + timeout
+		while time.time() < deadline:
+			m = re.search(pattern, self.log_text())
+			if m:
+				return m
+			if self.proc.poll() is not None:
+				raise TestFailure(f"the server exited with code {self.proc.returncode}."
+					f" Last log lines:\n" + "\n".join(self.log_text().splitlines()[-15:]))
+			time.sleep(0.2)
+		raise TestFailure(f"server: no log line matched {pattern!r} within {timeout}s")
 
 
 class Client:
@@ -154,10 +235,11 @@ class Client:
 		"""Return the UI state that the ui_menus command prints."""
 		start = len(self.log_text())
 		self.cmd("ui_menus")
-		m = self.wait_log(r"ui_menus: connstate=(\d+) catcher=(\d+) focus=(\S+) visible=(\S+)", start=start)
+		m = self.wait_log(r"ui_menus: connstate=(\d+) catcher=(\d+) focus=(\S+) visible=(\S+)"
+			r" source=(\S+) servers=(\d+)", start=start)
 		visible = [] if m.group(4) == "-" else m.group(4).split(",")
 		return {"connstate": int(m.group(1)), "catcher": int(m.group(2)),
-			"focus": m.group(3), "visible": visible}
+			"focus": m.group(3), "visible": visible, "source": m.group(5), "servers": int(m.group(6))}
 
 	def wait_state(self, check, what, timeout=20):
 		"""Poll the UI state until check(state) is true."""
