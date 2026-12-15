@@ -297,6 +297,19 @@ def test_server_console_say_reaches_players(client):
 		client.wait_log(r"server: hello from the console", start=start)
 
 
+def test_kicked_player_sees_why(client):
+	# Daemon puts the reason of a disconnect into com_errorMessage, and the UI opens the
+	# error popup over the main menu. Daemon has no engine kick, so the game's clientkick kicks.
+	with Server(hostname="sgui-kick-test", extra_args=["-set", "rcon.server.password", "sgtest"]) as server:
+		client.wait_menu("main")
+		client.cmd(f"connect localhost:{server.port}")
+		in_game(client)
+		client.cmd("set rcon.client.password sgtest")
+		client.cmd("rcon clientkick 0")
+		client.wait_menu("error_popmenu")
+		expect("was kicked" in cvar(client, "com_errorMessage"), "the error popup does not say why")
+
+
 def test_client_downloads_missing_map(client):
 	# A server can run a map from a pk3 that the client does not have. The client downloads
 	# the pk3 from the server. The map is a copy of dm_fort, whose textures every client has.
