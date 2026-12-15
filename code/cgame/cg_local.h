@@ -2021,6 +2021,7 @@ void CG_LaunchFuncBreakable ( centity_t *cent );
 void CG_LaunchImpactParticle( vec3_t origin, vec3_t dir, int surfaceFlags, int shaderNum, int weapon, qboolean flesh);
 void CG_CheckSparkGen(localEntity_t	*le);
 void CG_LightForPoint(vec3_t origin, vec3_t normal, vec4_t color);
+void CG_LoadLightGrid( void );
 localEntity_t *CG_LaunchSpriteParticle( vec3_t origin, vec3_t dir, /*int sound,*/ int bouncefactor, int duration,
 						int leFlags);
 

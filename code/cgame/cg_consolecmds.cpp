@@ -91,6 +91,15 @@ static void CG_Viewpos_f (void) {
 }
 
 
+// The light that particles get at the view position, facing up (CG_LightForPoint)
+static void CG_Viewlight_f( void ) {
+	vec3_t up = { 0, 0, 1 };
+	vec4_t light;
+	CG_LightForPoint( cg.refdef.vieworg, up, light );
+	CG_Printf( "light at (%.0f %.0f %.0f): %.0f %.0f %.0f\n", cg.refdef.vieworg[0], cg.refdef.vieworg[1],
+		cg.refdef.vieworg[2], light[0], light[1], light[2] );
+}
+
 static void CG_ScoresDown_f( void ) {
 	trap_PrepareKeyUp();
 	CG_BuildSpectatorString();
@@ -690,6 +699,7 @@ static consoleCommand_t	commands[] = {
 	{ "nextskin", CG_TestModelNextSkin_f },
 	{ "prevskin", CG_TestModelPrevSkin_f },
 	{ "viewpos", CG_Viewpos_f },
+	{ "viewlight", CG_Viewlight_f },
 	{ "+scores", CG_ScoresDown_f },
 	{ "-scores", CG_ScoresUp_f },
 	{ "sizeup", CG_SizeUp_f },

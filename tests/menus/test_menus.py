@@ -480,6 +480,30 @@ def test_fire_draws_are_merged(client):
 	expect(burning - before > 10, f"no fire burns: {before} -> {burning} draw calls")
 
 
+def light_at(client, viewpos):
+	client.cmd("setviewpos " + viewpos)
+	time.sleep(1)
+	start = len(client.log_text())
+	client.cmd("viewlight")
+	match = client.wait_log(r"light at \([-\d ]+\): (\d+) (\d+) (\d+)", start=start)
+	return [int(v) for v in match.groups()]
+
+
+def test_particles_get_the_light_of_the_map(client):
+	# Daemon has no R_LightForPoint, so smoke and dust took a fixed grey everywhere. The cgame
+	# now reads the light grid of the map. On br_cobber a corner at -288 -288 is dark and the
+	# street at 2080 32 is in the warm sun.
+	client.wait_menu("main")
+	client.cmd("devmap br_cobber")
+	in_game(client)
+	time.sleep(2)
+	dark = light_at(client, "-288 -288 -80 0")
+	bright = light_at(client, "2080 32 170 0")
+	expect(max(dark) < 60, f"the dark corner has light {dark}")
+	expect(min(bright) > 30 and bright[0] > dark[0] + 60, f"the sunny street has light {bright}")
+	expect(bright[0] > bright[2] + 30, f"the sun is not warm: {bright}")
+
+
 def test_no_prediction(client):
 	# Without prediction the cgame updates the view angles alone. That used to crash.
 	client.wait_menu("main")

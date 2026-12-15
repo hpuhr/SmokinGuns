@@ -1180,6 +1180,7 @@ static void CG_RegisterGraphics( void ) {
 	CG_LoadingString( cgs.mapname );
 
 	trap_R_LoadWorldMap( cgs.mapname );
+	CG_LoadLightGrid();
 
 	CG_LoadingStage(4);
 

@@ -23,6 +23,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cg_sg_utils.c -- SG functions
 
 #include "cg_local.h"
+#include "engine/qcommon/qfiles.h"
+#include <vector>
 
 #define	MARK_TOTAL_TIME		20000
 
@@ -646,6 +648,156 @@ void CG_CheckSparkGen(localEntity_t	*le){
 }
 
 /*
+The light grid of the map, for CG_LightForPoint. Daemon's renderer gives the cgame no
+R_LightForPoint, so the cgame reads the grid from the map file, as the 1.1 renderer did
+(R_LoadLightGrid, R_SetupEntityLightingGrid).
+*/
+static struct {
+	vec3_t origin;
+	vec3_t inverseSize;
+	int bounds[3];
+	std::vector<byte> data;	// 8 bytes a point: ambient rgb, directed rgb, longitude, latitude
+} lightGrid;
+
+// The 1.1 renderer multiplied the light of the map by 4 (r_mapOverBrightBits 2) in a window,
+// scaling a color down that got brighter than 255. In fullscreen it multiplied by 2 and
+// doubled the brightness of the screen with the gamma ramp. Daemon has no gamma ramp.
+static void CG_ShiftLight( byte *rgb ) {
+	int c[3], max = 255;
+	for ( int i = 0; i < 3; i++ ) {
+		c[i] = rgb[i] << 2;
+		max = std::max( max, c[i] );
+	}
+	for ( int i = 0; i < 3; i++ ) {
+		rgb[i] = c[i] * 255 / max;
+	}
+}
+
+void CG_LoadLightGrid( void ) {
+	lightGrid.data.clear();
+
+	// the map is in a pak, which only the pak file system of the VM can read
+	std::error_code err;
+	std::string bsp = FS::PakPath::ReadFile( cgs.mapname, err );
+	if ( err ) {
+		return;
+	}
+	int length = bsp.size();
+
+	dheader_t header;
+	if ( length < (int) sizeof( header ) ) {
+		return;
+	}
+	memcpy( &header, bsp.data(), sizeof( header ) );
+	for ( const lump_t &lump : header.lumps ) {
+		if ( lump.fileofs < 0 || lump.filelen < 0 || lump.fileofs > length - lump.filelen ) {
+			return;
+		}
+	}
+	const lump_t &entities = header.lumps[ LUMP_ENTITIES ];
+	const lump_t &models = header.lumps[ LUMP_MODELS ];
+	const lump_t &grid = header.lumps[ LUMP_LIGHTGRID ];
+	if ( header.ident != BSP_IDENT || models.filelen < (int) sizeof( dmodel_t ) ) {
+		return;
+	}
+
+	// the first entity, worldspawn, can set the size of the grid cells
+	vec3_t size = { 64, 64, 128 };
+	std::string text( (const char *) bsp.data() + entities.fileofs, entities.filelen );
+	const char *p = text.c_str();
+	if ( !strcmp( COM_Parse( &p ), "{" ) ) {
+		while ( true ) {
+			std::string key = COM_Parse( &p );
+			if ( key.empty() || key == "}" ) {
+				break;
+			}
+			const char *value = COM_Parse( &p );
+			if ( !Q_stricmp( key.c_str(), "gridsize" ) ) {
+				sscanf( value, "%f %f %f", &size[0], &size[1], &size[2] );
+			}
+		}
+	}
+
+	dmodel_t world;
+	memcpy( &world, bsp.data() + models.fileofs, sizeof( world ) );
+	int points = 1;
+	for ( int i = 0; i < 3; i++ ) {
+		if ( size[i] <= 0 ) {
+			return;
+		}
+		lightGrid.inverseSize[i] = 1.0f / size[i];
+		lightGrid.origin[i] = size[i] * ceil( world.mins[i] / size[i] );
+		float max = size[i] * floor( world.maxs[i] / size[i] );
+		lightGrid.bounds[i] = ( max - lightGrid.origin[i] ) / size[i] + 1;
+		points *= lightGrid.bounds[i];
+	}
+	if ( points <= 0 || grid.filelen != points * 8 ) {
+		return;	// a map without light, or a broken grid
+	}
+	lightGrid.data.assign( bsp.begin() + grid.fileofs, bsp.begin() + grid.fileofs + grid.filelen );
+	for ( int i = 0; i < points; i++ ) {
+		CG_ShiftLight( &lightGrid.data[ i * 8 ] );
+		CG_ShiftLight( &lightGrid.data[ i * 8 + 3 ] );
+	}
+}
+
+// The light of the grid at a point, interpolated between the 8 grid points around it
+static bool CG_LightGridAt( const vec3_t point, vec3_t ambient, vec3_t directed, vec3_t dir ) {
+	if ( lightGrid.data.empty() ) {
+		return false;
+	}
+	int pos[3];
+	float frac[3];
+	for ( int i = 0; i < 3; i++ ) {
+		float v = ( point[i] - lightGrid.origin[i] ) * lightGrid.inverseSize[i];
+		pos[i] = floor( v );
+		frac[i] = v - pos[i];
+		pos[i] = std::max( 0, std::min( lightGrid.bounds[i] - 1, pos[i] ) );
+	}
+	const int step[3] = { 8, 8 * lightGrid.bounds[0], 8 * lightGrid.bounds[0] * lightGrid.bounds[1] };
+
+	VectorClear( ambient );
+	VectorClear( directed );
+	vec3_t direction = { 0, 0, 0 };
+	float total = 0;
+	for ( int corner = 0; corner < 8; corner++ ) {
+		float factor = 1;
+		int offset = pos[0] * step[0] + pos[1] * step[1] + pos[2] * step[2];
+		for ( int j = 0; j < 3; j++ ) {
+			if ( corner & ( 1 << j ) ) {
+				factor *= frac[j];
+				// the 1.1 renderer read past the last point of an axis, here it stays on it
+				if ( pos[j] < lightGrid.bounds[j] - 1 ) {
+					offset += step[j];
+				}
+			} else {
+				factor *= 1 - frac[j];
+			}
+		}
+		const byte *data = &lightGrid.data[ offset ];
+		if ( !( data[0] + data[1] + data[2] ) ) {
+			continue;	// a point in a wall
+		}
+		total += factor;
+		for ( int j = 0; j < 3; j++ ) {
+			ambient[j] += factor * data[j];
+			directed[j] += factor * data[j + 3];
+		}
+		float lat = data[7] * ( 2 * M_PI / 256 );
+		float lng = data[6] * ( 2 * M_PI / 256 );
+		vec3_t normal = { cosf( lat ) * sinf( lng ), sinf( lat ) * sinf( lng ), cosf( lng ) };
+		VectorMA( direction, factor, normal, direction );
+	}
+	if ( total > 0 && total < 0.99f ) {
+		VectorScale( ambient, 1 / total, ambient );
+		VectorScale( directed, 1 / total, directed );
+	}
+	VectorScale( ambient, 0.6f, ambient );	// the default r_ambientScale of 1.1
+	VectorNormalize2( direction, dir );
+	return true;
+}
+
+/*
 ========================
 CG_LightForPoint
 by: Spoon
@@ -655,48 +807,23 @@ returns the light value of a point
 ========================
 */
 void CG_LightForPoint(vec3_t origin, vec3_t normal, vec4_t color){
-	int				j;
-	float			incoming;
 	vec3_t			ambientLight;
 	vec3_t			lightDir;
 	vec3_t			directedLight;
 
-#ifdef DAEMON_TODO2
-	trap_R_LightForPoint( origin, ambientLight, directedLight, lightDir );
-
-	incoming = DotProduct (normal, lightDir);
-	if ( incoming <= 0 ) {
-		color[0] = ambientLight[0];
-		color[1] = ambientLight[1];
-		color[2] = ambientLight[2];
-		color[3] = 255;
+	color[3] = 255;
+	if ( !CG_LightGridAt( origin, ambientLight, directedLight, lightDir ) ) {
+		color[0] = color[1] = color[2] = 200;
 		return;
 	}
-	j = ( ambientLight[0] + incoming * directedLight[0] );
-	if ( j > 255 ) {
-		j = 255;
+
+	float incoming = DotProduct( normal, lightDir );
+	if ( incoming < 0 ) {
+		incoming = 0;
 	}
-	color[0] = j;
-
-	j = ( ambientLight[1] + incoming * directedLight[1] );
-	if ( j > 255 ) {
-		j = 255;
+	for ( int i = 0; i < 3; i++ ) {
+		color[i] = std::min( 255.0f, ambientLight[i] + incoming * directedLight[i] );
 	}
-	color[1] = j;
-
-	j = ( ambientLight[2] + incoming * directedLight[2] );
-	if ( j > 255 ) {
-		j = 255;
-	}
-	color[2] = j;
-#else
-	color[0] = color[1] = color[2] = 200;
-#endif
-
-	color[3] = 255;
-
-	return;
-
 }
 
 /*
