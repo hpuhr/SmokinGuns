@@ -21,6 +21,6 @@ mode=${1:-server}; [ $# -gt 0 ] && shift
 case $mode in
   server) exec "$BUILD/daemonded" $COMMON -set bot_minplayers 4 +map "${1:-br_cobber}" ;;
   links) exit 0 ;;
-  client) exec "$BUILD/daemon" $COMMON "$@" ;;
+  client) exec "$BUILD/daemon" $COMMON -set client.allowRemotePakDir 1 "$@" ;;
   *) echo "usage: $0 server [map] | client [args]" >&2; exit 2 ;;
 esac

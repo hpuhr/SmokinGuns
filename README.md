@@ -55,7 +55,7 @@ The build makes the engine client `daemon`, the dedicated server `daemonded`, an
 
 - To play Bank Robbery on a local map, run `./run-sgpx.sh client +devmap br_cobber`.
 - To start a dedicated server with 4 bots, run `./run-sgpx.sh server`. Give a map name as the second argument to start another map.
-- To join a server, open the console with the `` ` `` key and type `/connect <address>`.
+- To join a server, click Multiplayer, then Join. The Local source lists the servers on your network on UDP ports 27960 to 27963. You can also open the console with the `` ` `` key and type `/connect <address>`. The native cgame can only join a server with `sv_cheats 1`, such as one started with `devmap`. On other servers Daemon resets the cheat cvar `vm.cgame.type` and looks for a NaCl cgame, which the port does not have.
 
 The script sets `server.private 1`. Without it, the server announces itself to the Unvanquished master servers as an Unvanquished server.
 
