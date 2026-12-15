@@ -51,7 +51,7 @@ $SCENARIOS
 EOF
 wait
 
-printf '%-18s %-22s %-8s %-6s %s\n' scenario result rounds errors last-map
+printf '%-18s %-22s %-8s %-6s %-10s %s\n' scenario result rounds errors gametypes last-map
 for r in "$OUT"/*.result; do
 	name=$(basename "$r" .result); log=$OUT/$name.log
 	rounds=$(grep -c '^Round ' "$log")
@@ -61,5 +61,7 @@ for r in "$OUT"/*.result; do
 	# a game module error (G_Error) stops the game, but the server process keeps running
 	vmerr=$(grep -m1 -o 'SGame VM: .*' "$log")
 	[ -n "$vmerr" ] && res="GAME STOPPED: ${vmerr#SGame VM: }"
-	printf '%-18s %-22s %-8s %-6s %s\n' "$name" "$res" "$rounds" "$errs" "$lastmap"
+	# the game type at each map start, from the InitGame lines
+	gametypes=$(grep -o 'g_gametype\\[0-9]' "$log" | cut -d'\' -f2 | tr '\n' ' ')
+	printf '%-18s %-22s %-8s %-6s %-10s %s\n' "$name" "$res" "$rounds" "$errs" "$gametypes" "$lastmap"
 done

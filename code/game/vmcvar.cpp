@@ -30,6 +30,7 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include "engine/qcommon/q_shared.h"
 #include "bg_qsharedcompat.h"
+#include "bg_public.h"
 
 // In the QVMs are used registered through vmCvar_t which contains a copy of the values of the cvar
 // each frame will call Cvar_Update for each cvar. Previously the cvar system would use a modification
@@ -41,8 +42,8 @@ SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 class VMCvarProxy : public Cvar::CvarProxy {
     public:
-        VMCvarProxy(Str::StringRef name, int flags, Str::StringRef defaultValue)
-        : Cvar::CvarProxy(name, flags, defaultValue), modificationCount(0), value(defaultValue) {
+        VMCvarProxy(Str::StringRef name, int flags, Str::StringRef defaultValue, bool latched)
+        : Cvar::CvarProxy(name, flags, defaultValue), modificationCount(0), value(defaultValue), latched(latched) {
             Register("");
         }
 
@@ -54,6 +55,10 @@ class VMCvarProxy : public Cvar::CvarProxy {
 
         void Update(vmCvar_t* cvar) {
             if (cvar->modificationCount == modificationCount) {
+                return;
+            }
+            // a latched cvar keeps the value it had at registration
+            if (latched && cvar->modificationCount != -1) {
                 return;
             }
 
@@ -77,6 +82,7 @@ class VMCvarProxy : public Cvar::CvarProxy {
     private:
         int modificationCount;
         std::string value;
+        bool latched;
 };
 
 std::vector<VMCvarProxy*> vmCvarProxies;
@@ -86,7 +92,8 @@ static void UpdateVMCvar(vmCvar_t* cvar) {
 }
 
 void trap_Cvar_Register(vmCvar_t *cvar, const char *varName, const char *value, int flags) {
-    vmCvarProxies.push_back(new VMCvarProxy(varName, flags, value));
+    bool latched = flags & GAMELOGIC_CVAR_LATCH;
+    vmCvarProxies.push_back(new VMCvarProxy(varName, flags & ~GAMELOGIC_CVAR_LATCH, value, latched));
 
     if (!cvar) {
         return;
