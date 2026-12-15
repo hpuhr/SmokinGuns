@@ -67,7 +67,7 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 
 1. **Cinematics do not play.** Forum and code. `trap_CIN_PlayCinematic` returns -1 (`ui_shared.h:477`). The menu video and the quit video `credit.roq` are disabled. Daemon plays RoQ only as a `videoMap` shader.
 2. **Particles use a fixed grey light.** Code. Daemon has no `R_LightForPoint` (`cg_sg_utils.cpp:664`).
-3. **Server console text does not go to players as `say`.** Code (`g_svcmds.cpp:1139`).
+3. **1.1 server configs need changes.** Tested. Daemon calls the `rconPassword` of 1.1 `rcon.server.password`, and a client sets `rcon.client.password`. `say` on the server console reaches the players (`test_menus.py say`). In 1.1 any other text that was not a command also reached them, but Daemon passes the game only the commands that it registered.
 
 ## Not code
 

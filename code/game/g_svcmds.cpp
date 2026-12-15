@@ -1152,14 +1152,10 @@ bool	ConsoleCommand( void ) {
 		return qtrue;
 	}
 
-	if (g_dedicated.integer) {
-		if (Q_stricmp (cmd, "say") == 0) {
-			trap_SendServerCommand( -1, va("print \"server: %s\n\"", ConcatArgs(1) ) );
-			return qtrue;
-		}
-		// everything else will also be printed as a say command
-		// DAEMON_TODO3: won't work
-		trap_SendServerCommand( -1, va("print \"server: %s\n\"", ConcatArgs(0) ) );
+	// Daemon passes the game only the commands that it registered, so other console text
+	// is not sent to the players as in 1.1
+	if (g_dedicated.integer && Q_stricmp (cmd, "say") == 0) {
+		trap_SendServerCommand( -1, va("print \"server: %s\n\"", ConcatArgs(1) ) );
 		return qtrue;
 	}
 

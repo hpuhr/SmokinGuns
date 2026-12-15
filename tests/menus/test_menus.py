@@ -233,6 +233,19 @@ def test_package_joins_server_without_cheats(client):
 		client.screenshot(os.path.join(SHOTS, "package_ingame.png"))
 
 
+def test_server_console_say_reaches_players(client):
+	# An admin talks to the players with say on the server console, here through rcon.
+	# Daemon calls the rconPassword of 1.1 rcon.server.password and rcon.client.password.
+	with Server(hostname="sgui-say-test", extra_args=["-set", "rcon.server.password", "sgtest"]) as server:
+		client.wait_menu("main")
+		client.cmd(f"connect localhost:{server.port}")
+		in_game(client)
+		start = len(client.log_text())
+		client.cmd("set rcon.client.password sgtest")
+		client.cmd("rcon say hello from the console")
+		client.wait_log(r"server: hello from the console", start=start)
+
+
 def test_client_downloads_missing_map(client):
 	# A server can run a map from a pk3 that the client does not have. The client downloads
 	# the pk3 from the server. The map is a copy of dm_fort, whose textures every client has.
