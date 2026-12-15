@@ -3494,6 +3494,8 @@ static void UI_RunMenuScript(const char **args) {
 			trap_Cvar_SetValue( "g_gametype", Com_Clamp( 0, GT_MAX_GAME_TYPE-1, uiInfo.gameTypes[ui_netGameType.integer].gtEnum ) );
 			trap_Cvar_Set("g_redteam", UI_Cvar_VariableString("ui_redteam"));
 			trap_Cvar_Set("g_blueteam", UI_Cvar_VariableString("ui_blueteam"));
+			// ioquake3 ran "wait ; wait ; map", and wait held back the addbot commands below until
+			// the map was loaded. Daemon's delay holds back only its own command, so they get one too.
 			trap_Cmd_ExecuteText( EXEC_APPEND, va( "delay 2f map %s\n", uiInfo.mapList[ui_currentNetMap.integer].mapLoadName ) );
 			skill = trap_Cvar_VariableValue( "g_spSkill" );
 			// set max clients based on spots
@@ -3523,18 +3525,18 @@ static void UI_RunMenuScript(const char **args) {
 				int bot = trap_Cvar_VariableValue( va("ui_blueteam%i", i+1));
 				if (bot > 1) {
 					if (ui_actualNetGameType.integer >= GT_TEAM) {
-						Com_sprintf( buff, sizeof(buff), "addbot %s %f %s\n", UI_GetBotNameByNumber(bot-2), skill, "Blue");
+						Com_sprintf( buff, sizeof(buff), "delay 2f addbot %s %f %s\n", UI_GetBotNameByNumber(bot-2), skill, "Blue");
 					} else {
-						Com_sprintf( buff, sizeof(buff), "addbot %s %f \n", UI_GetBotNameByNumber(bot-2), skill);
+						Com_sprintf( buff, sizeof(buff), "delay 2f addbot %s %f \n", UI_GetBotNameByNumber(bot-2), skill);
 					}
 					trap_Cmd_ExecuteText( EXEC_APPEND, buff );
 				}
 				bot = trap_Cvar_VariableValue( va("ui_redteam%i", i+1));
 				if (bot > 1) {
 					if (ui_actualNetGameType.integer >= GT_TEAM) {
-						Com_sprintf( buff, sizeof(buff), "addbot %s %f %s\n", UI_GetBotNameByNumber(bot-2), skill, "Red");
+						Com_sprintf( buff, sizeof(buff), "delay 2f addbot %s %f %s\n", UI_GetBotNameByNumber(bot-2), skill, "Red");
 					} else {
-						Com_sprintf( buff, sizeof(buff), "addbot %s %f \n", UI_GetBotNameByNumber(bot-2), skill);
+						Com_sprintf( buff, sizeof(buff), "delay 2f addbot %s %f \n", UI_GetBotNameByNumber(bot-2), skill);
 					}
 					trap_Cmd_ExecuteText( EXEC_APPEND, buff );
 				}

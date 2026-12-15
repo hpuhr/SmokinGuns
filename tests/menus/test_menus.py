@@ -29,6 +29,8 @@ SHOTS = os.path.join(BUILD, "menutest")
 
 
 RELEASE = os.path.join(os.path.dirname(BUILD), "release")
+# the engine loads the package of package-sgpx.sh and its NaCl modules
+PACKAGE_ARGS = ("-libpath", RELEASE, "-set", "vm.cgame.type", "0", "-set", "vm.sgame.type", "0")
 
 
 def client_args(*args, requires=None):
@@ -167,6 +169,31 @@ def test_client_keeps_its_settings(client):
 		for name in files:
 			expect("cg_drawFPS" not in open(os.path.join(folder, name), errors="replace").read(),
 				f"the engine's config {name} has cg_drawFPS")
+
+
+@client_args(*PACKAGE_ARGS, requires=os.path.join(RELEASE, "pkg"))
+def test_create_server_starts_a_game_with_bots(client):
+	# The main menu's Create Server opens the skirmish menu. Its Accept button, which the
+	# mouse shows as accept_alt, starts a local game with bots (uiScript SkirmishStart).
+	# The game starts with map, so without cheats, and needs the NaCl cgame of the package.
+	# The addbot commands used to run before the map, and the bots never came.
+	client.wait_menu("main")
+	client.click("main.menu", "createserver_button")
+	client.wait_menu("skirmish")
+	client.cmd("set ui_redteam1 2")   # the bot slots of the menu: 0 nobody, 1 human, 2 the first bot
+	client.cmd("set ui_blueteam1 3")
+	client.click("skirmish.menu", "accept")
+	in_game(client, timeout=90)
+	deadline = time.time() + 20
+	while True:
+		start = len(client.log_text())
+		client.cmd("status")
+		status = client.wait_log(r"(?s)\(begin server status\)(.*?)\(end server status\)", start=start).group(1)
+		bots = re.findall(r"^\s*\d+\s+-?\d+\s+\d+\s+bot\s", status, re.M)
+		if len(bots) == 2:
+			break
+		expect(time.time() < deadline, f"{len(bots)} of the 2 bots joined:\n{status}")
+		time.sleep(1)
 
 
 def test_join_lan_server_from_browser(client):
@@ -326,9 +353,6 @@ def test_record_and_play_demo_with_1_1_commands(client):
 
 # The release directory of package-sgpx.sh: the NaCl game modules in sgpx_<version>.dpk.
 # Type 0 loads the modules from the package.
-PACKAGE_ARGS = ("-libpath", RELEASE, "-set", "vm.cgame.type", "0", "-set", "vm.sgame.type", "0")
-
-
 @client_args(*PACKAGE_ARGS, requires=os.path.join(RELEASE, "pkg"))
 def test_package_joins_server_without_cheats(client):
 	# The native cgame needs a server with cheats. The NaCl cgame of the package does not.

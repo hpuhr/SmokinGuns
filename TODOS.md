@@ -41,7 +41,7 @@ The client keeps its settings again, such as the player model and the crosshair 
 The menus work again, and `tests/menus/test_menus.py` checks them in a headless client:
 
 - The main menu opens at startup and after a disconnect, and closes when a map starts. Escape opens the in-game menu.
-- The main menu buttons open their menus.
+- The main menu buttons open their menus. Create Server starts a local game with the bots chosen in the menu (`test_menus.py create_server`, with the package, because the game starts without cheats).
 - The in-game menu knows which client you are, also when you are not in slot 0, so its team lists show your team.
 - The key binding menu shows the bound keys, binds a key, and replaces the old keys. It binds letters by scan code, like Daemon's console `bind`, so one physical key has one bind. Keys that the 1.1 menus cannot name, such as non-ASCII characters, do not show.
 - The settings that Daemon renamed work again in the Options and System menus: the frame rate limit and muting when the window is minimized or unfocused, in-game video, dynamic lights, anisotropic filtering, and anti-aliasing (`test_menus.py renamed_engine`). The UI sets Daemon's cvars in their place (`UI_DaemonCvarName` in `ui_shared.cpp`), and reads Daemon's `on` and `off` as 1 and 0.
