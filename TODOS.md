@@ -38,6 +38,8 @@ The server sends `pmove_fixed`, `pmove_msec`, and `sv_fps` to its clients again 
 
 The game has the pings of the players again (`test_menus.py scores_have`). Daemon does not write them into the player states as the ioq3 engine did, so the score log at the end of a match and, with `g_truePing 0`, the scoreboard showed 0.
 
+Bots hear the chat again, so they answer it (`test_menus.py bots_hear`). Orders from players in the chat reach them the same way. Daemon gives a bot its server commands without their text (`SV_BotGetConsoleMessage`), so the game hands the bots their chat itself. Other server commands, such as `print`, do not reach the bots.
+
 The client keeps its settings again, such as the player model and the crosshair (`test_menus.py keeps_its_settings`). They go to `<homepath>/game/smokinguns.cfg` and not to the engine's `autogen.cfg`, which a client without `-homepath` shares with Unvanquished (item 3 of Blocks play). Commit `5c77aa4` had turned `CVAR_ARCHIVE` off for that reason. Now `vmcvar.cpp` writes the cgame and UI cvars with `CVAR_ARCHIVE` to the game's file instead (`GAMELOGIC_CVAR_ARCHIVE`). The engine keeps its own settings, such as the binds, the mouse sensitivity, and the volume, in its config. Daemon saves only the engine cvars that `seta` sets, so the UI marks the engine cvars that the menus change for saving (`test_menus.py engine_settings`). The game's server cvars stay unarchived: a server sets them in its config files, and keeps the IP bans of `addip` in `<homepath>/game/banips.txt` (`tests/server/test-bans.sh`).
 
 The menus work again, and `tests/menus/test_menus.py` checks them in a headless client:

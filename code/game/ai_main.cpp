@@ -1060,12 +1060,31 @@ void RemoveColorEscapeSequences( char *text ) {
 
 /*
 ==============
+BotHearChat
+
+The ioq3 engine gave a bot the chat as "chat" and "tchat" server commands
+==============
+*/
+void BotHearChat( int client, const char *text ) {
+	bot_state_t *bs = botstates[client];
+	char message[MAX_MESSAGE_SIZE];
+
+	if ( !bs || !bs->inuse ) {
+		return;
+	}
+	Q_strncpyz( message, text, sizeof( message ) );
+	RemoveColorEscapeSequences( message );
+	bx.ai.BotQueueConsoleMessage( bs->cs, CMS_CHAT, message );
+}
+
+/*
+==============
 BotAI
 ==============
 */
 int BotAI(int client, float thinktime) {
 	bot_state_t *bs;
-	char buf[1024], *args;
+	char buf[1024];
 	int j;
 
 	bx.ea.EA_ResetInput(client);
@@ -1079,42 +1098,10 @@ int BotAI(int client, float thinktime) {
 	//retrieve the current client state
 	BotAI_GetClientState( client, &bs->cur_ps );
 
-	//retrieve any waiting server commands
+	// Daemon gives a bot its server commands without their text, so G_SayTo hands the bots
+	// their chat (BotHearChat). The commands still need reading, or they fill up the queue
+	// of the bot and the server drops it.
 	while( trap_BotGetServerCommand(client, buf, sizeof(buf)) ) {
-		//have buf point to the command and args to the command arguments
-		args = strchr( buf, ' ');
-		if (!args) continue;
-		*args++ = '\0';
-
-		//remove color espace sequences from the arguments
-		RemoveColorEscapeSequences( args );
-
-		if (!Q_stricmp(buf, "cp "))
-			{ /*CenterPrintf*/ }
-		else if (!Q_stricmp(buf, "cs"))
-			{ /*ConfigStringModified*/ }
-		else if (!Q_stricmp(buf, "print")) {
-			//remove first and last quote from the chat message
-			memmove(args, args+1, strlen(args));
-			args[strlen(args)-1] = '\0';
-			bx.ai.BotQueueConsoleMessage(bs->cs, CMS_NORMAL, args);
-		}
-		else if (!Q_stricmp(buf, "chat")) {
-			//remove first and last quote from the chat message
-			memmove(args, args+1, strlen(args));
-			args[strlen(args)-1] = '\0';
-			bx.ai.BotQueueConsoleMessage(bs->cs, CMS_CHAT, args);
-		}
-		else if (!Q_stricmp(buf, "tchat")) {
-			//remove first and last quote from the chat message
-			memmove(args, args+1, strlen(args));
-			args[strlen(args)-1] = '\0';
-			bx.ai.BotQueueConsoleMessage(bs->cs, CMS_CHAT, args);
-		}
-		else if (!Q_stricmp(buf, "scores"))
-			{ /*FIXME: parse scores?*/ }
-		else if (!Q_stricmp(buf, "clientLevelShot"))
-			{ /*ignore*/ }
 	}
 	//add the delta angles to the bot's current view angles
 	for (j = 0; j < 3; j++) {

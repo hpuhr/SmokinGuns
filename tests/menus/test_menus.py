@@ -385,6 +385,24 @@ def bots_in_status(client):
 	return re.findall(r"^\s*\d+\s+-?\d+\s+\d+\s+bot\s", status, re.M)
 
 
+def test_bots_hear_the_chat(client):
+	# Daemon gives a bot its server commands without their text, so the bots heard no chat:
+	# they neither answered nor took orders. The game now hands the bots their chat. With
+	# bot_testrchat 1 a bot prints the replies that it knows for each chat line.
+	client.wait_menu("main")
+	client.cmd("set g_gametype 0")
+	client.cmd("set bot_testrchat 1")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	client.cmd("addbot Clint")
+	deadline = time.time() + 20
+	while not bots_in_status(client) and time.time() < deadline:
+		time.sleep(1)
+	start = len(client.log_text())
+	client.cmd("say i hate bots")
+	client.wait_log(r"i hate bots\n(.+\n)+-{24}\n", timeout=10, start=start)
+
+
 def test_ingame_bots_menu_adds_and_removes_bots(client):
 	# The in-game Bots menu adds the chosen bot (uiScript addBot) and removes all bots (kickbots).
 	client.wait_menu("main")

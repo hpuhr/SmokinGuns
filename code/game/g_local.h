@@ -883,6 +883,7 @@ int BotAILoadMap( int restart );
 int BotAISetupClient(int client, struct bot_settings_s *settings, qboolean restart);
 int BotAIShutdownClient( int client, qboolean restart );
 int BotAIStartFrame( int time );
+void BotHearChat( int client, const char *text );
 void BotTestAAS(vec3_t origin);
 
 #include "g_team.h" // teamplay specific stuff
