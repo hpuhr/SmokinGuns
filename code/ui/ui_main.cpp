@@ -34,6 +34,7 @@ USER INTERFACE MAIN
 //#define PRE_RELEASE_TADEMO
 
 #include "ui_local.h"
+#include <unordered_set>
 
 #define Com_Clamp(min, max, val) Math::Clamp<float>(val, min, max)
 
@@ -5026,8 +5027,20 @@ static void UI_ResetMenuCvars( const char *menuName ) {
 }
 
 // the menus use the cvar names of 1.1
+/*
+Daemon saves the cvars that have the flag USER_ARCHIVE, which seta gives, while the menus set
+cvars with set. Most engine cvars of the menus, such as sensitivity, have no flag that would add
+it, so the UI adds it. The UI's own cvars go to smokinguns.cfg instead. A cvar that the engine
+does not have gets no flag: Cvar::AddFlags fails while the menus have not created it.
+*/
 static void UI_SetCVar(const char *name, const char *value) {
-	trap_Cvar_Set(UI_DaemonCvarName(name), value);
+	static std::unordered_set<std::string> created;
+	const char *daemonName = UI_DaemonCvarName(name);
+	if (!VMCvar_IsRegistered(daemonName) && !created.count(daemonName)
+		&& !Cvar::AddFlags(daemonName, Cvar::USER_ARCHIVE)) {
+		created.insert(daemonName);
+	}
+	trap_Cvar_Set(daemonName, value);
 }
 
 static void UI_GetCVarString(const char *name, char *buffer, int size) {

@@ -67,6 +67,10 @@ class VMCvarProxy : public Cvar::CvarProxy {
             return Cvar::OnValueChangedResult{true, ""};
         }
 
+        const std::string& Name() const {
+            return name;
+        }
+
         void Update(vmCvar_t* cvar) {
             if (shared) {
                 // ask the engine: Cvar::GetValue answers from this module's cache
@@ -133,6 +137,15 @@ void trap_Cvar_Register(vmCvar_t *cvar, const char *varName, const char *value, 
 
 void trap_Cvar_Update(vmCvar_t *cvar) {
     UpdateVMCvar(cvar);
+}
+
+bool VMCvar_IsRegistered(const char *name) {
+    for (const VMCvarProxy* proxy : vmCvarProxies) {
+        if (!Q_stricmp(proxy->Name().c_str(), name)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // The archive is a config file in <homepath>/game with a line "set <name> <value>" for each

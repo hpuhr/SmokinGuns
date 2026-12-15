@@ -46,6 +46,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define GAMELOGIC_CVAR_ARCHIVE BIT( 27 )
 void VMCvar_ReadArchive( const char *file );
 void VMCvar_WriteArchive( const char *file );
+// whether this module registered the cvar
+bool VMCvar_IsRegistered( const char *name );
 
 // because games can change separately from the main system version, we need a
 // second version that must match between game and cgame

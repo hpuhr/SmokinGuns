@@ -150,23 +150,45 @@ def test_options_menu_sets_renamed_engine_cvars(client):
 		expect(value(new) == before, f"a second click on {old} did not set {new} back to {before}")
 
 
-def test_system_menu_sets_the_volume(client):
-	# The 1.1 menus set s_volume and s_musicvolume (cg_musicvolume in the 1.1 pak), which Daemon
-	# calls audio.volume.effects and audio.volume.music (UI_DaemonCvarName).
-	rects = menu_rects("settings_system.menu")
-	music = "cvar:s_musicvolume" if "cvar:s_musicvolume" in rects else "cvar:cg_musicvolume"
+def open_sound_settings(client):
 	client.wait_menu("main")
 	client.click("main.menu", "settings_button")
 	client.wait_menu("setup_menu")
 	client.click("settings.menu", "system")
 	client.wait_menu("system_menu")
 	client.click("settings_system.menu", "ctr_sound")
+
+
+def click_slider(client, menu_file, item, fraction):
+	"""Click a slider at a fraction of its range. Its label must end at textalignx 128."""
+	x, y, w, h = menu_rects(menu_file)[item]
+	# the slider is 96 units wide and starts 8 units right of the label
+	client.click_at(x + 128 + 8 + fraction * 96, y + h / 2)
+
+
+def test_system_menu_sets_the_volume(client):
+	# The 1.1 menus set s_volume and s_musicvolume (cg_musicvolume in the 1.1 pak), which Daemon
+	# calls audio.volume.effects and audio.volume.music (UI_DaemonCvarName).
+	rects = menu_rects("settings_system.menu")
+	music = "cvar:s_musicvolume" if "cvar:s_musicvolume" in rects else "cvar:cg_musicvolume"
+	open_sound_settings(client)
 	for item, daemon, fraction in (("cvar:s_volume", "audio.volume.effects", 0.25), (music, "audio.volume.music", 0.75)):
-		x, y, w, h = rects[item]
-		# the slider is 96 units wide and starts 8 units right of the label, which ends at textalignx 128
-		client.click_at(x + 128 + 8 + fraction * 96, y + h / 2)
+		click_slider(client, "settings_system.menu", item, fraction)
 		value = float(cvar(client, daemon))
 		expect(abs(value - fraction) < 0.05, f"the {item[5:]} slider set {daemon} to {value}, expected {fraction}")
+
+
+def test_client_keeps_engine_settings(client):
+	# Daemon saves only the cvars that seta set, and audio.volume.effects has no flag that saves it
+	# when the menu changes it. The UI marks the engine cvars that the menus set for saving.
+	open_sound_settings(client)
+	click_slider(client, "settings_system.menu", "cvar:s_volume", 0.25)
+	client.cmd("quit")
+	client.proc.wait(20)
+	with Client(name="restarted", home=client.home) as again:
+		again.wait_menu("main")
+		value = float(cvar(again, "audio.volume.effects"))
+		expect(abs(value - 0.25) < 0.05, f"the restarted client has audio.volume.effects {value}, expected 0.25")
 
 
 def test_client_keeps_its_settings(client):
