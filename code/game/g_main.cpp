@@ -641,6 +641,23 @@ G_InitGame
 ============
 */
 qboolean G_OpenFileAiNode(const char *filename);
+/*
+============
+G_CheckDownloadURL
+
+Daemon sends a client that misses a pak to sv_wwwBaseURL, which by default is the web server of
+Unvanquished. It has no Smokin' Guns paks, so send them over the game connection instead.
+============
+*/
+static void G_CheckDownloadURL( void ) {
+	char url[MAX_CVAR_VALUE_STRING];
+	trap_Cvar_VariableStringBuffer( "sv_wwwBaseURL", url, sizeof( url ) );
+	if ( trap_Cvar_VariableIntegerValue( "sv_wwwDownload" ) && !strcmp( url, "dl.unvanquished.net/pkg" ) ) {
+		G_Printf( "sv_wwwBaseURL is Unvanquished's, so the server sends missing paks itself (sv_wwwDownload 0)\n" );
+		trap_Cvar_Set( "sv_wwwDownload", "0" );
+	}
+}
+
 void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	int					i;
 	char				map[64];
@@ -659,6 +676,8 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 	G_RegisterCvars();
 
 	G_ProcessIPBans();
+
+	G_CheckDownloadURL();
 
 	G_InitMemory();
 
