@@ -239,14 +239,8 @@ def test_create_server_starts_a_game_with_bots(client):
 	client.click("skirmish.menu", "accept")
 	in_game(client, timeout=90)
 	deadline = time.time() + 20
-	while True:
-		start = len(client.log_text())
-		client.cmd("status")
-		status = client.wait_log(r"(?s)\(begin server status\)(.*?)\(end server status\)", start=start).group(1)
-		bots = re.findall(r"^\s*\d+\s+-?\d+\s+\d+\s+bot\s", status, re.M)
-		if len(bots) == 2:
-			break
-		expect(time.time() < deadline, f"{len(bots)} of the 2 bots joined:\n{status}")
+	while len(bots_in_status(client)) != 2:
+		expect(time.time() < deadline, f"{len(bots_in_status(client))} of the 2 bots joined")
 		time.sleep(1)
 
 
@@ -361,6 +355,35 @@ def cvar(client, name):
 	client.cmd(name)
 	m = client.wait_log(rf'"{name}" - "([^"]*?)(?:\^\*)?"', start=start)
 	return m.group(1)
+
+
+def bots_in_status(client):
+	start = len(client.log_text())
+	client.cmd("status")
+	status = client.wait_log(r"(?s)\(begin server status\)(.*?)\(end server status\)", start=start).group(1)
+	return re.findall(r"^\s*\d+\s+-?\d+\s+\d+\s+bot\s", status, re.M)
+
+
+def test_ingame_bots_menu_adds_and_removes_bots(client):
+	# The in-game Bots menu adds the chosen bot (uiScript addBot) and removes all bots (kickbots).
+	client.wait_menu("main")
+	client.cmd("set g_gametype 0")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	client.key("Escape")
+	client.wait_menu("ingame")
+	client.click("ingame.menu", "addBot")
+	client.wait_menu("ingame_bots")
+	client.click("ingame_bots.menu", "ok")
+	deadline = time.time() + 15
+	while len(bots_in_status(client)) != 1:
+		expect(time.time() < deadline, "the Bots menu added no bot")
+		time.sleep(1)
+	client.click("ingame_bots.menu", "remove")
+	deadline = time.time() + 15
+	while bots_in_status(client):
+		expect(time.time() < deadline, "the Bots menu did not remove the bot")
+		time.sleep(1)
 
 
 def test_ingame_menu_knows_which_client_you_are(client):
