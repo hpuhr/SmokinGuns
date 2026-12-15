@@ -6,7 +6,7 @@ slipher wrote the port between April and June 2026 and published it as tags `sgp
 
 The game code in `code/game`, `code/cgame`, `code/ui`, and `code/botlib` is C++ now. The game builds as two Daemon game modules, `sgame` and `cgame`. The old ioquake3 engine code (`code/client`, `code/server`, `code/renderer*`, `Makefile`) is still in the tree, but the build does not use it.
 
-The port is playable but not complete. You can play Bank Robbery from the console. The main menu, the server browser, and the key binding menu do not work. [TODOS.md](TODOS.md) lists what is missing.
+The port is playable but not complete. The menus work, and all game modes run with bots. [TODOS.md](TODOS.md) lists what works and what is missing.
 
 ## Requirements
 
@@ -55,9 +55,20 @@ The build makes the engine client `daemon`, the dedicated server `daemonded`, an
 
 - To play Bank Robbery on a local map, run `./run-sgpx.sh client +devmap br_cobber`.
 - To start a dedicated server with 4 bots, run `./run-sgpx.sh server`. Give a map name as the second argument to start another map. The script starts the map with `devmap`, which turns on cheats, so that `./run-sgpx.sh client` can join it.
-- To join a server, click Multiplayer, then Join. The Local source lists the servers on your network on UDP ports 27960 to 27963. You can also open the console with the `` ` `` key and type `/connect <address>`. The native cgame can only join a server with `sv_cheats 1`, such as one started with `devmap`. On other servers Daemon resets the cheat cvar `vm.cgame.type` and looks for a NaCl cgame, which the port does not have.
+- To join a server, click Multiplayer, then Join. The Local source lists the servers on your network on UDP ports 27960 to 27963. You can also open the console with the `` ` `` key and type `/connect <address>`. The native cgame can only join a server with `sv_cheats 1`, such as one started with `devmap`. On other servers Daemon resets the cheat cvar `vm.cgame.type` and loads the NaCl cgame from the package, which needs the next section.
 
 The script sets `server.private 1`. Without it, the server announces itself to the Unvanquished master servers as an Unvanquished server.
+
+## Package
+
+`./package-sgpx.sh [version]` builds the game modules for NaCl, Daemon's sandbox, and puts them with the files of `sgpx_src.dpkdir` into `build/release/pkg/smokinguns/sgpx_<version>.dpk`. The version defaults to 0.1. Daemon clients on any system load these modules, also on servers without cheats. Set `NACL_TARGETS` to `all` to build for i686 and armhf too.
+
+`build/release` also holds the NaCl loader of the Daemon build and links to the 1.1 pk3 files. Run the engine with `-libpath build/release`, so that it loads the package and not `sgpx_src.dpkdir`, whose version `src` sorts above all numbers:
+
+```sh
+build/sgpx/daemonded -libpath build/release -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx +map dm_fort
+build/sgpx/daemon -libpath build/release -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx
+```
 
 The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` map plays Duel. On a `dm_` map, `g_gametype` picks Free for All (0), Team Deathmatch (3), or Round Teamplay (4).
 
@@ -65,7 +76,7 @@ The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` ma
 
 `./test-modes.sh [seconds]` starts one headless server with bots for each game mode, and for map and mode changes. It runs them all at the same time and prints one line for each scenario. The logs are in `build/sgpx/modetest`.
 
-`tests/menus/test_menus.py [filter]` starts the client in a hidden X server and checks the menus, the key binds, and key handling. It needs `Xvfb`, `xdotool`, and ImageMagick. Screenshots go to `build/sgpx/menutest`.
+`tests/menus/test_menus.py [filter]` starts the client in a hidden X server and checks the menus, the key binds, and key handling. It needs `Xvfb`, `xdotool`, and ImageMagick. Screenshots go to `build/sgpx/menutest`. With `SGUI_VM_TYPE=1` the tests use the NaCl modules that `package-sgpx.sh` built. The package test runs only after `package-sgpx.sh`. With `SGUI_GDB=1` the client runs in gdb, and a crash writes a backtrace to the client log.
 
 `tests/server/test-bans.sh` checks that IP bans survive a server restart.
 
@@ -77,6 +88,7 @@ The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` ma
 | `code/game`, `code/cgame`, `code/ui`, `code/botlib` | Game code, ported to C++ |
 | `pkg/smokinguns/sgpx_src.dpkdir` | The port's package: `DEPS`, `server_public.cfg`, the default binds and the 1.1 demo command names in `default.cfg`, one shader fix, and a silent jump sound that Daemon can load |
 | `run-sgpx.sh` | Links the 1.1 data and starts the client or a server |
+| `package-sgpx.sh` | Builds the NaCl game modules into a package |
 | `test-modes.sh` | Runs a server for each game mode and reports the result |
 | `tests` | Menu tests in a headless client, and server tests |
 | `TODOS.md` | What the port lacks before it is a full game |

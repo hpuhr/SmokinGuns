@@ -28,12 +28,15 @@ LAN_PORT, NUM_LAN_PORTS = 27960, 4
 # 4:3, so the 640x480 UI fills the screen with no side bars.
 WIDTH, HEIGHT = 1024, 768
 
+# The type of the game modules: 3 loads the native DLLs, 1 the NaCl nexes from the build directory
+VM_TYPE = os.environ.get("SGUI_VM_TYPE", "3")
+
 ENGINE_ARGS = [
 	"-set", "server.private", "1",
 	"-set", "fs_legacypaks", "1",
 	"-set", "fs_basepak", "smokinguns/sgpx",
-	"-set", "vm.cgame.type", "3",
-	"-set", "vm.sgame.type", "3",
+	"-set", "vm.cgame.type", VM_TYPE,
+	"-set", "vm.sgame.type", VM_TYPE,
 	# The servers load the port's dpkdir, so a client that joins over the network must allow that.
 	"-set", "client.allowRemotePakDir", "1",
 ]
@@ -99,10 +102,11 @@ def free_lan_port():
 class Server:
 	"""One dedicated server on a LAN port, with no bots. Use it as a context manager."""
 
-	def __init__(self, hostname, map_name="br_cobber", extra_args=()):
+	def __init__(self, hostname, map_name="br_cobber", extra_args=(), cheats=True):
 		self.hostname = hostname
 		self.map_name = map_name
 		self.extra_args = list(extra_args)
+		self.cheats = cheats
 		self.home = tempfile.mkdtemp(prefix="sgsrv-")
 		self.log_path = os.path.join(self.home, "server.log")
 		self.port = None
@@ -115,10 +119,11 @@ class Server:
 			[os.path.join(BUILD, "daemonded"), "-homepath", self.home,
 				"-set", "server.private", "1", "-set", "net_port", str(self.port),
 				"-set", "fs_legacypaks", "1", "-set", "fs_basepak", "smokinguns/sgpx",
-				"-set", "vm.sgame.type", "3", "-set", "bot_minplayers", "0",
+				"-set", "vm.sgame.type", VM_TYPE, "-set", "bot_minplayers", "0",
 				# devmap sets sv_cheats 1. The client resets its cheat cvars on a server without
 				# cheats, and vm.cgame.type is one, so it would load a NaCl cgame that the port lacks.
-				"-set", "sv_hostname", self.hostname, *self.extra_args, "+devmap", self.map_name],
+				"-set", "sv_hostname", self.hostname, *self.extra_args,
+				"+devmap" if self.cheats else "+map", self.map_name],
 			stdout=self.log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
 		try:
 			self.wait_log(r"InitGame:", timeout=60)

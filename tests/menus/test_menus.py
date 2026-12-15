@@ -25,6 +25,19 @@ KEYCATCH_UI = 1 << 7
 SHOTS = os.path.join(BUILD, "menutest")
 
 
+RELEASE = os.path.join(os.path.dirname(BUILD), "release")
+
+
+def client_args(*args, requires=None):
+	"""Start the client of a test with more engine arguments. With requires, skip the test
+	when that path does not exist."""
+	def decorate(fn):
+		fn.client_args = args
+		fn.requires = requires
+		return fn
+	return decorate
+
+
 def expect(condition, message):
 	if not condition:
 		raise TestFailure(message)
@@ -186,6 +199,24 @@ def test_record_and_play_demo_with_1_1_commands(client):
 	client.wait_menu("main")
 
 
+# The release directory of package-sgpx.sh: the NaCl game modules in sgpx_<version>.dpk.
+# Type 0 loads the modules from the package.
+PACKAGE_ARGS = ("-libpath", RELEASE, "-set", "vm.cgame.type", "0", "-set", "vm.sgame.type", "0")
+
+
+@client_args(*PACKAGE_ARGS, requires=os.path.join(RELEASE, "pkg"))
+def test_package_joins_server_without_cheats(client):
+	# The native cgame needs a server with cheats. The NaCl cgame of the package does not.
+	with Server(hostname="sgui-package-test", map_name="dm_fort", extra_args=PACKAGE_ARGS, cheats=False) as server:
+		client.wait_menu("main")
+		client.cmd(f"connect localhost:{server.port}")
+		in_game(client)
+		server.wait_log(r"ClientBegin: 0")
+		expect(cvar(client, "sv_cheats") == "0", "the server has cheats")
+		expect(re.search(r"Loading VM module cgame-\w+\.nexe", client.log_text()), "the client did not load the NaCl cgame")
+		client.screenshot(os.path.join(SHOTS, "package_ingame.png"))
+
+
 def binding(client, key):
 	"""Return the command bound to key, or None. Reads the output of Daemon's bind command."""
 	start = len(client.log_text())
@@ -311,10 +342,16 @@ def main(filters):
 	os.makedirs(SHOTS, exist_ok=True)
 	selected = [(n, f) for n, f in TESTS if not filters or any(x in n for x in filters)]
 	failed = []
+	skipped = 0
 	for name, fn in selected:
+		requires = getattr(fn, "requires", None)
+		if requires and not os.path.exists(requires):
+			skipped += 1
+			print(f"SKIP  {name}  (no {requires})")
+			continue
 		start = time.time()
 		try:
-			with Client(name=name) as client:
+			with Client(*getattr(fn, "client_args", ()), name=name) as client:
 				try:
 					fn(client)
 				except Exception:
@@ -327,7 +364,7 @@ def main(filters):
 		except Exception:
 			failed.append(name)
 			print(f"ERROR {name}\n{traceback.format_exc()}")
-	print(f"\n{len(selected) - len(failed)} passed, {len(failed)} failed")
+	print(f"\n{len(selected) - len(failed) - skipped} passed, {len(failed)} failed, {skipped} skipped")
 	return 1 if failed else 0
 
 
