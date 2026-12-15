@@ -17,6 +17,7 @@ import sys
 import time
 import traceback
 import shutil
+import signal
 import tempfile
 import zipfile
 
@@ -323,6 +324,26 @@ def test_unnamed_server_has_the_game_name(client):
 	with Server(hostname=None) as server:
 		m = server.wait_log(r"InitGame: .*?\\sv_hostname\\([^\\\n]*)")
 		expect(m.group(1) == "Unnamed Smokin' Guns Server", f"the server is named {m.group(1)!r}")
+
+
+def test_scores_have_the_ping(client):
+	# The ioq3 engine wrote each ping into the player state, which the score log and, with
+	# g_truePing 0, the scoreboard read. Daemon gives the game the pings on request. Over the
+	# loopback the ping is about 0, so the client stops shortly before the time limit: the
+	# engine gives a client that acknowledges no snapshot the ping 999.
+	with Server(hostname="sgui-ping-test", map_name="dm_fort",
+			extra_args=["-set", "g_gametype", "0", "-set", "g_truePing", "0", "-set", "timelimit", "1"]) as server:
+		map_start = time.time()
+		client.cmd(f"connect localhost:{server.port}")
+		m = server.wait_log(r"ClientBegin: (\d+)", timeout=40)
+		client.cmd("team free")
+		time.sleep(max(0, map_start + 52 - time.time()))
+		client.proc.send_signal(signal.SIGSTOP)
+		try:
+			m = server.wait_log(rf"score: +-?\d+ +ping: (\d+) +client: {m.group(1)} ", timeout=30)
+		finally:
+			client.proc.send_signal(signal.SIGCONT)
+		expect(m.group(1) == "999", f"the score log has the ping {m.group(1)} of a stopped client")
 
 
 def test_server_info_shows_the_server_status(client):

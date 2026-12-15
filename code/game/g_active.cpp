@@ -961,7 +961,6 @@ void ClientThink_real( gentity_t *ent ) {
 	}
 	else {
 		// if g_truePing is off, use the normal ping
-		// DAEMON_TODO3 trap_GetPings()
 		client->pers.realPing = client->ps.ping;
 	}
 //unlagged - true ping

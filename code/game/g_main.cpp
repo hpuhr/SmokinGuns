@@ -3619,6 +3619,12 @@ void G_RunFrame( int levelTime ) {
 	// update teamcount
 	G_UpdateTeamCount();
 
+	// the ioq3 engine wrote the pings into the player states, Daemon gives them on request
+	std::vector<int> pings = trap_GetPings();
+	for ( i = 0; i < level.maxclients && i < (int) pings.size(); i++ ) {
+		level.clients[i].ps.ping = pings[i];
+	}
+
 	//
 	// go through all allocated objects
 	//
