@@ -117,6 +117,29 @@ def test_join_lan_server_from_browser(client):
 		server.wait_log(r"ClientBegin: 0")
 
 
+def cvar(client, name):
+	"""Return the value of a cvar, as the console prints it."""
+	start = len(client.log_text())
+	client.cmd(name)
+	m = client.wait_log(rf'"{name}" - "([^"]*?)(?:\^\*)?"', start=start)
+	return m.group(1)
+
+
+def test_ingame_menu_knows_which_client_you_are(client):
+	# Two private slots with a password put the client in slot 2. The in-game menu used to assume slot 0,
+	# so it showed the team of whoever had slot 0, and the team vote list did not have you.
+	with Server(hostname="sgui-slot-test", extra_args=["-set", "sv_privateClients", "2", "-set", "sv_privatePassword", "private"]) as server:
+		client.wait_menu("main")
+		client.cmd(f"connect localhost:{server.port}")
+		in_game(client)
+		server.wait_log(r"ClientBegin: 2")
+		client.key("Escape")
+		client.wait_menu("ingame")
+		name = cvar(client, "name")
+		selected = cvar(client, "cg_selectedPlayerName")
+		expect(selected == name, f"the in-game menu selected {selected!r}, not the player {name!r}")
+
+
 def binding(client, key):
 	"""Return the command bound to key, or None. Reads the output of Daemon's bind command."""
 	start = len(client.log_text())

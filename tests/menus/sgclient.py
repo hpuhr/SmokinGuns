@@ -99,9 +99,10 @@ def free_lan_port():
 class Server:
 	"""One dedicated server on a LAN port, with no bots. Use it as a context manager."""
 
-	def __init__(self, hostname, map_name="br_cobber"):
+	def __init__(self, hostname, map_name="br_cobber", extra_args=()):
 		self.hostname = hostname
 		self.map_name = map_name
+		self.extra_args = list(extra_args)
 		self.home = tempfile.mkdtemp(prefix="sgsrv-")
 		self.log_path = os.path.join(self.home, "server.log")
 		self.port = None
@@ -117,7 +118,7 @@ class Server:
 				"-set", "vm.sgame.type", "3", "-set", "bot_minplayers", "0",
 				# devmap sets sv_cheats 1. The client resets its cheat cvars on a server without
 				# cheats, and vm.cgame.type is one, so it would load a NaCl cgame that the port lacks.
-				"-set", "sv_hostname", self.hostname, "+devmap", self.map_name],
+				"-set", "sv_hostname", self.hostname, *self.extra_args, "+devmap", self.map_name],
 			stdout=self.log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
 		try:
 			self.wait_log(r"InitGame:", timeout=60)

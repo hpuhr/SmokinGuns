@@ -2096,15 +2096,11 @@ UI_BuildPlayerList
 ===============
 */
 static void UI_BuildPlayerList( void ) {
-	uiClientState_t	cs{};
 	int		n, count, team, team2, playerTeamNumber;
 	char	info[MAX_INFO_STRING];
 
-#ifdef DAEMON_TODO2
-	trap_GetClientState( &cs );
-#endif
-	trap_GetConfigString( CS_PLAYERS + cs.clientNum, info, MAX_INFO_STRING );
-	uiInfo.playerNumber = cs.clientNum;
+	uiInfo.playerNumber = uiInfo.cstate.clientNum;
+	trap_GetConfigString( CS_PLAYERS + uiInfo.playerNumber, info, MAX_INFO_STRING );
 	uiInfo.teamLeader = atoi(Info_ValueForKey(info, "tl"));
 	team = atoi(Info_ValueForKey(info, "t"));
 	trap_GetConfigString( CS_SERVERINFO, info, sizeof(info) );

@@ -38,6 +38,7 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 
 - The main menu opens at startup and after a disconnect, and closes when a map starts. Escape opens the in-game menu.
 - The main menu buttons open their menus.
+- The in-game menu knows which client you are, also when you are not in slot 0, so its team lists show your team.
 - The key binding menu shows the bound keys, binds a key, and replaces the old keys. It binds letters by scan code, like Daemon's console `bind`, so one physical key has one bind. Keys that the 1.1 menus cannot name, such as non-ASCII characters, do not show.
 - A new player gets the 1.1 default binds from `pkg/smokinguns/sgpx_src.dpkdir/default.cfg`.
 - Movement keys do not stick when a key is held while the in-game menu opens and closes (`test_menus.py movement`). The forum reported stuck keys, and slipher filed [Daemon#1961](https://github.com/DaemonEngine/Daemon/issues/1961): `Key_ClearStates` can leave a `+` command pressed. The UI call that caused it is compiled out (`ui_main.cpp`, `_UI_KeyEvent`). From reading Daemon's code, a key still sticks if its press and a `Key_ClearStates` fall into the same frame. The port's UI calls `Key_ClearStates` only while a menu has the keys, and Daemon runs no binds then, so the UI cannot cause that.
@@ -57,12 +58,11 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 5. **Clients do not get `pmove_fixed`, `pmove_msec`, and `sv_fps` from the server.** Code. `CVAR_SYSTEMINFO` was removed (commit `c21911a`).
 6. **Demo recording and playback do not work from the game.** Code. Daemon names the commands `demo_record` and `demo_play`. The UI and cgame still send `record` and `demo` (`cg_servercmds.cpp:451`, `ui_main.cpp:3431`). The demo browser is compiled out.
 7. **The server has no ban commands.** Code. Smokin' Guns 1.1 had `banaddr` and `listbans` in the engine. Daemon has no ban commands.
-8. **The in-game menu assumes that you are client 0.** Code. Daemon has no `trap_GetClientState` (`ui_main.cpp:1980`, rating 2).
-9. **Menus do not pause a local game.** Code. Daemon has no `cl_paused` (`ui_main.cpp:4854`).
-10. **`EXEC_NOW` and `EXEC_INSERT` act like `EXEC_APPEND`.** Code (`g_local.h:1296`, `ui_local.h:1131`).
-11. **Missiles and movers lose `SVF_USE_CURRENT_ORIGIN`.** Code. The flag is defined as 0 (`bg_qsharedcompat.h:399`).
-12. **VoIP does not exist.** Code. Daemon has no VoIP, but the controls menu still binds `+voiprecord`.
-13. **Map download for players without the map is untested.** The maps are legacy pk3 files.
+8. **Menus do not pause a local game.** Code. Daemon has no `cl_paused` (`ui_main.cpp:4854`).
+9. **`EXEC_NOW` and `EXEC_INSERT` act like `EXEC_APPEND`.** Code (`g_local.h:1296`, `ui_local.h:1131`).
+10. **Missiles and movers lose `SVF_USE_CURRENT_ORIGIN`.** Code. The flag is defined as 0 (`bg_qsharedcompat.h:399`).
+11. **VoIP does not exist.** Code. Daemon has no VoIP, but the controls menu still binds `+voiprecord`.
+12. **Map download for players without the map is untested.** The maps are legacy pk3 files.
 
 ## Polish
 
