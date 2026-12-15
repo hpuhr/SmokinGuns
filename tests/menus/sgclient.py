@@ -175,11 +175,13 @@ class Server:
 class Client:
 	"""One headless client. Use it as a context manager."""
 
-	def __init__(self, *extra_args, name="client"):
+	def __init__(self, *extra_args, name="client", home=None):
+		"""home reuses the home directory of an earlier client, and keeps it."""
 		self.name = name
 		self.extra_args = list(extra_args)
-		self.home = tempfile.mkdtemp(prefix="sgui-")
-		self.log_path = os.path.join(self.home, "client.log")
+		self.own_home = home is None
+		self.home = home or tempfile.mkdtemp(prefix="sgui-")
+		self.log_path = os.path.join(self.home, f"{name}.log")
 		self.xvfb = None
 		self.proc = None
 		self.env = None
@@ -221,7 +223,7 @@ class Client:
 		keep = os.environ.get("SGUI_KEEP")
 		if keep:
 			print(f"  kept {self.home}")
-		else:
+		elif self.own_home:
 			shutil.rmtree(self.home, ignore_errors=True)
 		return False
 

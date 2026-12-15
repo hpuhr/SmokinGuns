@@ -37,6 +37,9 @@ USER INTERFACE MAIN
 
 #define Com_Clamp(min, max, val) Math::Clamp<float>(val, min, max)
 
+// The settings of the cgame and the UI, in <homepath>/game (GAMELOGIC_CVAR_ARCHIVE)
+static const char SETTINGS_FILE[] = "smokinguns.cfg";
+
 void trap_R_RegisterFont(const char* fontName, int pointSize, fontInfo_t* font) {
 	// the font name actually isn't used by RE_RegisterFont, WTF?
 	std::string slurp = FS::PakPath::ReadFile(Str::Format("fonts/fontImage_%i.dat", pointSize));
@@ -811,6 +814,8 @@ static void UI_UpdateScreen( connstate_t state ) {
 
 void _UI_Refresh( int realtime, cgClientState_t cstate )
 {
+	VMCvar_WriteArchive(SETTINGS_FILE);
+
 	static int index;
 	static int	previousTimes[UI_FPS_FRAMES];
 
@@ -5089,6 +5094,7 @@ void _UI_Init(const WindowConfig & wc) {
 	UI_RegisterCvars();
 	void CG_RegisterCvars();
 	CG_RegisterCvars();
+	VMCvar_ReadArchive(SETTINGS_FILE);
 	UI_InitMemory();
 
 	// cache redundant calulations
@@ -5770,7 +5776,7 @@ vmCvar_t	ui_sv_version;
 vmCvar_t	ui_sv_sg_version;
 
 #undef CVAR_ARCHIVE
-#define CVAR_ARCHIVE 0
+#define CVAR_ARCHIVE GAMELOGIC_CVAR_ARCHIVE
 
 static cvarTable_t		cvarTable[] = {
 	{ &ui_ffa_fraglimit, "ui_ffa_fraglimit", "20", CVAR_ARCHIVE },

@@ -40,6 +40,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // values. vmcvar.cpp reads such a cvar from the engine on each update. The engine never
 // sees this flag.
 #define GAMELOGIC_CVAR_SHARED BIT( 28 )
+// Daemon would archive a cvar to the engine's config, and the engine shares its home
+// folder with Unvanquished (TODOS.md). vmcvar.cpp keeps such cvars in a config file of the
+// game instead (VMCvar_ReadArchive, VMCvar_WriteArchive). The engine never sees this flag.
+#define GAMELOGIC_CVAR_ARCHIVE BIT( 27 )
+void VMCvar_ReadArchive( const char *file );
+void VMCvar_WriteArchive( const char *file );
 
 // because games can change separately from the main system version, we need a
 // second version that must match between game and cgame

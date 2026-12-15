@@ -148,6 +148,27 @@ def test_options_menu_sets_renamed_engine_cvars(client):
 		expect(value(new) == before, f"a second click on {old} did not set {new} back to {before}")
 
 
+def test_client_keeps_its_settings(client):
+	# The cgame and the UI keep their settings in <homepath>/game/smokinguns.cfg and not in
+	# the engine's config, which a client without -homepath shares with Unvanquished.
+	client.wait_menu("main")
+	client.cmd("set cg_drawFPS 1")
+	settings = os.path.join(client.home, "game", "smokinguns.cfg")
+	deadline = time.time() + 10
+	while not (os.path.exists(settings) and "cg_drawFPS" in open(settings).read()):
+		expect(time.time() < deadline, f"the client did not write cg_drawFPS to {settings}")
+		time.sleep(0.2)
+	client.cmd("quit")
+	client.proc.wait(20)
+	with Client(name="restarted", home=client.home) as again:
+		again.wait_menu("main")
+		expect(cvar(again, "cg_drawFPS") == "1", "the restarted client lost cg_drawFPS")
+	for folder, _, files in os.walk(os.path.join(client.home, "config")):
+		for name in files:
+			expect("cg_drawFPS" not in open(os.path.join(folder, name), errors="replace").read(),
+				f"the engine's config {name} has cg_drawFPS")
+
+
 def test_join_lan_server_from_browser(client):
 	with Server(hostname="sgui-lan-test") as server:
 		client.wait_menu("main")

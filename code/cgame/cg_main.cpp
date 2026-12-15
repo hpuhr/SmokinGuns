@@ -522,7 +522,7 @@ typedef struct {
 } cvarTable_t;
 
 #undef CVAR_ARCHIVE
-#define CVAR_ARCHIVE 0
+#define CVAR_ARCHIVE GAMELOGIC_CVAR_ARCHIVE
 
 static cvarTable_t		cvarTable[] = {
 	{ &cg_ignore, "cg_ignore", "0", 0 },	// used for debugging
