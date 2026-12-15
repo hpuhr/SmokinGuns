@@ -356,7 +356,7 @@ typedef struct {
 	qhandle_t (*feederItemImage)(float feederID, int index);
 	void (*feederSelection)(float feederID, int index);
 	void (*keynumToStringBuf)( int keynum, char *buf, int buflen );
-	void (*getBindingBuf)( int keynum, char *buf, int buflen );
+	void (*getKeysForBind)( const char *command, int *twokeys );
 	void (*setBinding)( int keynum, const char *binding );
 	void (*executeText)(int exec_when, const char *text );	
 	void (*Error)(int level, const char *error, ...); //__attribute__ ((noreturn, format (printf, 2, 3)));

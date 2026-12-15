@@ -41,6 +41,9 @@ void _UI_Init( const WindowConfig & );
 void _UI_Shutdown( void );
 void _UI_KeyEvent( int key, qboolean down );
 void _UI_MouseEvent( int pixelx, int pixely );
+void Controls_GetKeyBindings( const char *command, int *twokeys );
+void UI_SetBinding( int keynum, const char *command );
+void UI_KeynumToStringBuf( int keynum, char *buf, int buflen );
 void _UI_Refresh( int realtime, cgClientState_t cstate );
 
 static itemDef_t messageEditItem;
@@ -2329,9 +2332,9 @@ void CG_LoadHudMenu( void ) {
 	cgDC.feederItemImage = &CG_FeederItemImage;
 	cgDC.feederItemText = &CG_FeederItemText;
 	cgDC.feederSelection = &CG_FeederSelection;
-	//cgDC.setBinding = &trap_Key_SetBinding;
-	//cgDC.getBindingBuf = &trap_Key_GetBindingBuf;
-	//cgDC.keynumToStringBuf = &trap_Key_KeynumToStringBuf;
+	cgDC.setBinding = &UI_SetBinding;
+	cgDC.getKeysForBind = &Controls_GetKeyBindings;
+	cgDC.keynumToStringBuf = &UI_KeynumToStringBuf;
 	//cgDC.executeText = &trap_Cmd_ExecuteText;
 	cgDC.Error = &Com_Error;
 	cgDC.Print = &Com_Printf;

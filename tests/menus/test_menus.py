@@ -116,6 +116,42 @@ def test_join_lan_server_from_browser(client):
 		server.wait_log(r"ClientBegin: 0")
 
 
+def binding(client, key):
+	"""Return the command bound to key, or None. Reads the output of Daemon's bind command."""
+	start = len(client.log_text())
+	client.cmd("bind " + key)
+	# Daemon names a key bound by scan code "hw:k"
+	m = client.wait_log(rf"(?m)^(?:hw:)?{key} (?:\[\w+\] → (.+)|is not bound)$", start=start)
+	return m.group(1).strip().strip('"') if m.group(1) else None
+
+
+def bind_in_controls_menu(client, command, key):
+	"""Open Settings, click the bind item of command, press key, and leave the menus."""
+	client.wait_menu("main")
+	client.click("main.menu", "settings_button")
+	client.wait_menu("control_menu")
+	client.screenshot(os.path.join(SHOTS, "controls_menu.png"))
+	client.click("settings_controls.menu", "cvar:" + command)
+	client.key(key)
+	back_to_main(client)  # closing control_menu runs saveControls
+
+
+def test_bind_key_in_controls_menu(client):
+	bind_in_controls_menu(client, "+forward", "k")
+	expect(binding(client, "k") == "+forward", f"k is bound to {binding(client, 'k')!r}, not +forward")
+
+
+def test_controls_menu_replaces_both_old_keys(client):
+	# A command has at most two keys in the menu. A third key replaces both,
+	# so the menu must read the current keys first.
+	client.cmd("unbindall")
+	client.cmd("bind j +forward")
+	client.cmd("bind l +forward")
+	bind_in_controls_menu(client, "+forward", "k")
+	found = {key: binding(client, key) for key in "jlk"}
+	expect(found == {"j": None, "l": None, "k": "+forward"}, f"bindings after the menu: {found}")
+
+
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
 
 

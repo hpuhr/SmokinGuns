@@ -202,36 +202,94 @@ Q_EXPORT intptr_t vmMain( int command, int arg0, int arg1, int arg2, int arg3, i
 }
 #endif
 
-static void Controls_GetKeyBindings (const char *command, int *twokeys)
+// The menus use ioquake3 key numbers, which are Daemon's legacy key numbers.
+// Daemon sends each key press twice: as a scan code ("hw:k") and as the
+// character or special key. Its default binds and the console's "bind k" use
+// scan codes. So the menus show a scan code as the character it types, and
+// bind a character by its scan code. Then one physical key has one bind, as
+// in ioquake3. The binds are the default binds, which apply to every team.
+static const int UI_BIND_TEAM = 0;
+
+// The scan code that types ch with the current keyboard layout, 0 for none.
+// The table is built on first use, so a layout change needs a restart.
+static int UI_ScancodeForChar( int ch )
 {
-	int		count;
-	int		j;
-	char	b[256];
+	static std::unordered_map<int, int> scancodes;
+	if ( scancodes.empty() ) {
+		for ( int scancode = 1; scancode < 512; scancode++ ) {
+			int c = trap_Key_GetCharForScancode( scancode );
+			if ( c > 0 && !scancodes.count( c ) ) {
+				scancodes[c] = scancode;
+			}
+		}
+	}
+	auto it = scancodes.find( ch );
+	return it == scancodes.end() ? 0 : it->second;
+}
 
+static Keyboard::Key UI_KeyForKeynum( int keynum )
+{
+	Keyboard::Key key = Keyboard::Key::FromLegacyInt( keynum );
+	if ( key.kind() == Keyboard::Key::Kind::UNICODE_CHAR ) {
+		int scancode = UI_ScancodeForChar( key.AsCharacter() );
+		if ( scancode ) {
+			return Keyboard::Key::FromScancode( scancode );
+		}
+	}
+	return key;
+}
+
+// K_NONE for keys that the menus cannot show, such as non-ASCII characters.
+static int UI_KeynumForKey( Keyboard::Key key )
+{
+	if ( key.kind() == Keyboard::Key::Kind::SCANCODE ) {
+		return Keyboard::Key::FromCharacter( trap_Key_GetCharForScancode( key.AsScancode() ) ).AsLegacyInt();
+	}
+	return key.AsLegacyInt();
+}
+
+// Gets up to two keys bound to command, -1 for none.
+void Controls_GetKeyBindings( const char *command, int *twokeys )
+{
 	twokeys[0] = twokeys[1] = -1;
-	count = 0;
-
-	for ( j = 0; j < 256; j++ )
-	{
-#ifdef DAEMON_TODO1
-		trap_Key_GetBindingBuf( j, b, 256 );
-		if ( *b == 0 ) {
+	int count = 0;
+	// keep the result in a variable: a loop over [0] of the temporary would read freed memory
+	std::vector<std::vector<Keyboard::Key>> keys = trap_Key_GetKeysForBinds( UI_BIND_TEAM, { command } );
+	for ( Keyboard::Key key : keys[0] ) {
+		int keynum = UI_KeynumForKey( key );
+		// a key bound both by scan code and by character counts once
+		if ( keynum == K_NONE || keynum == twokeys[0] ) {
 			continue;
 		}
-		if ( !Q_stricmp( b, command ) ) {
-			twokeys[count] = j;
-			count++;
-			if (count == 2)
-				break;
+		twokeys[count++] = keynum;
+		if ( count == 2 ) {
+			break;
 		}
-#endif
 	}
-	if(count == 0){
-		twokeys[0] = -1;
-		twokeys[1] = -1;
-	} else if(count < 2){ // Tequila: Don't set array after its limit
-		twokeys[count] = -1;
+}
+
+// An empty command removes the bind.
+void UI_SetBinding( int keynum, const char *command )
+{
+	Keyboard::Key key = UI_KeyForKeynum( keynum );
+	trap_Key_SetBinding( key, UI_BIND_TEAM, command );
+	Keyboard::Key character = Keyboard::Key::FromLegacyInt( keynum );
+	if ( !( character == key ) ) {
+		// remove a bind of the same physical key by character
+		trap_Key_SetBinding( character, UI_BIND_TEAM, "" );
 	}
+}
+
+void UI_KeynumToStringBuf( int keynum, char *buf, int buflen )
+{
+	Keyboard::Key key = Keyboard::Key::FromLegacyInt( keynum );
+	std::string name;
+	if ( key.kind() == Keyboard::Key::Kind::UNICODE_CHAR ) {
+		name = Keyboard::CharToString( key.AsCharacter() );
+	} else if ( key.kind() == Keyboard::Key::Kind::KEYNUM ) {
+		name = Keyboard::KeynumToString( key.AsKeynum() );
+	}
+	Q_strncpyz( buf, name.c_str(), buflen );
 }
 
 //set important key-bindings for cgame
@@ -5096,9 +5154,9 @@ void _UI_Init(const WindowConfig & wc) {
 	uiInfo.uiDC.feederItemImage = &UI_FeederItemImage;
 	uiInfo.uiDC.feederItemText = &UI_FeederItemText;
 	uiInfo.uiDC.feederSelection = &UI_FeederSelection;
-	//uiInfo.uiDC.setBinding = &trap_Key_SetBinding;
-	//uiInfo.uiDC.getBindingBuf = &trap_Key_GetBindingBuf;
-	//uiInfo.uiDC.keynumToStringBuf = &trap_Key_KeynumToStringBuf;
+	uiInfo.uiDC.setBinding = &UI_SetBinding;
+	uiInfo.uiDC.getKeysForBind = &Controls_GetKeyBindings;
+	uiInfo.uiDC.keynumToStringBuf = &UI_KeynumToStringBuf;
 	//uiInfo.uiDC.executeText = &trap_Cmd_ExecuteText;
 	uiInfo.uiDC.Error = &Com_Error;
 	uiInfo.uiDC.Print = &Com_Printf;
