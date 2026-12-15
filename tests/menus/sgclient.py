@@ -228,7 +228,7 @@ class Client:
 	def cmd(self, command):
 		"""Run a console command in the running client."""
 		self.check_alive()
-		subprocess.run([os.path.join(BUILD, "daemon"), "-homepath", self.home, "+" + command],
+		subprocess.run([os.path.join(BUILD, "daemon"), "-homepath", self.home, "-forward-only", "+" + command],
 			env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
 
 	def state(self):
