@@ -23,8 +23,10 @@ if (MSVC)
 else()
     set(WARNINGS
         -Wno-deprecated-declarations
-        -Werror=class-memaccess
     )
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        list(APPEND WARNINGS -Werror=class-memaccess) # the NaCl compiler, clang, does not know it
+    endif()
 endif()
 
 #####################
