@@ -57,12 +57,11 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 2. **Movement speed depends on the frame rate.** Forum. A higher client frame rate gives slower acceleration. The bug comes from ioquake3. `server_public.cfg` sets `sv_fps 20` as a workaround. A server can now also set `pmove_fixed 1`, which makes ioquake3 movement independent of the frame rate. Nobody has tried that with the port.
 3. **The client does not save its settings.** Code. Commit `5c77aa4` defines `CVAR_ARCHIVE` as 0 in the cvar tables of the cgame, the UI, and the game, so the client forgets settings such as the player model. Daemon's `ARCHIVE` flag would save a cvar to `autogen.cfg` once it changes. But the engine is still branded Unvanquished (item 3 of Blocks play), so a client without `-homepath` shares `~/.local/share/unvanquished` with Unvanquished, and would write Smokin' Guns cvars into its config. A dedicated server never writes archived cvars, so the game keeps the IP bans of `addip` in `<homepath>/game/banips.txt` (`tests/server/test-bans.sh`). `CVAR_ROM` is 0 (`bg_public.h:32`). `vmcvar.cpp` emulates `CVAR_LATCH` for game cvars such as `g_gametype`, `g_maxGameClients`, `g_maxMoney`, and `g_newShotgunPattern`. `sv_maxclients` is an engine cvar, and the game does not register it. [Daemon#1964](https://github.com/DaemonEngine/Daemon/issues/1964) asks for an ioquake3 compatibility library that would help here.
 4. **The demo browser in the menu is empty.** Tested. Recording and playback work with Daemon's `demo_record`, `demo_record_stop`, and `demo_play`, and with the 1.1 names `record`, `stoprecord`, and `demo`, which `default.cfg` defines as aliases (`test_menus.py demo`). The menu lists demos with `trap_FS_GetFileList`, which in Daemon lists the paks and `<homepath>/game`, but not `<homepath>/demos`. `UI_LoadDemos` is still compiled out (`DAEMON_TODO3`).
-5. **The server has no ban commands.** Code. Smokin' Guns 1.1 had `banaddr` and `listbans` in the engine. Daemon has no ban commands.
+5. **The engine ban commands of 1.1 are missing.** Code. Smokin' Guns 1.1 had `banaddr` and `listbans` in the engine, and Daemon has no ban commands. The game's `addip`, `removeip`, and `listip` work, and the bans survive a restart (`tests/server/test-bans.sh`).
 6. **Menus do not pause a local game.** Code. Daemon has no `cl_paused` (`ui_main.cpp:4854`).
 7. **`EXEC_NOW` and `EXEC_INSERT` act like `EXEC_APPEND`.** Code (`g_local.h:1296`, `ui_local.h:1131`).
-8. **Missiles and movers lose `SVF_USE_CURRENT_ORIGIN`.** Code. The flag is defined as 0 (`bg_qsharedcompat.h:399`).
-9. **VoIP does not exist.** Code. Daemon has no VoIP, but the controls menu still binds `+voiprecord`.
-10. **Map download for players without the map is untested.** The maps are legacy pk3 files.
+8. **VoIP does not exist.** Code. Daemon has no VoIP, but the controls menu still binds `+voiprecord`.
+9. **Map download for players without the map is untested.** The maps are legacy pk3 files.
 
 ## Polish
 
