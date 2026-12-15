@@ -22,7 +22,7 @@ import subprocess
 import tempfile
 import zipfile
 
-from sgclient import BUILD, Client, Server, TestFailure, mean_brightness, menu_rects
+from sgclient import BUILD, REPO, Client, Server, TestFailure, mean_brightness, menu_rects
 
 CA_DISCONNECTED = 1
 CA_ACTIVE = 8
@@ -166,6 +166,27 @@ def click_slider(client, menu_file, item, fraction):
 	x, y, w, h = menu_rects(menu_file)[item]
 	# the slider is 96 units wide and starts 8 units right of the label
 	client.click_at(x + 128 + 8 + fraction * 96, y + h / 2)
+
+
+def test_settings_menus_set_existing_cvars(client):
+	# The 1.1 System and Options menus set cvars that Daemon lacks, such as the OpenAL and
+	# console settings. Each cvar of these menus now exists, under the name that the UI uses
+	# for it (UI_DaemonCvarName).
+	source = open(os.path.join(REPO, "code", "ui", "ui_shared.cpp")).read()
+	renamed = dict(re.findall(r'\{ "(\w+)", "([\w.]+)" \},', source[source.index("UI_DaemonCvarName"):]))
+	names = sorted({renamed.get(c[5:], c[5:]) for menu in ("settings_system.menu", "ingame_system.menu",
+		"settings_options.menu", "ingame_options.menu") for c in menu_rects(menu) if c.startswith("cvar:")})
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")   # the cgame registers its cvars
+	in_game(client)
+	missing = []
+	for name in names:
+		start = len(client.log_text())
+		client.cmd(name)
+		client.wait_log(rf'(?i)"{re.escape(name)}" - |unknown cmd', start=start)
+		if re.search(r"(?i)unknown cmd", client.log_text()[start:]):
+			missing.append(name)
+	expect(not missing, f"the menus set cvars that do not exist: {missing}")
 
 
 def test_system_menu_sets_daemon_rendering(client):

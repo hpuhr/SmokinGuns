@@ -128,9 +128,10 @@ itemDef {
 	itemDef {
       		name options
 		group grpOptions
-      		type ITEM_TYPE_YESNO
-		text "Team Chats Only:"
-		cvar "cg_teamChatsOnly"
+      		type ITEM_TYPE_MULTI
+		text "Chat:"
+		cvar "cg_chatMode"
+		cvarFloatList { "Console" 0 "Chat Box" 1 "Team Only" 2 }
 		rect ROW1 170 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
@@ -321,28 +322,13 @@ itemDef {
       		visible 1  
 	}
 
-itemDef {
-      		name options
-		group grpOptions
-      		type ITEM_TYPE_YESNO
-		text "Low Quality Sky:"
-		cvar "r_fastsky"
-		rect ROW2 175 192 18
-      		textalign ITEM_ALIGN_RIGHT
-      		textalignx 128
-      		textaligny 20
-		textscale .28
-      		forecolor 1 1 1 1
-      		visible 1 
-    		}
-
 	itemDef {
       		name options
 		group grpOptions
       		type ITEM_TYPE_YESNO
-		text "Sync Every Frame:"
-		cvar "weapon 5"
-		rect ROW2 195 192 18
+		text "Vertical Sync:"
+		cvar "r_swapInterval"
+		rect ROW2 175 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
@@ -357,7 +343,7 @@ itemDef {
       		type ITEM_TYPE_YESNO
 		text "Force Player Models:"
 		cvar "cg_forceModel"
-		rect ROW2 215 192 18
+		rect ROW2 195 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
@@ -372,7 +358,7 @@ itemDef {
       		type ITEM_TYPE_YESNO
 		text "Glowing Flares:"
 		cvar "cg_glowflares"
-		rect ROW2 235 192 18
+		rect ROW2 215 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
