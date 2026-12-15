@@ -3427,6 +3427,12 @@ qboolean Item_Bind_HandleKey(itemDef_t *item, int key, qboolean down) {
 	int			id;
 	int			i;
 
+	// A bind item keeps the focus after the mouse leaves it. Without this,
+	// it took Escape too, and the menu could not be closed after a bind.
+	if (!g_waitingForKey && key == K_ESCAPE) {
+		return qfalse;
+	}
+
 	if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && !g_waitingForKey)
 	{
 		if (down && (key == K_MOUSE1 || key == K_ENTER)) {
