@@ -347,7 +347,8 @@ typedef struct {
 } pmove_t;
 
 // if a full pmove isn't done on the client, you can just update the angles
-void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd );
+void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd,
+		void (*traceFunc)( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentMask ) );
 void Pmove (pmove_t *pmove);
 
 //===================================================================================

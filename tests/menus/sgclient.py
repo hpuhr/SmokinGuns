@@ -183,8 +183,10 @@ class Client:
 			SDL_AUDIO_DRIVER="dummy", ALSOFT_DRIVERS="null")
 		self.env = env
 		self.log = open(self.log_path, "w")
+		# SGUI_GDB=1 runs the client in gdb, which writes a backtrace to the log when it crashes
+		debugger = ["gdb", "-q", "-batch", "-ex", "run", "-ex", "bt", "--args"] if os.environ.get("SGUI_GDB") else []
 		self.proc = subprocess.Popen(
-			[os.path.join(BUILD, "daemon"), "-homepath", self.home] + ENGINE_ARGS + [
+			debugger + [os.path.join(BUILD, "daemon"), "-homepath", self.home] + ENGINE_ARGS + [
 				"-set", "r_fullscreen", "0", "-set", "r_mode", "-1",
 				"-set", "r_customwidth", str(WIDTH), "-set", "r_customheight", str(HEIGHT),
 			] + self.extra_args,

@@ -2958,15 +2958,16 @@ static void PM_DropTimers( void ) {
 PM_UpdateViewAngles
 
 This can be used as another entry point when only the viewangles
-are being updated instead of a full move
+are being updated instead of a full move, so it must not use pm
 ================
 */
-void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
+void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd,
+		void (*traceFunc)( trace_t *results, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end, int passEntityNum, int contentMask ) ) {
 	short		temp;
 	int		i;
 	vec3_t oldangles;
 
-	VectorCopy(pm->ps->viewangles, oldangles);
+	VectorCopy(ps->viewangles, oldangles);
 
 	// if in duel intro mode, don't update viewangles
 	if (ps->stats[STAT_FLAGS] & SF_DU_INTRO){
@@ -2975,8 +2976,8 @@ void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
 		for (i=0 ; i<3 ; i++) {
 			int		cmdAngle;
 
-			cmdAngle = ANGLE2SHORT(pm->ps->viewangles[i]);
-			pm->ps->delta_angles[i] = cmdAngle - pm->cmd.angles[i];
+			cmdAngle = ANGLE2SHORT(ps->viewangles[i]);
+			ps->delta_angles[i] = cmdAngle - cmd->angles[i];
 		}
 		return;
 	}
@@ -2995,7 +2996,7 @@ void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
 		if ( i == PITCH ) {
 			float maxangle = 16000;
 
-			if(pm->ps->stats[STAT_GATLING_MODE] && pm->ps->weapon == WP_GATLING){
+			if(ps->stats[STAT_GATLING_MODE] && ps->weapon == WP_GATLING){
 				if(temp > 0)
 					maxangle = ANGLE2SHORT(GATLING_DOWN);
 				else
@@ -3016,7 +3017,7 @@ void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
 	}
 
 	//position player when on gatling
-	if(pm->ps->stats[STAT_GATLING_MODE] && pm->ps->weapon == WP_GATLING){
+	if(ps->stats[STAT_GATLING_MODE] && ps->weapon == WP_GATLING){
 		vec3_t angles, forward, oldorigin;
 		//float height = ps->grapplePoint[2]+0.125f;
 		float pheight = ps->origin[2];
@@ -3025,7 +3026,7 @@ void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
 		qboolean goback = qfalse;
 
 		// disable normal movement
-		pm->ps->velocity[0] = pm->ps->velocity[1] = 0.0f;
+		ps->velocity[0] = ps->velocity[1] = 0.0f;
 
 		VectorCopy(ps->origin, oldorigin);
 
@@ -3046,7 +3047,7 @@ void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
 									// to be able to walk on some higher planes-24);
 			VectorSet(maxs, 16, 16, 28);
 
-			pm->trace(&trace, oldorigin, mins,
+			traceFunc(&trace, oldorigin, mins,
 				maxs, ps->origin, ps->clientNum, CONTENTS_SOLID|CONTENTS_BODY);
 
 			if(trace.fraction != 1.0)
@@ -3058,14 +3059,14 @@ void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
 			vec3_t down;
 
 			// trace down
-			VectorCopy(pm->ps->origin, down);
+			VectorCopy(ps->origin, down);
 			down[2] -= 10;
 
 			// set normal mins/maxs
 			VectorSet(mins, -10, -10, -24);
 			VectorSet(maxs, 10, 10, 28);
 
-			pm->trace(&trace, pm->ps->origin, mins, maxs, down, ps->clientNum,
+			traceFunc(&trace, ps->origin, mins, maxs, down, ps->clientNum,
 				CONTENTS_SOLID|CONTENTS_BODY);
 
 			if(trace.fraction == 1.0){
@@ -3093,15 +3094,15 @@ void PM_UpdateViewAngles( playerState_t *ps, const usercmd_t *cmd ) {
 			ps->delta_angles[YAW] = ANGLE2SHORT(ps->viewangles[YAW]) - cmd->angles[YAW];
 
 			// set the origin for the gatling use
-			VectorCopy(pm->ps->viewangles, angles);
+			VectorCopy(ps->viewangles, angles);
 			angles[PITCH] = 0;
 			angles[ROLL] = 0;
 
 			AngleVectors(angles, forward, NULL, NULL);
 			VectorScale(forward, GATLING_RANGE, forward);
 
-			VectorSubtract(pm->ps->grapplePoint, forward, pm->ps->origin);
-			pm->ps->origin[2] = pheight;
+			VectorSubtract(ps->grapplePoint, forward, ps->origin);
+			ps->origin[2] = pheight;
 		}
 	}
 }
@@ -3350,7 +3351,7 @@ void PmoveSingle (pmove_t *pmove) {
 	pml.frametime = pml.msec * 0.001;
 
 	// update the viewangles
-	PM_UpdateViewAngles( pm->ps, &pm->cmd );
+	PM_UpdateViewAngles( pm->ps, &pm->cmd, pm->trace );
 
 	AngleVectors (pm->ps->viewangles, pml.forward, pml.right, pml.up);
 

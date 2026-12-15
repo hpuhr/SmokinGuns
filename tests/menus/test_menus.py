@@ -140,6 +140,16 @@ def test_ingame_menu_knows_which_client_you_are(client):
 		expect(selected == name, f"the in-game menu selected {selected!r}, not the player {name!r}")
 
 
+def test_no_prediction(client):
+	# Without prediction the cgame updates the view angles alone. That used to crash.
+	client.wait_menu("main")
+	client.cmd("set cg_nopredict 1")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	time.sleep(2)
+	client.check_alive()
+
+
 def binding(client, key):
 	"""Return the command bound to key, or None. Reads the output of Daemon's bind command."""
 	start = len(client.log_text())
