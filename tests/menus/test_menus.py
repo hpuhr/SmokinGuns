@@ -178,14 +178,26 @@ def test_server_sends_movement_settings(client):
 	# The server sends pmove_fixed to its clients, so that client prediction and the server
 	# move the player in the same fixed steps. Predicting with pmove_fixed used to crash.
 	# The cgame needs the server's sv_fps to place missiles.
-	with Server(hostname="sgui-pmove-test", extra_args=["-set", "pmove_fixed", "1", "-set", "sv_fps", "30"]) as server:
+	settings = {"pmove_fixed": "0", "pmove_msec": "11", "sv_fps": "30"}
+	args = [a for name, value in settings.items() for a in ("-set", name, value)]
+	with Server(hostname="sgui-pmove-test", extra_args=args) as server:
 		client.wait_menu("main")
 		client.cmd(f"connect localhost:{server.port}")
 		in_game(client)
 		time.sleep(2)
 		client.check_alive()
-		expect(cvar(client, "pmove_fixed") == "1", "the client did not get pmove_fixed from the server")
-		expect(cvar(client, "sv_fps") == "30", "the client did not get sv_fps from the server")
+		for name, value in settings.items():
+			expect(cvar(client, name) == value, f"the client did not get {name} {value} from the server")
+
+
+def test_server_moves_players_in_fixed_steps(client):
+	# Without pmove_fixed a player with a higher frame rate accelerates more slowly: a 0.3 s
+	# step moved 135 units at 20 fps and 118 at 96 fps. The port turns pmove_fixed on.
+	with Server(hostname="sgui-fixed-test") as server:
+		client.wait_menu("main")
+		client.cmd(f"connect localhost:{server.port}")
+		in_game(client)
+		expect(cvar(client, "pmove_fixed") == "1", "the server does not use pmove_fixed")
 
 
 def test_no_prediction(client):

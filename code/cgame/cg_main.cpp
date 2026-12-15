@@ -624,7 +624,7 @@ static cvarTable_t		cvarTable[] = {
 	{ &cg_cameraMode, "com_cameraMode", "0", CVAR_CHEAT},
 	{ &cg_flyView, "cg_flyView", "", CVAR_CHEAT},
 
-	{ &pmove_fixed, "pmove_fixed", "0", GAMELOGIC_CVAR_SHARED },
+	{ &pmove_fixed, "pmove_fixed", "1", GAMELOGIC_CVAR_SHARED },
 	{ &pmove_msec, "pmove_msec", "8", GAMELOGIC_CVAR_SHARED },
 	{ &cg_noTaunt, "cg_noTaunt", "0", CVAR_ARCHIVE},
 //unlagged - client options
