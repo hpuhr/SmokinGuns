@@ -74,7 +74,7 @@ The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` ma
 
 ## Test the game modes
 
-`./test-modes.sh [seconds]` starts one headless server with bots for each game mode, and for map and mode changes. It runs them all at the same time and prints one line for each scenario. The logs are in `build/sgpx/modetest`.
+`./test-modes.sh [seconds]` starts one headless server with bots for each game mode, and for map and mode changes. It runs them all at the same time and prints one line for each scenario. The logs are in `build/sgpx/modetest`. With `VM_TYPE=1` the servers use the NaCl sgame that `package-sgpx.sh` built.
 
 `tests/menus/test_menus.py [filter]` starts the client in a hidden X server and checks the menus, the key binds, and key handling. It needs `Xvfb`, `xdotool`, and ImageMagick. Screenshots go to `build/sgpx/menutest`. With `SGUI_VM_TYPE=1` the tests use the NaCl modules that `package-sgpx.sh` built. The package test runs only after `package-sgpx.sh`. With `SGUI_GDB=1` the client runs in gdb, and a crash writes a backtrace to the client log.
 

@@ -6,11 +6,13 @@
 # stopped with an error but the server process kept running), or the exit code and signal.
 # Logs: build/sgpx/modetest/<scenario>.log
 #   ./test-modes.sh [seconds]      (default 90)
+# VM_TYPE=1 runs the NaCl sgame that package-sgpx.sh built, instead of the native one (3).
 set -u
 REPO=$(cd "$(dirname "$0")" && pwd)
 BUILD=$REPO/build/sgpx
 OUT=$BUILD/modetest
 SECS=${1:-90}
+VM_TYPE=${VM_TYPE:-3}
 "$REPO/run-sgpx.sh" links   # creates the pk3 links
 rm -rf "$OUT"; mkdir -p "$OUT"
 
@@ -38,7 +40,7 @@ while IFS='|' read -r name gt map extra; do
 		eval "set -- $extra"
 		timeout -s INT "$SECS" "$BUILD/daemonded" -homepath "$home" \
 			-set server.private 1 -set net_port $port -set fs_legacypaks 1 \
-			-set fs_basepak smokinguns/sgpx -set vm.sgame.type 3 \
+			-set fs_basepak smokinguns/sgpx -set vm.sgame.type "$VM_TYPE" \
 			-set bot_minplayers 4 -set g_gametype "$gt" +map "$map" "$@" \
 			> "$OUT/$name.log" 2>&1 < /dev/null
 		rc=$?
