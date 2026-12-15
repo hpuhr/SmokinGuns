@@ -5264,8 +5264,6 @@ void _UI_Init(const WindowConfig & wc) {
 	uiInfo.previewMovie = -1;
 
 	if (trap_Cvar_VariableValue("ui_sgFirstRun") == 0) {
-		trap_Cvar_Set("s_volume", "0.8");
-		trap_Cvar_Set("s_musicvolume", "0.5");
 		trap_Cvar_Set("ui_sgFirstRun", "1");
 		trap_Cvar_Set("ui_redteam", DEFAULT_REDTEAM_NAME);
 		trap_Cvar_Set("ui_blueteam", DEFAULT_BLUETEAM_NAME);

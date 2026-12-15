@@ -50,7 +50,7 @@ def menu_rects(menu_file):
 	"""Return {key: (x, y, w, h)} in 640x480 screen units for the items of one .menu file.
 
 	The key is the item name, and also "cvar:<cvar>" for items with a cvar, such as the bind
-	items ("cvar:+forward"). Item rects are relative to the menu rect, except in a fullscreen menu. When two items share
+	items ("cvar:+forward") and the sliders. Item rects are relative to the menu rect, except in a fullscreen menu. When two items share
 	a key, the first one wins.
 	"""
 	with zipfile.ZipFile(SG_PAK) as pak:
@@ -70,8 +70,8 @@ def menu_rects(menu_file):
 		elif words[0] == "itemDef":
 			item = {"menu": menu}
 			items.append(item)
-		elif words[0] in ("name", "cvar") and len(words) > 1 and item is not None:
-			item.setdefault(words[0], words[1].strip('"'))
+		elif words[0] in ("name", "cvar", "cvarfloat") and len(words) > 1 and item is not None:
+			item.setdefault(words[0].replace("cvarfloat", "cvar"), words[1].strip('"'))
 		elif words[0] == "fullscreen" and item is None:
 			menu["fullscreen"] = words[1:2] == ["1"]
 		elif words[0] == "rect" and len(words) >= 5:

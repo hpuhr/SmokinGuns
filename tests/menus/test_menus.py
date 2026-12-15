@@ -150,6 +150,25 @@ def test_options_menu_sets_renamed_engine_cvars(client):
 		expect(value(new) == before, f"a second click on {old} did not set {new} back to {before}")
 
 
+def test_system_menu_sets_the_volume(client):
+	# The 1.1 menus set s_volume and s_musicvolume (cg_musicvolume in the 1.1 pak), which Daemon
+	# calls audio.volume.effects and audio.volume.music (UI_DaemonCvarName).
+	rects = menu_rects("settings_system.menu")
+	music = "cvar:s_musicvolume" if "cvar:s_musicvolume" in rects else "cvar:cg_musicvolume"
+	client.wait_menu("main")
+	client.click("main.menu", "settings_button")
+	client.wait_menu("setup_menu")
+	client.click("settings.menu", "system")
+	client.wait_menu("system_menu")
+	client.click("settings_system.menu", "ctr_sound")
+	for item, daemon, fraction in (("cvar:s_volume", "audio.volume.effects", 0.25), (music, "audio.volume.music", 0.75)):
+		x, y, w, h = rects[item]
+		# the slider is 96 units wide and starts 8 units right of the label, which ends at textalignx 128
+		client.click_at(x + 128 + 8 + fraction * 96, y + h / 2)
+		value = float(cvar(client, daemon))
+		expect(abs(value - fraction) < 0.05, f"the {item[5:]} slider set {daemon} to {value}, expected {fraction}")
+
+
 def test_client_keeps_its_settings(client):
 	# The cgame and the UI keep their settings in <homepath>/game/smokinguns.cfg and not in
 	# the engine's config, which a client without -homepath shares with Unvanquished.
