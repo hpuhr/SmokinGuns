@@ -44,33 +44,43 @@ class TestFailure(Exception):
 
 
 def menu_rects(menu_file):
-	"""Return {item name: (x, y, w, h)} in 640x480 screen units for one .menu file.
+	"""Return {key: (x, y, w, h)} in 640x480 screen units for the items of one .menu file.
 
-	Item rects are relative to the menu rect. When two items share a name, the first one wins.
+	The key is the item name, and also "cvar:<cvar>" for items with a cvar, such as the bind
+	items ("cvar:+forward"). Item rects are relative to the menu rect. When two items share
+	a key, the first one wins.
 	"""
 	with zipfile.ZipFile(SG_PAK) as pak:
 		text = pak.read("ui/" + menu_file).decode("latin-1")
 	text = re.sub(r"//[^\n]*", "", text)
-	rects = {}
+	items = []
 	menu_x = menu_y = 0.0
-	in_item = False
-	name = None
+	item = None
 	for line in text.splitlines():
 		words = line.split()
 		if not words:
 			continue
 		if words[0] == "menuDef":
-			in_item = False
+			item = None
 		elif words[0] == "itemDef":
-			in_item, name = True, None
-		elif words[0] == "name" and len(words) > 1 and in_item:
-			name = words[1].strip('"')
+			item = {}
+			items.append(item)
+		elif words[0] in ("name", "cvar") and len(words) > 1 and item is not None:
+			item.setdefault(words[0], words[1].strip('"'))
 		elif words[0] == "rect" and len(words) >= 5:
 			x, y, w, h = (float(v) for v in words[1:5])
-			if not in_item:
+			if item is None:
 				menu_x, menu_y = x, y
-			elif name and name not in rects:
-				rects[name] = (x + menu_x, y + menu_y, w, h)
+			else:
+				item.setdefault("rect", (x, y, w, h))
+	rects = {}
+	for item in items:
+		if "rect" not in item:
+			continue
+		x, y, w, h = item["rect"]
+		for key in (item.get("name"), "cvar:" + item["cvar"] if "cvar" in item else None):
+			if key and key not in rects:
+				rects[key] = (x + menu_x, y + menu_y, w, h)
 	return rects
 
 
@@ -219,6 +229,10 @@ class Client:
 		raise TestFailure(f"{self.name}: no log line matched {pattern!r} within {timeout}s")
 
 	def check_alive(self):
+		# a crash in a game module leaves the engine process waiting, so look for the log line too
+		if "Crashed with signal" in self.log_text():
+			raise TestFailure(f"{self.name}: the client crashed. Last log lines:\n"
+				+ "\n".join(self.log_text().splitlines()[-15:]))
 		if self.proc.poll() is not None:
 			raise TestFailure(f"{self.name}: the client exited with code {self.proc.returncode}."
 				f" Last log lines:\n" + "\n".join(self.log_text().splitlines()[-15:]))
@@ -236,10 +250,11 @@ class Client:
 		start = len(self.log_text())
 		self.cmd("ui_menus")
 		m = self.wait_log(r"ui_menus: connstate=(\d+) catcher=(\d+) focus=(\S+) visible=(\S+)"
-			r" source=(\S+) servers=(\d+)", start=start)
+			r" source=(\S+) servers=(\d+) bindwait=(\d)", start=start)
 		visible = [] if m.group(4) == "-" else m.group(4).split(",")
 		return {"connstate": int(m.group(1)), "catcher": int(m.group(2)),
-			"focus": m.group(3), "visible": visible, "source": m.group(5), "servers": int(m.group(6))}
+			"focus": m.group(3), "visible": visible, "source": m.group(5), "servers": int(m.group(6)),
+			"bindwait": m.group(7) == "1"}
 
 	def wait_state(self, check, what, timeout=20):
 		"""Poll the UI state until check(state) is true."""

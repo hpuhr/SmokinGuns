@@ -6052,10 +6052,11 @@ public:
 			}
 		}
 		menuDef_t *focus = Menu_GetFocused();
-		Print( "ui_menus: connstate=%d catcher=%d focus=%s visible=%s source=%s servers=%d",
+		Print( "ui_menus: connstate=%d catcher=%d focus=%s visible=%s source=%s servers=%d bindwait=%d",
 			int( uiInfo.cstate.connState ), CG_Key_GetCatcher(),
 			focus ? focus->window.name : "-", visible.empty() ? "-" : visible,
-			netSources[ui_netSource.integer], uiInfo.serverStatus.numDisplayServers );
+			netSources[ui_netSource.integer], uiInfo.serverStatus.numDisplayServers,
+			int( Display_KeyBindPending() ) );
 	}
 };
 static UiMenusCmd uiMenusRegistration;
