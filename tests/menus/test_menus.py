@@ -711,7 +711,8 @@ def test_controls_menu_commands_exist(client):
 def test_new_player_has_default_binds(client):
 	client.wait_menu("main")
 	expected = {"w": "+forward", "a": "+moveleft", "SPACE": "+moveup", "r": "+button5",
-		"e": "+button2", "f": "+button7", "MOUSE1": "+attack", "MOUSE2": "+button6"}
+		"e": "+button2", "f": "+button7", "MOUSE1": "+attack", "MOUSE2": "+button6",
+		"BACKSLASH": "scoresDown"}
 	found = {key: binding(client, key) for key in expected}
 	expect(found == expected, f"default binds: {found}")
 
