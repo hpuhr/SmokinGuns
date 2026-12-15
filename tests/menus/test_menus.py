@@ -109,6 +109,8 @@ def test_join_lan_server_from_browser(client):
 			if client.state()["source"] == "Local":
 				break
 		client.wait_state(lambda s: s["source"] == "Local" and s["servers"] >= 1, "a LAN server listed")
+		refreshed = cvar(client, "ui_lastServerRefresh_0")
+		expect(time.strftime("%Y") in refreshed, f"the time of the last refresh is wrong: {refreshed!r}")
 		client.screenshot(os.path.join(SHOTS, "joinserver_lan.png"))
 		x, y, w, h = menu_rects("joinserver.menu")["serverlist"]
 		client.click_at(x + w / 4, y + 10)   # the first row

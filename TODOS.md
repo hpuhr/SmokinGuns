@@ -70,7 +70,6 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 3. **About 10 file names in the 1.1 pk3 files are invalid for Daemon.** Tested. Daemon skips files whose names contain a space, `'`, or `#`. The skipped files include the Remington '58 model in `included_fanpak0.pk3`.
 4. **`sound/player/male/jump1.wav` does not load.** Tested.
 5. **Server console text does not go to players as `say`.** Code (`g_svcmds.cpp:1139`).
-6. **Timestamps from `trap_RealTime` are zero.** Code.
 
 ## Not code
 

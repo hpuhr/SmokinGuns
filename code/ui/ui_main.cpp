@@ -6025,9 +6025,7 @@ static void UI_StartServerRefresh(qboolean full)
 	int		lanSource;
 
 	qtime_t q{};
-#ifdef DAEMON_TODO3
-	trap_RealTime(&q);
-#endif
+	Com_RealTime(&q);
 	trap_Cvar_Set( va("ui_lastServerRefresh_%i", ui_netSource.integer), va("%s-%i, %i at %i:%i", MonthAbbrev[q.tm_mon],q.tm_mday, 1900+q.tm_year,q.tm_hour,q.tm_min));
 
 	if (!full) {
