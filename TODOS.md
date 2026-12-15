@@ -32,7 +32,7 @@ These results come from `./test-modes.sh 90`. Each scenario ran a dedicated serv
 
 A map change (`map br_durango`) and `map_restart` work in Bank Robbery. Bots stay connected over a `map_restart`, such as the one after a warmup (scenario `ffa-warmup`), and keep their names and slots. The `joins` column of `test-modes.sh` counts the bots that join. Bots see entity events and thrown dynamite again: in a 90 second run of `test-modes.sh`, each bot saw every kill, and bots avoided lit dynamite in each mode where it was thrown. Game type votes work: `g_gametype` is latched again, so a new game type starts with the next map or `map_restart`, as in 1.1. A vote from Free for All to Team Deathmatch on `dm_fort` plays Team Deathmatch after `map_restart`. On a `br_` map the map prefix keeps Bank Robbery. `test-modes.sh` prints the game type of each map start. `server_public.cfg` still disables the game type vote, because the other game modes have not been played with people.
 
-The client loads `br_cobber` and draws it correctly with the native game modules.
+The client loads `br_cobber` and draws it correctly with the native game modules. The graves and paintings of `dm_ghosttown` and `br_ghosttown` and the Remington rifle model in `dm_station` have their textures again (`test_menus.py textures`). Daemon refuses the names of their images, such as `models/grave/grave#1.jpg`, so `run-sgpx.sh` copies them under valid names, and `scripts/sgpx_names.shader` maps the old names to the copies. The other refused names in the 1.1 pk3 files are text files and models that the maps already contain.
 
 The server sends `pmove_fixed`, `pmove_msec`, and `sv_fps` to its clients again (`test_menus.py movement_settings`). The game modules read cvars that the engine owns, such as `sv_fps`, and cvars that both modules of a local game register, such as `g_warmup`, from the engine (`GAMELOGIC_CVAR_SHARED`). Before, one of the two copies kept its default value, and the client printed "cannot be registered twice".
 
@@ -67,8 +67,7 @@ The menus work again, and `tests/menus/test_menus.py` checks them in a headless 
 
 1. **Cinematics do not play.** Forum and code. `trap_CIN_PlayCinematic` returns -1 (`ui_shared.h:477`). The menu video and the quit video `credit.roq` are disabled. Daemon plays RoQ only as a `videoMap` shader.
 2. **Particles use a fixed grey light.** Code. Daemon has no `R_LightForPoint` (`cg_sg_utils.cpp:664`).
-3. **About 10 file names in the 1.1 pk3 files are invalid for Daemon.** Tested. Daemon skips files whose names contain a space, `'`, or `#`. The skipped files include the Remington '58 model in `included_fanpak0.pk3`.
-4. **Server console text does not go to players as `say`.** Code (`g_svcmds.cpp:1139`).
+3. **Server console text does not go to players as `say`.** Code (`g_svcmds.cpp:1139`).
 
 ## Not code
 

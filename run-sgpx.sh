@@ -3,7 +3,8 @@
 #   ./run-sgpx.sh server [map]   dedicated server (default map br_cobber)
 #   ./run-sgpx.sh client [args]  graphical client
 #   ./run-sgpx.sh links         only create the pk3 links
-# Links the SG 1.1 pk3 files under the DEPS names into build/sgpx/pkg (rerunnable).
+# Links the SG 1.1 pk3 files under the DEPS names into build/sgpx/pkg (rerunnable),
+# and copies the images with invalid names into the dpkdir.
 set -eu
 REPO=$(cd "$(dirname "$0")" && pwd)
 BUILD=$REPO/build/sgpx
@@ -15,6 +16,15 @@ ln -sfn "$SG11/smokinguns/sg_pak0.pk3"          "$PKG/sg-pak0.pk3"
 ln -sfn "$SG11/smokinguns/included_fanpak0.pk3" "$PKG/included-fanpak0.pk3"
 ln -sfn "$SG11/baseq3/pak0.pk3"                 "$PKG/baseq3.pak0.pk3"
 ln -sfn "$REPO/pkg/smokinguns/sgpx_src.dpkdir"  "$PKG/sgpx_src.dpkdir"
+
+# Copy the images whose names Daemon refuses under the names of scripts/sgpx_names.shader.
+DPK=$REPO/pkg/smokinguns/sgpx_src.dpkdir
+awk '/^"/ { gsub(/"/, ""); old = $0 } /diffuseMap/ { print old ".jpg", $2 ".jpg" }' "$DPK/scripts/sgpx_names.shader" |
+while read -r old new; do
+  [ -e "$DPK/$new" ] && continue
+  mkdir -p "$(dirname "$DPK/$new")"
+  unzip -p "$PKG/included-fanpak0.pk3" "$old" > "$DPK/$new.tmp" && mv "$DPK/$new.tmp" "$DPK/$new"
+done
 
 COMMON="-homepath $BUILD/home -set server.private 1 -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set vm.sgame.type 3 -set vm.cgame.type 3"
 mode=${1:-server}; [ $# -gt 0 ] && shift

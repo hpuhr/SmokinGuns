@@ -51,7 +51,7 @@ The build makes the engine client `daemon`, the dedicated server `daemonded`, an
 
 ## Run
 
-`run-sgpx.sh` links the 1.1 pk3 files into `build/sgpx/pkg` under the names that `pkg/smokinguns/sgpx_src.dpkdir/DEPS` asks for. Then it starts the engine with the native game modules and a home directory in `build/sgpx/home`. If your 1.1 install is not in `/usr/games/smokinguns`, set `SG11` to its path.
+`run-sgpx.sh` links the 1.1 pk3 files into `build/sgpx/pkg` under the names that `pkg/smokinguns/sgpx_src.dpkdir/DEPS` asks for. It copies 9 images whose names Daemon refuses from `included_fanpak0.pk3` into the dpkdir under valid names, for `scripts/sgpx_names.shader`. Then it starts the engine with the native game modules and a home directory in `build/sgpx/home`. If your 1.1 install is not in `/usr/games/smokinguns`, set `SG11` to its path.
 
 - To play Bank Robbery on a local map, run `./run-sgpx.sh client +devmap br_cobber`.
 - To start a dedicated server with 4 bots, run `./run-sgpx.sh server`. Give a map name as the second argument to start another map. The script starts the map with `devmap`, which turns on cheats, so that `./run-sgpx.sh client` can join it.
@@ -86,8 +86,8 @@ The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` ma
 | --- | --- |
 | `CMakeLists.txt` | Build of the `sgame` and `cgame` modules against `DAEMON_DIR` |
 | `code/game`, `code/cgame`, `code/ui`, `code/botlib` | Game code, ported to C++ |
-| `pkg/smokinguns/sgpx_src.dpkdir` | The port's package: `DEPS`, `server_public.cfg`, the default binds and the 1.1 demo command names in `default.cfg`, one shader fix, and a silent jump sound that Daemon can load |
-| `run-sgpx.sh` | Links the 1.1 data and starts the client or a server |
+| `pkg/smokinguns/sgpx_src.dpkdir` | The port's package: `DEPS`, `server_public.cfg`, the default binds and the 1.1 demo command names in `default.cfg`, shader fixes, and a silent jump sound that Daemon can load |
+| `run-sgpx.sh` | Links the 1.1 data, copies the 1.1 images whose names Daemon refuses, and starts the client or a server |
 | `package-sgpx.sh` | Builds the NaCl game modules into a package |
 | `test-modes.sh` | Runs a server for each game mode and reports the result |
 | `tests` | Menu tests in a headless client, and server tests |

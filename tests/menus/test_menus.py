@@ -182,6 +182,19 @@ def test_no_prediction(client):
 	client.check_alive()
 
 
+def test_maps_find_all_textures(client):
+	# Daemon refuses file names with # or ', such as models/grave/grave#1.jpg, which these maps
+	# use. scripts/sgpx_names.shader points the maps' shader names at copies with valid names.
+	client.wait_menu("main")
+	for map_name in ("dm_ghosttown", "br_ghosttown", "dm_station"):
+		start = len(client.log_text())
+		client.cmd(f"devmap {map_name}")
+		client.wait_log(rf"Client: Loading tex-file\.\.\. maps/{map_name}\.tex", timeout=90, start=start)
+		in_game(client, timeout=90)
+	missing = sorted(set(re.findall(r"Couldn't find image file '(.*)'$", client.log_text(), re.M)))
+	expect(not missing, f"missing images: {missing}")
+
+
 def test_record_and_play_demo_with_1_1_commands(client):
 	# default.cfg makes the 1.1 commands record, stoprecord, and demo aliases of Daemon's
 	# demo_record, demo_record_stop, and demo_play.

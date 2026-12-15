@@ -1,4 +1,8 @@
 build
+# copies that run-sgpx.sh makes from the 1.1 data
+pkg/smokinguns/sgpx_src.dpkdir/models/grave/
+pkg/smokinguns/sgpx_src.dpkdir/models/ramington_58/
+pkg/smokinguns/sgpx_src.dpkdir/textures/donut/
 Makefile.local
 *.swp
 *tags
