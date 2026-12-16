@@ -15,6 +15,7 @@ map, camera and field of view, or a camera "x y z pitch yaw" (then --map is need
     --hud            draw the HUD and the weapon (default: off)
     --map MAP        map of the camera views
     --load SECONDS   time the map gets to load (default 25)
+    --set NAME VALUE set a cvar at startup, such as r_reliefMapping 1 (may be repeated)
 
 The client runs on a virtual screen (Xvfb) without sound, from build/sgpx, with the native cgame,
 whose cg_flyView debug camera places the view; devmap gives the cheats it needs. The game runs once
@@ -57,7 +58,7 @@ def hd_paks():
     return sorted("smokinguns/" + d.name[: -len("_src.dpkdir")] for d in (HD / "smokinguns").glob("*_src.dpkdir"))
 
 
-def run(map_, views, size, paks, hud, load, out, tag):
+def run(map_, views, size, paks, hud, load, out, tag, cvars=()):
     """one client run: all views of one map with one package set; returns the picture files"""
     w, h = size
     home = Path(tempfile.mkdtemp(prefix="sgviews-"))
@@ -89,6 +90,7 @@ def run(map_, views, size, paks, hud, load, out, tag):
              "-set", "r_fullscreen", "0", "-set", "r_mode", "-1", "-set", "r_customwidth", str(w),
              "-set", "r_customheight", str(h), "-set", "cg_draw2D", "1" if hud else "0",
              "-set", "cg_drawGun", "1" if hud else "0", "-set", "con_notifytime", "-1",
+             *(x for nv in cvars for x in ("-set", *nv)),
              "+devmap", map_, "+delay", f"{load}s", "exec", "views.cfg"]
     with open(out / f"client_{map_}_{tag}.log", "w") as log:
         proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
@@ -118,6 +120,7 @@ def main():
     ap.add_argument("--hud", action="store_true")
     ap.add_argument("--map")
     ap.add_argument("--load", type=int, default=25)
+    ap.add_argument("--set", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"))
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     w, h = (int(v) for v in a.size.split("x"))
@@ -129,7 +132,7 @@ def main():
     sets = {"hd": [("hd", hd_paks())], "orig": [("orig", [])], "both": [("orig", []), ("hd", hd_paks())]}[a.paks]
     for map_ in dict.fromkeys(v[1] for v in views):
         mv = [v for v in views if v[1] == map_]
-        done = {tag: run(map_, mv, (w, h), paks, a.hud, a.load, out, tag) for tag, paks in sets}
+        done = {tag: run(map_, mv, (w, h), paks, a.hud, a.load, out, tag, a.set) for tag, paks in sets}
         if a.paks == "both":
             try:
                 from PIL import Image
