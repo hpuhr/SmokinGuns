@@ -25,6 +25,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cg_players.c -- handle the media and animation for player entities
 #include "cg_local.h"
 
+#include <unordered_map>
+
 const char	*cg_customSoundNames[MAX_CUSTOM_SOUNDS] = {
 	"*jump1.wav",
 	"*pain25_1.wav",
@@ -547,6 +549,47 @@ static qboolean	CG_RegisterClientSkin( clientInfo_t *ci, const char *modelName, 
 	return qtrue;
 }
 
+static Cvar::Cvar<bool> cg_skeletalPlayers( "cg_skeletalPlayers",
+	"draw a player part with its skeletal .iqm model where there is one", Cvar::NONE, true );
+
+// The animation of each skeletal model, which has the frames of the MD3 model it replaces
+static std::unordered_map<qhandle_t, qhandle_t> skeletalAnimations;
+
+/*
+Register a body part of a player model: the skeletal .iqm next to the .md3 if there is one.
+*/
+static qhandle_t CG_RegisterPlayerPart( const char *modelName, const char *part ) {
+	if ( cg_skeletalPlayers.Get() ) {
+		std::string iqm = Str::Format( "models/wq3_players/%s/%s.iqm", modelName, part );
+		fileHandle_t f;
+		if ( trap_FS_OpenPakFile( iqm, f ) > 0 ) {
+			trap_FS_FCloseFile( f );
+			qhandle_t model = trap_R_RegisterModel( iqm.c_str() );
+			qhandle_t animation = model ? trap_R_RegisterAnimation( iqm.c_str() ) : 0;
+			if ( animation ) {
+				skeletalAnimations[ model ] = animation;
+				return model;
+			}
+			Com_Printf( "Failed to load skeletal model %s\n", iqm.c_str() );
+		}
+	}
+	return trap_R_RegisterModel( Str::Format( "models/wq3_players/%s/%s.md3", modelName, part ).c_str() );
+}
+
+/*
+Let a skeletal model play the frames that the MD3 code sets in frame, oldframe and backlerp.
+*/
+void CG_AnimateSkeletalModel( refEntity_t *ent ) {
+	auto it = skeletalAnimations.find( ent->hModel );
+	if ( it == skeletalAnimations.end() ) {
+		return;
+	}
+	ent->animationHandle = it->second;
+	ent->startFrame = ent->oldframe;
+	ent->endFrame = ent->frame;
+	ent->lerp = 1.0f - ent->backlerp;
+}
+
 /*
 ==========================
 CG_RegisterClientModelname
@@ -554,14 +597,14 @@ CG_RegisterClientModelname
 */
 static qboolean CG_RegisterClientModelname( clientInfo_t *ci, const char *modelName, const char *skinName ) {
 	char	filename[MAX_QPATH];
-	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/lower.md3", modelName );
-	ci->legsModel = trap_R_RegisterModel( filename );
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/lower", modelName );
+	ci->legsModel = CG_RegisterPlayerPart( modelName, "lower" );
 	if ( !ci->legsModel && cg_cheats) {
 			Com_Printf( "Failed to load model file %s\n", filename );
 			return qfalse;
 		}
-	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/upper.md3", modelName );
-	ci->torsoModel = trap_R_RegisterModel( filename );
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/upper", modelName );
+	ci->torsoModel = CG_RegisterPlayerPart( modelName, "upper" );
 	if ( !ci->torsoModel && cg_cheats) {
 			Com_Printf( "Failed to load model file %s\n", filename );
 			return qfalse;
@@ -1855,7 +1898,7 @@ Also called by CG_Missile for quad rockets, but nobody can tell...
 ===============
 */
 void CG_AddRefEntityWithPowerups( refEntity_t *ent, entityState_t *state, int team ) {
-
+	CG_AnimateSkeletalModel( ent );
 	trap_R_AddRefEntityToScene( ent );
 }
 

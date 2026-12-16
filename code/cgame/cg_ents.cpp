@@ -41,6 +41,7 @@ void trap_R_LerpTag( orientation_t *tag, clipHandle_t mod, int startFrame, int e
 	carrier.ent.frame = endFrame;
 	carrier.ent.oldframe = startFrame;
 	carrier.ent.backlerp = 1.0f - frac;
+	CG_AnimateSkeletalModel( &carrier.ent );
 	trap_R_SyncRefEntities({carrier});
 
 	cmdBuffer.TryFlush();

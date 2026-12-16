@@ -627,6 +627,70 @@ def test_surfaces_flagged_nodraw_are_drawn(client):
 	expect(change > 15, f"the door of dm_steamboat is not drawn: hiding entities changed the doorway by {change:.1f} of 255")
 
 
+PLAYER_IQM = os.path.join(REPO, "pkg", "smokinguns", "sgpx_src.dpkdir", "models", "wq3_players", "wq_male1", "lower.iqm")
+
+
+def corpse_shot(client, path):
+	"""On dm_fort, kill the player at the spawn point and take a picture of the corpse from above,
+	and one without entities. Return the console text of listModels and the two pictures."""
+	from PIL import Image
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	# In first person the cgame hides the torso and head of the local player, also its corpse
+	client.cmd("cg_draw2D 0; cg_drawGun 0; cg_thirdPerson 1")
+	time.sleep(1)
+	client.cmd("kill")
+	time.sleep(2.5)   # the dead player lies still after the death animation
+	client.cmd('cg_flyView "-1030 -2264 25 50 0"')   # the spawn point is at -984 -2264
+	time.sleep(0.7)
+	client.screenshot(path)
+	client.cmd("r_drawentities 0")
+	time.sleep(0.7)
+	empty = path.replace(".png", "_empty.png")
+	client.screenshot(empty)
+	start = len(client.log_text())
+	client.cmd("listModels")
+	client.wait_log(r"total models", start=start)
+	return client.log_text()[start:], Image.open(path).convert("RGB"), Image.open(empty).convert("RGB")
+
+
+def mean_difference(a, b):
+	"""Mean of the largest channel difference of two pictures, from 0 to 255."""
+	from PIL import ImageChops
+	diff = ImageChops.difference(a, b)
+	return sum(max(p) for p in diff.get_flattened_data()) / (diff.width * diff.height)
+
+
+@client_args(requires=PLAYER_IQM)
+def test_skeletal_players_look_like_md3(client):
+	# tools/skeletal/md3toiqm.py makes skeletal IQM copies of the MD3 body parts of the player
+	# models, with the same frames and tags. The cgame draws them where they exist, unless
+	# cg_skeletalPlayers is off. A corpse rests in one frame, so it looks the same either way.
+	from PIL import ImageChops
+	shots = {}
+	for skeletal in ("1", "0"):
+		path = os.path.join(SHOTS, f"corpse_skeletal_{skeletal}.png")
+		if skeletal == "1":
+			models, shot, empty = corpse_shot(client, path)
+		else:
+			with Client("-set", "cg_skeletalPlayers", "0", name="md3") as md3_client:
+				models, shot, empty = corpse_shot(md3_client, path)
+		part = "iqm" if skeletal == "1" else "md3"
+		for name in ("lower", "upper"):
+			expect(f"wq_male1/{name}.{part}" in models, f"with cg_skeletalPlayers {skeletal}, {name}.{part} is not loaded")
+		shots[skeletal] = (shot, empty)
+	# Compare where the entities are: the corpse, and the guns that it dropped
+	shot, empty = shots["1"]
+	box = ImageChops.difference(shot, empty).point(lambda v: 255 if v > 20 else 0).getbbox()
+	expect(box is not None, "the corpse is not in the picture")
+	shown = mean_difference(shot.crop(box), empty.crop(box))
+	change = mean_difference(shot.crop(box), shots["0"][0].crop(box))
+	expect(shown > 10, f"the corpse barely shows: {shown:.1f} of 255 where it lies")
+	expect(change < shown / 6, f"the corpse looks different with the skeletal model: {change:.1f} of 255 where it "
+		f"lies, against {shown:.1f} between the corpse and the floor")
+
+
 def test_particles_get_the_light_of_the_map(client):
 	# Daemon has no R_LightForPoint, so smoke and dust took a fixed grey everywhere. The cgame
 	# now reads the light grid of the map. On br_cobber a corner at -288 -288 is dark and the
