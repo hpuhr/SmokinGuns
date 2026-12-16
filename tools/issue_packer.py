@@ -7,9 +7,13 @@ The game writes HOME/game/issues/<stamp>.json and the screenshots
 HOME/screenshots/unvanquished-issue-<stamp>.png and ...-<stamp>-marked.png. For each finished report
 this writes OUTDIR/issue-<stamp>.zip with issue.json, screenshot.png, screenshot_marked.png and
 daemon.log.txt (the last 1000 lines of HOME/daemon.log), then removes the game's files. A cancelled
-report only removes them. Without --once it keeps watching until it is stopped.
+report only removes them. Without --once it keeps watching until it is stopped or the process that
+started it ends. Packers that run at once, such as one left from an earlier game, take turns on each
+report, so only one of them packs it.
 """
+import fcntl
 import json
+import os
 import sys
 import time
 import zipfile
@@ -36,6 +40,13 @@ def tail(path: Path, n: int) -> str:
 
 
 def pack(home: Path, outdir: Path, report: Path, force: bool) -> None:
+    with open(report.parent / ".packing", "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if report.exists():
+            pack_locked(home, outdir, report, force)
+
+
+def pack_locked(home: Path, outdir: Path, report: Path, force: bool) -> None:
     try:
         data = json.loads(report.read_text())
     except (OSError, ValueError):
@@ -67,7 +78,8 @@ def pack(home: Path, outdir: Path, report: Path, force: bool) -> None:
 def main() -> None:
     home, outdir = Path(sys.argv[1]), Path(sys.argv[2])
     once = "--once" in sys.argv
-    while True:
+    starter = os.getppid()
+    while once or os.getppid() == starter:
         for report in sorted((home / "game" / "issues").glob("*.json")):
             pack(home, outdir, report, force=once)
         if once:
