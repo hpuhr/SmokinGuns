@@ -6,6 +6,8 @@ pkg/smokinguns/sgpx_src.dpkdir/textures/donut/
 Makefile.local
 # issue reports of F12 (tools/issue_packer.py)
 /issues/
+# pictures of tools/render_views.py
+/views/
 *.swp
 *tags
 
