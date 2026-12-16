@@ -76,6 +76,7 @@ slipher's port tags each commit by its purpose, and we use the same tags, so tha
 | --- | --- |
 | no tag | Makes the port behave like Smokin' Guns 1.1. |
 | `#improvement` | Makes the game nicer than 1.1, for example with a feature of Daemon. |
+| `#upstream` | Fixes a bug that Smokin' Guns 1.1 has too, so the official 1.1 code could take the fix. |
 | `#unvanquished` | Only for hosting the game as an Unvanquished "mod" for Unvanquished players, such as binds that match the Unvanquished controls. A standalone game would not want it. |
 
 A commit message looks like this:
@@ -99,5 +100,3 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 - One change per commit. The commit holds its test and its TODOS.md update.
 
 Engine commits meant for upstream get no tag, since the tags mean something only in the port. Say in the body why Smokin' Guns needs the change.
-
-The commits of `daemon-port` up to `5338e51` say `#unvanquished` by mistake. Most of them are 1.1 fixes.
