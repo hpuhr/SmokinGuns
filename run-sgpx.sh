@@ -46,6 +46,12 @@ case $mode in
   server) exec "$BUILD/daemonded" $COMMON -set bot_minplayers 4 +devmap "${1:-br_cobber}" ;;
   links) exit 0 ;;
   # Daemon loads OpenGL with GLEW through GLX, which fails when SDL picks Wayland
-  client) export SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-x11}"; exec "$BUILD/daemon" $COMMON -set client.allowRemotePakDir 1 "$@" ;;
+  # F12 issue reports: tools/issue_packer.py turns them into ZIP files in issues/ while the game runs
+  client) export SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-x11}"
+    python3 "$REPO/tools/issue_packer.py" "$BUILD/home" "$REPO/issues" & packer=$!
+    status=0; "$BUILD/daemon" $COMMON -set client.allowRemotePakDir 1 "$@" || status=$?
+    kill "$packer" 2>/dev/null || true
+    python3 "$REPO/tools/issue_packer.py" "$BUILD/home" "$REPO/issues" --once
+    exit $status ;;
   *) echo "usage: $0 server [map] | client [args]" >&2; exit 2 ;;
 esac

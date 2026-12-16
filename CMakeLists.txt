@@ -186,6 +186,7 @@ if (BUILD_CGAME)
         code/cgame/cg_ents.cpp
         code/cgame/cg_event.cpp
         code/cgame/cg_info.cpp
+        code/cgame/cg_issue.cpp
         code/cgame/cg_local.h
         code/cgame/cg_localents.cpp
         code/cgame/cg_main.cpp

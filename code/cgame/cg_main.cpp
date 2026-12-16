@@ -229,6 +229,17 @@ void VM::VMHandleSyscall(uint32_t id, Util::Reader reader) {
 #endif
 			case CG_KEY_DOWN_EVENT:
 				IPC::HandleMsg<CGameKeyDownEventMsg>(VM::rootChannel, std::move(reader), [] (Keyboard::Key key, bool /*repeat*/, bool& consumed) {
+					if ( CG_IssueKey( key ) ) {
+						consumed = true;
+						cmdBuffer.TryFlush();
+						return;
+					}
+					if ( CG_IssueActive() ) {
+						CG_IssueKeyEvent( key.AsLegacyInt(), true );
+						consumed = true;
+						cmdBuffer.TryFlush();
+						return;
+					}
 					if ( cg_weaponSwitchNumKeys.Get() && key.AsCharacter() >= '1' && key.AsCharacter() <= '4' ) {
 						std::string cmd = "weapon ";
 						cmd.push_back(key.AsCharacter());
@@ -247,7 +258,11 @@ void VM::VMHandleSyscall(uint32_t id, Util::Reader reader) {
 
 			case CG_KEY_UP_EVENT:
 				IPC::HandleMsg<CGameKeyUpEventMsg>(VM::rootChannel, std::move(reader), [] (Keyboard::Key key) {
-					RouteKeyEvent(key.AsLegacyInt(), false);
+					if ( CG_IssueActive() ) {
+						CG_IssueKeyEvent( key.AsLegacyInt(), false );
+					} else {
+						RouteKeyEvent(key.AsLegacyInt(), false);
+					}
 					cmdBuffer.TryFlush();
 				});
 				break;
@@ -273,6 +288,7 @@ void VM::VMHandleSyscall(uint32_t id, Util::Reader reader) {
 			case CG_ROCKET_FRAME:
 				IPC::HandleMsg<CGameRocketFrameMsg>(VM::rootChannel, std::move(reader), [] (cgClientState_t cs) {
 					_UI_Refresh(trap_Milliseconds(), cs);
+					CG_IssueFrame(cs.connState);
 					cmdBuffer.TryFlush();
 				});
 				break;
@@ -280,7 +296,9 @@ void VM::VMHandleSyscall(uint32_t id, Util::Reader reader) {
 				IPC::HandleMsg<CGameMousePosEventMsg>(VM::rootChannel, std::move(reader), [] (int x, int y) {
 					if ( trap_Key_GetCatcher() & KEYCATCH_CONSOLE ) return;
 
-					if ( CG_Key_GetCatcher() & KEYCATCH_UI ) {
+					if ( CG_IssueActive() ) {
+						CG_IssueMouseEvent(x / cgs.screenXScale, y / cgs.screenYScale);
+					} else if ( CG_Key_GetCatcher() & KEYCATCH_UI ) {
 						_UI_MouseEvent(x, y);
 					} else if (!(CG_Key_GetCatcher() & KEYCATCH_MESSAGE)) {
 						CG_MouseEvent(x / cgs.screenXScale, y / cgs.screenYScale);
@@ -291,7 +309,9 @@ void VM::VMHandleSyscall(uint32_t id, Util::Reader reader) {
 
 			case CG_CHARACTER_INPUT_EVENT:
 				IPC::HandleMsg<CGameCharacterInputMsg>(VM::rootChannel, std::move(reader), [] (int c) {
-					if (c < 127) {
+					if ( CG_IssueActive() ) {
+						CG_IssueKeyEvent(c | K_CHAR_FLAG, true);
+					} else if (c < 127) {
 						RouteKeyEvent(c | K_CHAR_FLAG, true);
 					}
 				});

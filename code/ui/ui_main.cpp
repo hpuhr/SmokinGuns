@@ -80,6 +80,22 @@ int CG_Key_GetCatcher() {
 
 uiInfo_t uiInfo;
 
+// the screen of the menus, for the issue reports (F12) when no map is loaded
+const WindowConfig& UI_WindowConfig() {
+	return uiInfo.uiDC.glconfig;
+}
+
+// the names of the open menus, for the issue reports
+std::vector<std::string> UI_OpenMenus() {
+	std::vector<std::string> names;
+	for ( int i = 0; i < Menu_Count(); i++ ) {
+		if ( Menus[i].window.flags & WINDOW_VISIBLE ) {
+			names.push_back( Menus[i].window.name ? Menus[i].window.name : "" );
+		}
+	}
+	return names;
+}
+
 static const char *MonthAbbrev[] = {
 	"Jan","Feb","Mar",
 	"Apr","May","Jun",
@@ -874,9 +890,10 @@ void _UI_Refresh( int realtime, cgClientState_t cstate )
 		UI_BuildFindPlayerList(qfalse);
 	}
 
-	// draw cursor
+	// draw cursor; an issue report (F12) draws its own
 	UI_SetColor( NULL );
-	if (Menu_Count() > 0 && CG_Key_GetCatcher() & KEYCATCH_UI && !(trap_Key_GetCatcher() & KEYCATCH_CONSOLE) ) {
+	bool CG_IssueActive();
+	if (Menu_Count() > 0 && CG_Key_GetCatcher() & KEYCATCH_UI && !(trap_Key_GetCatcher() & KEYCATCH_CONSOLE) && !CG_IssueActive() ) {
 		UI_DrawHandlePic( uiInfo.uiDC.cursorx-12, uiInfo.uiDC.cursory-12, 24, 24, uiInfo.uiDC.Assets.cursor);
 	}
 

@@ -1515,6 +1515,15 @@ int CG_LastAttacker( void );
 void CG_LoadMenus(const char *menuFile);
 void CG_KeyEvent(int key, qboolean down);
 void CG_MouseEvent(int absx, int absy);
+
+// cg_issue.cpp
+bool CG_IssueActive();
+void CG_IssueKeyEvent( int key, bool down );
+void CG_IssueMouseEvent( int x, int y );
+void CG_IssueFrame( connstate_t connState );
+bool CG_IssueKey( Keyboard::Key key );
+const WindowConfig& UI_WindowConfig();
+std::vector<std::string> UI_OpenMenus();
 void CG_EventHandling(int type);
 void CG_SetScoreSelection(void *menu);
 score_t *CG_GetSelectedScore( void );
