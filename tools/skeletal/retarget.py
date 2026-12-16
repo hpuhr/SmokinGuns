@@ -20,6 +20,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # of the trial to take a cycle from
 NEW = {
 	'LEGS_RUN': ('lower', 501, 14, '09', '09_01', 0, 2),
+	'LEGS_WALK': ('lower', 472, 21, '35', '35_01', 0, 3),
+	'LEGS_RUN_BACK': ('lower', 516, 15, '76', '76_11', 0.9, 3.2),
 }
 
 
@@ -63,7 +65,9 @@ def capture_cycle(subject, trial, start, end, phase):
 	Q = np.stack([fwd, np.cross([0, 1, 0], fwd), [0, 1, 0]])
 	pts = {k: x @ Q.T for k, x in pts.items()}
 	d = pts['ltibia'][:, 0] - pts['rtibia'][:, 0]
-	t0, t1 = [i for i in range(lo + 5, hi - 5) if d[i] == d[i - 5:i + 6].min()][:2]
+	steps = [i for i in range(lo + 5, hi - 5) if d[i] == d[i - 5:i + 6].min() and d[i] < 0.5 * d[lo:hi].min()]
+	steps = [i for k, i in enumerate(steps) if k == 0 or i - steps[k - 1] > 30]   # one a step, a quarter second apart
+	t0, t1 = steps[:2]
 	n = len(phase)
 
 	def at(x, t):
