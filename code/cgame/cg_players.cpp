@@ -609,8 +609,8 @@ static qboolean CG_RegisterClientModelname( clientInfo_t *ci, const char *modelN
 			Com_Printf( "Failed to load model file %s\n", filename );
 			return qfalse;
 		}
-	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/head.md3", modelName);
-	ci->headModel = trap_R_RegisterModel( filename );
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/head", modelName);
+	ci->headModel = CG_RegisterPlayerPart( modelName, "head" );
 	if ( !ci->headModel && cg_cheats) {
 		Com_Printf( "Failed to load model file %s\n", filename );
 		return qfalse;

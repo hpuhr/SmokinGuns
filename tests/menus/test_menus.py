@@ -665,9 +665,10 @@ def mean_difference(a, b):
 
 @client_args(requires=PLAYER_IQM)
 def test_skeletal_players_look_like_md3(client):
-	# tools/skeletal/md3toiqm.py makes skeletal IQM copies of the MD3 body parts of the player
-	# models, with the same frames and tags. The cgame draws them where they exist, unless
-	# cg_skeletalPlayers is off. A corpse rests in one frame, so it looks the same either way.
+	# tools/skeletal/md3toiqm.py makes skeletal IQM copies of the MD3 parts of the player models,
+	# with the same frames and tags, and rounder shapes. The cgame draws them where they exist,
+	# unless cg_skeletalPlayers is off. A corpse rests in one frame, so it looks much the same
+	# either way.
 	from PIL import ImageChops
 	shots = {}
 	for skeletal in ("1", "0"):
@@ -678,18 +679,20 @@ def test_skeletal_players_look_like_md3(client):
 			with Client("-set", "cg_skeletalPlayers", "0", name="md3") as md3_client:
 				models, shot, empty = corpse_shot(md3_client, path)
 		part = "iqm" if skeletal == "1" else "md3"
-		for name in ("lower", "upper"):
+		for name in ("lower", "upper", "head"):
 			expect(f"wq_male1/{name}.{part}" in models, f"with cg_skeletalPlayers {skeletal}, {name}.{part} is not loaded")
 		shots[skeletal] = (shot, empty)
-	# Compare where the entities are: the corpse, and the guns that it dropped
-	shot, empty = shots["1"]
-	box = ImageChops.difference(shot, empty).point(lambda v: 255 if v > 20 else 0).getbbox()
-	expect(box is not None, "the corpse is not in the picture")
-	shown = mean_difference(shot.crop(box), empty.crop(box))
-	change = mean_difference(shot.crop(box), shots["0"][0].crop(box))
-	expect(shown > 10, f"the corpse barely shows: {shown:.1f} of 255 where it lies")
-	expect(change < shown / 6, f"the corpse looks different with the skeletal model: {change:.1f} of 255 where it "
-		f"lies, against {shown:.1f} between the corpse and the floor")
+	# The outline of the corpse and of the guns that it dropped: where a picture differs from the
+	# one without entities. The rounder skeletal model changes the pixels, but hardly the outline,
+	# which moves away when a part plays the wrong frames (an overlap of 0.14 for 30 frames off).
+	outline = {k: ImageChops.difference(shot, empty).convert("L").point(lambda v: 255 if v > 20 else 0)
+		for k, (shot, empty) in shots.items()}
+	shown = sum(1 for v in outline["1"].get_flattened_data() if v) / (outline["1"].width * outline["1"].height)
+	expect(shown > 0.005, f"the corpse is not in the picture: {shown:.3%} of it")
+	both = ImageChops.logical_and(outline["1"].convert("1"), outline["0"].convert("1"))
+	either = ImageChops.logical_or(outline["1"].convert("1"), outline["0"].convert("1"))
+	overlap = sum(1 for v in both.get_flattened_data() if v) / max(1, sum(1 for v in either.get_flattened_data() if v))
+	expect(overlap > 0.6, f"the corpse lies differently with the skeletal model: its outlines overlap by {overlap:.2f}")
 
 
 def viewpos(client):

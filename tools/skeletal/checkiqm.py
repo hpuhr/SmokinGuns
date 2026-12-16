@@ -6,7 +6,7 @@ Prints vertex error per frame (skinned IQM against MD3) and tag error (as RE_Ler
 import struct, sys
 import numpy as np
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
-import md3
+import md3, prep
 
 
 def qmat(q):
@@ -77,9 +77,29 @@ def main(iqmpath, md3path):
     for c in range(4):
         mats = skin[:, idx[:, c]]                                    # frames, verts, 4, 4
         got += wt[None, :, c, None] * np.einsum('fvij,vj->fvi', mats, pos)[..., :3]
-    err = np.linalg.norm(got - surf['xyz'], axis=2)
+    n = surf['xyz'].shape[1]                                         # the MD3 vertices come first
+    err = np.linalg.norm(got[:, :n] - surf['xyz'], axis=2)
     print('vertices: rmse %.3f  p99 %.3f  max %.3f (units; player is about 56 tall)'
           % (np.sqrt((err ** 2).mean()), np.percentile(err, 99), err.max()))
+    # Vertices at one place in the bind pose, such as the two sides of a texture seam, must stay
+    # together in every frame, or the mesh cracks. Layers of cloth that only touch in the rest pose
+    # are separate vertices in the MD3, and may part.
+    _, group = np.unique(np.round(q['arrays'][0] * 1024).astype(np.int64), axis=0, return_inverse=True)
+    group = group.ravel()
+    first = np.zeros(group.max() + 1, int)
+    first[group[::-1]] = np.arange(len(group))[::-1]
+    _, weld = prep.weld(surf['xyz'])
+    layers = np.zeros(group.max() + 1, bool)
+    seen = np.full(group.max() + 1, -1)
+    for v in range(n):
+        if seen[group[v]] >= 0 and seen[group[v]] != weld[v]:
+            layers[group[v]] = True
+        seen[group[v]] = weld[v]
+    apart = np.linalg.norm(got - got[:, first[group]], axis=2).max(0)
+    crack = apart[~layers[group]].max()
+    print('%d vertices, %d triangles; largest crack %.4f units' % (len(pos), len(q['tri']), crack))
+    if crack > 0.01:
+        sys.exit('%s cracks open in the animation' % iqmpath)
     for t in ref['tagnames']:
         j = q['names'].index(t)
         r = pose[:, j, :3, :3]

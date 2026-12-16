@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Make skeletal IQM body parts from the MD3 parts of a Smokin' Guns player model.
 
-    md3toiqm.py SOURCE_DIR OUT_DIR [--bones lower=20,upper=26]
+    md3toiqm.py SOURCE_DIR OUT_DIR [--bones lower=20,upper=26] [--level 3]
 
-SOURCE_DIR holds lower.md3 and upper.md3 of one character (from sg_pak0.pk3). For each part, Dem Bones
-fits bones and skin weights to all its frames, and lower.iqm and upper.iqm get the same frames and
-tags, so the game plays them with the frame numbers of animation.cfg. The head has one frame and
-stays an MD3. Needs tools/fitbones, built from fitbones.cpp (see its first lines).
+SOURCE_DIR holds lower.md3, upper.md3 and head.md3 of one character (from sg_pak0.pk3). For the body
+parts, Dem Bones fits bones and skin weights to all their frames, and lower.iqm and upper.iqm get the
+same frames and tags, so the game plays them with the frame numbers of animation.cfg. The head has one
+frame, and head.iqm has its one pose. With --level, each triangle becomes level x level triangles on a
+curved surface (tessellate.py). Needs tools/fitbones, built from fitbones.cpp (see its first lines).
 """
 import argparse, os, shutil, subprocess, sys, tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -22,6 +23,8 @@ def main():
 	ap.add_argument("source")
 	ap.add_argument("out")
 	ap.add_argument("--bones", default="lower=20,upper=26", help="target bone count of each part")
+	ap.add_argument("--level", type=int, default=3, help="split each triangle into level x level on a "
+		"curved surface, for round shapes (1 keeps the triangles of the MD3)")
 	ap.add_argument("--keep", help="directory to keep the .out fits in, for --like")
 	ap.add_argument("--like", help="directory of the .out fits of another character, whose bones start "
 		"the fit of this one (all player models share one animation rig)")
@@ -43,8 +46,11 @@ def main():
 			out = os.path.join(a.out, part + ".iqm")
 			char = os.path.basename(os.path.normpath(a.source))
 			material = f"models/wq3_players/{char}/{char}_{part}.tga"   # as in the .skin files
-			convert.convert(md3path, fit_in, fit_out, rest, out, material)
+			convert.convert(md3path, fit_in, fit_out, rest, out, material, a.level)
 			subprocess.run([sys.executable, "-I", os.path.join(HERE, "checkiqm.py"), out, md3path], check=True)
+		char = os.path.basename(os.path.normpath(a.source))
+		convert.convert_static(os.path.join(a.source, "head.md3"), os.path.join(a.out, "head.iqm"),
+			f"models/wq3_players/{char}/{char}_head.tga", a.level)
 
 
 if __name__ == "__main__":

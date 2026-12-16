@@ -5,7 +5,7 @@ usage: convert.py part.md3 fit.in fit.out rest_frame out.iqm material
 import sys
 import numpy as np
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
-import md3, iqm, fitio, prep
+import md3, iqm, fitio, prep, tessellate
 
 
 def tangents(pos, uv, nrm, tri):
@@ -38,8 +38,9 @@ def tag_rotation(axes):
     return np.stack([axes[..., 1, :], axes[..., 2, :], axes[..., 0, :]], axis=-1)  # columns
 
 
-def convert(md3path, fit_in, fit_out, rest, out, material):
-    """material is the texture of the mesh where no skin gives one, such as models/x/x_lower.tga."""
+def convert(md3path, fit_in, fit_out, rest, out, material, level=1):
+    """material is the texture of the mesh where no skin gives one, such as models/x/x_lower.tga.
+    level > 1 splits each triangle into level x level on a curved surface (tessellate.py)."""
     model = md3.read(md3path)
     surf = model['surfaces'][0]
     first, inv = prep.weld(surf['xyz'])
@@ -85,19 +86,50 @@ def convert(md3path, fit_in, fit_out, rest, out, material):
     idx[wts == 0] = 0
     pos = u[inv].astype(np.float64)
     nrm = surf['normal'][rest].astype(np.float64)
-    tan = tangents(pos, surf['st'].astype(np.float64), nrm, surf['tri'])
+    pos, nrm, st, idx, wts, tri = tessellate.tessellate(pos, nrm, surf['st'].astype(np.float64), idx, wts,
+                                                        surf['tri'], inv, level)
+    tan = tangents(pos, st, nrm, tri)
 
     xyz = surf['xyz']
     bounds = np.concatenate([xyz.min(1), xyz.max(1)], 1)
 
     size = iqm.write(out,
-                     meshes=[(surf['name'], material, 0, len(pos), 0, len(surf['tri']))],
-                     positions=pos, texcoords=surf['st'], normals=nrm, tangents=tan,
-                     blendindexes=idx, blendweights=wts, triangles=surf['tri'],
+                     meshes=[(surf['name'], material, 0, len(pos), 0, len(tri))],
+                     positions=pos, texcoords=st, normals=nrm, tangents=tan,
+                     blendindexes=idx, blendweights=wts, triangles=tri,
                      joints=joints, poses=poses,
                      anims=[('all', 0, nf, 20.0, 0)], bounds=bounds)
-    print(out, size, 'bytes,', nb, 'bones,', len(tagnames), 'tags,', nf, 'frames,', len(pos), 'vertices')
+    print(out, size, 'bytes,', nb, 'bones,', len(tagnames), 'tags,', nf, 'frames,', len(pos), 'vertices,', len(tri), 'triangles')
     return pivot
+
+
+def convert_static(md3path, out, material, level=1):
+    """An MD3 of one frame, such as a head, as an IQM whose vertices all hang on the root joint, with
+    one frame of animation, so that the game loads it as the other parts."""
+    model = md3.read(md3path)
+    assert model['nframes'] == 1 and not model['tagnames'], md3path
+    surf = model['surfaces'][0]
+    _, inv = prep.weld(surf['xyz'])
+    n = surf['xyz'].shape[1]
+    idx = np.zeros((n, 4), int)
+    wts = np.zeros((n, 4), int)
+    wts[:, 0] = 255
+    pos, nrm, st, idx, wts, tri = tessellate.tessellate(
+        surf['xyz'][0].astype(np.float64), surf['normal'][0].astype(np.float64),
+        surf['st'].astype(np.float64), idx, wts, surf['tri'], inv, level)
+    tan = tangents(pos, st, nrm, tri)
+    poses = np.zeros((1, 1, 8))
+    poses[:, :, 6] = 1
+    poses[:, :, 7] = 1
+    xyz = surf['xyz']
+    size = iqm.write(out,
+                     meshes=[(surf['name'], material, 0, len(pos), 0, len(tri))],
+                     positions=pos, texcoords=st, normals=nrm, tangents=tan,
+                     blendindexes=idx, blendweights=wts, triangles=tri,
+                     joints=[('root', -1, (0, 0, 0), (0, 0, 0, 1))], poses=poses,
+                     anims=[('all', 0, 1, 20.0, 0)],
+                     bounds=np.concatenate([xyz.min(1), xyz.max(1)], 1))
+    print(out, size, 'bytes,', len(pos), 'vertices,', len(tri), 'triangles')
 
 
 if __name__ == '__main__':
