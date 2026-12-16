@@ -691,6 +691,9 @@ static qboolean	G_ParseAnimationFile( const char *filename, hit_data_t *data ) {
 		return qfalse;
 	}
 
+	// running sideways has the frames of running, as in the cgame (CG_ParseAnimationFile)
+	animations[LEGS_RUN_SLIDE] = animations[LEGS_RUN];
+
 	// crouch backward animation
 	//memcpy(&animations[LEGS_BACKCR], &animations[LEGS_WALKCR], sizeof(animation_t));
 	//animations[LEGS_BACKCR].reversed = qtrue;
@@ -1117,21 +1120,20 @@ may include ANIM_TOGGLEBIT
 static void G_SetLerpFrameAnimation( lerpFrame_t *lf, int newAnimation) {
 	animation_t	*anim;
 
-	lf->animationNumber = newAnimation;
-	newAnimation &= ~ANIM_TOGGLEBIT;
-
-	if ( newAnimation < 0 || newAnimation >= MAX_TOTALANIMATIONS ) {
+	if ( newAnimation < 0 || ( newAnimation & ~ANIM_TOGGLEBIT ) >= MAX_TOTALANIMATIONS ) {
 		G_Error( "Server: Bad animation number: %i", newAnimation );
 	}
 
-	anim = &hit_data.animations[newAnimation ];
+	anim = &hit_data.animations[ newAnimation & ~ANIM_TOGGLEBIT ];
 	//G_Printf("%i %i %f\n", anim->firstFrame, anim->numFrames, anim->frameLerp);
 	//G_Printf("%i %i %f\n", hit_data[hit_data_num].animations[newAnimation].firstFrame,
 	//	hit_data[hit_data_num].animations[newAnimation].numFrames,
 	//	hit_data[hit_data_num].animations[newAnimation].frameLerp);
 
+	lf->animationTime = lf->frameTime + anim->initialLerp
+		- BG_LegsCycleStartIndex( lf, newAnimation, anim ) * anim->frameLerp;
+	lf->animationNumber = newAnimation;
 	lf->animation = anim;
-	lf->animationTime = lf->frameTime + anim->initialLerp;
 }
 
 /*

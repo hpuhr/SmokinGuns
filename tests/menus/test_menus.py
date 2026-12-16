@@ -741,6 +741,40 @@ def test_legs_follow_the_speed_of_the_player(client):
 		f"seconds:distance {listed}")
 
 
+def test_legs_keep_their_step_when_the_cycle_changes(client):
+	# Starting or stopping to strafe while running changes the legs from one cycle to another.
+	# 1.1 began the new cycle at its first frame, so the legs jumped. Now it goes on from the
+	# step that the old cycle was at (BG_LegsCycleStartIndex). cg_debugAnim 2 prints each new
+	# frame of the legs of the local player.
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	x, y, z, _ = viewpos(client)
+	client.cmd(f"setviewpos {x} {y} {z} 180")   # open ground ahead
+	client.cmd("cg_thirdPerson 1; cg_debugAnim 2")
+	start = len(client.log_text())
+	client.cmd("+forward")
+	for _ in range(5):
+		time.sleep(0.37)
+		client.cmd("+moveright")
+		time.sleep(0.37)
+		client.cmd("-moveright")
+	time.sleep(0.3)
+	client.cmd("-forward; cg_debugAnim 0")
+	time.sleep(0.5)
+	frames = [tuple(int(v) for v in m) for m in re.findall(
+		r"Legs: animation (\d+) frame (\d+) of (\d+) to (\d+)", client.log_text()[start:])]
+	changes = []
+	for (anim, frame, first, last), (new_anim, new_frame, new_first, new_last) in zip(frames, frames[1:]):
+		# running and running sideways have the same frames
+		if new_anim != anim and (first, last) == (new_first, new_last):
+			changes.append((frame, new_frame, first, last))
+	expect(len(changes) >= 6, f"the legs did not change between running and running sideways: {frames}")
+	# a slow software renderer may print every second frame
+	jumps = [(frame, new) for frame, new, first, last in changes if not 1 <= (new - frame) % (last - first + 1) <= 3]
+	expect(not jumps, f"at a change of cycle the legs jumped from one frame to another: {jumps} of {changes}")
+
+
 def test_particles_get_the_light_of_the_map(client):
 	# Daemon has no R_LightForPoint, so smoke and dust took a fixed grey everywhere. The cgame
 	# now reads the light grid of the map. On br_cobber a corner at -288 -288 is dark and the

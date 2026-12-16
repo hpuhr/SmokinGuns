@@ -3398,3 +3398,37 @@ float BG_LegsAnimSpeedScale( int legsAnim, const vec3_t velocity ) {
 	// slower than that, a sudden start leaves the legs in a slow frame; faster looks hurried
 	return scale < 0.25f ? 0.25f : scale > 1.25f ? 1.25f : scale;
 }
+
+// The legs cycles that start with the left foot behind the right one
+static bool BG_IsLegsCycle( int animation ) {
+	switch ( animation & ~ANIM_TOGGLEBIT ) {
+	case LEGS_WALK:
+	case LEGS_WALK_BACK:
+	case LEGS_RUN:
+	case LEGS_RUN_BACK:
+	case LEGS_RUN_SLIDE:
+	case LEGS_CROUCH_WALK:
+	case LEGS_CROUCH_BACK:
+		return true;
+	default:
+		return false;
+	}
+}
+
+/*
+When the legs change from one cycle to another, such as from running to running sideways, the new
+cycle goes on from the step that the old one was at, in place of its first frame. Returns how many
+frames of newAnim to skip.
+*/
+int BG_LegsCycleStartIndex( const lerpFrame_t *lf, int newAnimation, const animation_t *newAnim ) {
+	const animation_t *old = lf->animation;
+	if ( !old || !BG_IsLegsCycle( lf->animationNumber ) || !BG_IsLegsCycle( newAnimation )
+		|| old->numFrames <= 0 || newAnim->numFrames <= 0 ) {
+		return 0;
+	}
+	int n = newAnim->numFrames;
+	float pose = (float)( lf->frame - old->firstFrame ) / old->numFrames * n;
+	// the frame after that pose, in the direction that newAnim plays
+	int index = newAnim->reversed ? n - (int)ceilf( pose ) : (int)floorf( pose ) + 1;
+	return ( ( index % n ) + n ) % n;
+}

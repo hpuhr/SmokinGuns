@@ -938,6 +938,7 @@ typedef struct {
 void BG_ResetLerpFrameClock( lerpFrame_t *lf, int time );
 int BG_AdvanceLerpFrameClock( lerpFrame_t *lf, int time, float speedScale );
 float BG_LegsAnimSpeedScale( int legsAnim, const vec3_t velocity );
+int BG_LegsCycleStartIndex( const lerpFrame_t *lf, int newAnimation, const animation_t *newAnim );
 
 
 // flip the togglebit every time an animation

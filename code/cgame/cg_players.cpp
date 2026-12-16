@@ -1102,21 +1102,21 @@ may include ANIM_TOGGLEBIT
 static void CG_SetLerpFrameAnimation( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, int weapon) {
 	animation_t	*anim;
 
-	lf->animationNumber = newAnimation;
-	newAnimation &= ~ANIM_TOGGLEBIT;
-
-	if ( newAnimation < 0 || newAnimation >= MAX_TOTALANIMATIONS ) {
+	if ( newAnimation < 0 || ( newAnimation & ~ANIM_TOGGLEBIT ) >= MAX_TOTALANIMATIONS ) {
 		CG_Error( "Bad animation number: %i", newAnimation );
 	}
 
 	if(weapon) {
-		anim = &bg_weaponlist[weapon].animations[ newAnimation ];
+		anim = &bg_weaponlist[weapon].animations[ newAnimation & ~ANIM_TOGGLEBIT ];
 	} else {
-		anim = &ci->animations[ newAnimation ];
+		anim = &ci->animations[ newAnimation & ~ANIM_TOGGLEBIT ];
 	}
 
+	lf->animationTime = lf->frameTime + anim->initialLerp
+		- ( weapon ? 0 : BG_LegsCycleStartIndex( lf, newAnimation, anim ) * anim->frameLerp );
+	lf->animationNumber = newAnimation;
+	newAnimation &= ~ANIM_TOGGLEBIT;
 	lf->animation = anim;
-	lf->animationTime = lf->frameTime + anim->initialLerp;
 
 	if(weapon && !anim->initialLerp &&
 		(cg.weapon != cg.weaponold || cg.weapon == WP_GATLING)){
@@ -1266,6 +1266,13 @@ static void CG_PlayerAnimation( centity_t *cent, int16_t *legsOld, int16_t *legs
 		CG_RunLerpFrame( ci, &cent->pe.legs, cent->currentState.legsAnim, legsSpeedScale, 0);
 	}
 
+	static int debugLegsFrame = -1;
+	if ( cg_debugAnim.integer == 2 && clientNum == cg.snap->ps.clientNum && debugLegsFrame != cent->pe.legs.frame ) {
+		const animation_t *anim = cent->pe.legs.animation;
+		debugLegsFrame = cent->pe.legs.frame;
+		CG_Printf( "Legs: animation %i frame %i of %i to %i\n", cent->pe.legs.animationNumber & ~ANIM_TOGGLEBIT,
+			cent->pe.legs.frame, anim->firstFrame, anim->firstFrame + anim->numFrames - 1 );
+	}
 	*legsOld = cent->pe.legs.oldFrame;
 	*legs = cent->pe.legs.frame;
 	*legsBackLerp = cent->pe.legs.backlerp;
