@@ -26,11 +26,10 @@ The port is playable but not complete. The menus work, and all game modes run wi
 
 ## Build
 
-1. Clone Daemon next to this repository. Check out the last `master` commit before `sgpx_2`. Nobody recorded which commit slipher used, so this commit is a guess that works.
+1. Clone the engine next to this repository. The port builds with the `sg-fixes` branch of [hpuhr/Daemon](https://github.com/hpuhr/Daemon): upstream Daemon at commit `71521e0a`, the last `master` commit before `sgpx_2`, plus the engine fixes that the port needs. Nobody recorded which commit slipher used, so this base is a guess that works. [CONTRIBUTING.md](CONTRIBUTING.md) explains the repositories and the branch.
 
 	```sh
-	git clone https://github.com/DaemonEngine/Daemon.git ../smoking_guns_daemon
-	git -C ../smoking_guns_daemon checkout 71521e0a
+	git clone -b sg-fixes https://github.com/hpuhr/Daemon.git ../smoking_guns_daemon
 	git -C ../smoking_guns_daemon submodule update --init --recursive
 	```
 
@@ -103,7 +102,7 @@ The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` ma
 - Port thread on the Unvanquished forum: https://forums.unvanquished.net/viewtopic.php?t=2618
 - slipher's repository: https://github.com/slipher/SmokinGuns
 - Official Smokin' Guns repository: https://github.com/smokin-guns/SmokinGuns
-- Daemon engine: https://github.com/DaemonEngine/Daemon
+- Daemon engine: https://github.com/DaemonEngine/Daemon, and the fork the port builds with: https://github.com/hpuhr/Daemon (branch `sg-fixes`)
 
 ## License
 
