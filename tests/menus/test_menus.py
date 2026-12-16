@@ -691,6 +691,56 @@ def test_skeletal_players_look_like_md3(client):
 		f"lies, against {shown:.1f} between the corpse and the floor")
 
 
+def viewpos(client):
+	"""The view position, and the game time in seconds."""
+	start = len(client.log_text())
+	client.cmd("viewpos")
+	match = client.wait_log(r"\(([-\d.]+) ([-\d.]+) ([-\d.]+)\) : \([-\d. ]+\) at (\d+)", start=start)
+	x, y, z, at = match.groups()
+	return float(x), float(y), float(z), int(at) / 1000
+
+
+def test_legs_follow_the_speed_of_the_player(client):
+	# The legs animation plays at the speed that the player moves at (BG_LegsAnimSpeedScale). A
+	# player who runs into a wall stands still, so the run cycle of 0.7 s plays at a quarter of
+	# its speed: 0.7 s after a picture, the legs are not back in the same pose. Game time runs
+	# slow, and viewpos tells it around each picture.
+	from PIL import Image, ImageChops
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	client.cmd("cg_draw2D 0; cg_drawGun 0; cg_thirdPerson 1; con_notifytime 0")   # no viewpos text
+	x, y, z, _ = viewpos(client)
+	client.cmd(f"setviewpos {x} {y} {z} 90")   # a wall stops the player after 30 units
+	client.cmd("+forward")
+	time.sleep(2)
+	x, y, z, _ = viewpos(client)
+	client.cmd(f'cg_flyView "{x + 70} {y - 10} {z} 15 180"')   # beside the player
+	client.cmd("timescale 0.05")
+	time.sleep(1)
+	shots = []
+	while not shots or shots[-1][0] - shots[0][0] < 0.9:
+		before = viewpos(client)[3]
+		path = os.path.join(SHOTS, f"legs_{len(shots)}.png")
+		client.screenshot(path)
+		shots.append(((before + viewpos(client)[3]) / 2, Image.open(path).convert("RGB")))
+	client.cmd("-forward; timescale 1; r_drawentities 0")
+	time.sleep(1)
+	empty = Image.open(client.screenshot(os.path.join(SHOTS, "legs_empty.png"))).convert("RGB")
+	first = shots[0][1]
+	box = ImageChops.difference(first, empty).point(lambda v: 255 if v > 20 else 0).getbbox()
+	expect(box is not None, "the player is not in the picture")
+	changes = [(at - shots[0][0], mean_difference(first.crop(box), shot.crop(box))) for at, shot in shots]
+	# a picture takes some 0.07 s of game time, so look around the end of the cycle
+	cycle = min(d for at, d in changes if 0.6 <= at <= 0.8)
+	most = max(d for at, d in changes if at < 0.6)
+	listed = ", ".join(f"{at:.2f}:{d:.1f}" for at, d in changes)
+	expect(most > 3, f"the legs barely move against the wall: {most:.1f} of 255; {listed}")
+	expect(cycle > most * 0.65, f"the legs run at full speed against the wall: 0.6 to 0.8 s after the "
+		f"first picture they come back to {cycle:.1f} from its pose, and were {most:.1f} away before; "
+		f"seconds:distance {listed}")
+
+
 def test_particles_get_the_light_of_the_map(client):
 	# Daemon has no R_LightForPoint, so smoke and dust took a fixed grey everywhere. The cgame
 	# now reads the light grid of the map. On br_cobber a corner at -288 -288 is dark and the

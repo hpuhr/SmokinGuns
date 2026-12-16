@@ -1143,6 +1143,7 @@ cg.time should be between oldFrameTime and frameTime after exit
 ===============
 */
 void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float speedScale, int weapon) {
+	const int time = BG_AdvanceLerpFrameClock( lf, cg.time, speedScale );
 	int			f, numFrames;
 	animation_t	*anim;
 
@@ -1159,7 +1160,7 @@ void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float
 
 	// if we have passed the current frame, move it to
 	// oldFrame and calculate a new frame
-	if ( cg.time >= lf->frameTime ) {
+	if ( time >= lf->frameTime ) {
 		lf->oldFrame = lf->frame;
 		lf->oldFrameTime = lf->frameTime;
 
@@ -1168,13 +1169,12 @@ void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float
 		if ( !anim->frameLerp ) {
 			return;		// shouldn't happen
 		}
-		if ( cg.time < lf->animationTime ) {
+		if ( time < lf->animationTime ) {
 			lf->frameTime = lf->animationTime;		// initial lerp
 		} else {
 			lf->frameTime = lf->oldFrameTime + anim->frameLerp;
 		}
 		f = ( lf->frameTime - lf->animationTime ) / anim->frameLerp;
-		f *= speedScale;		// adjust for haste, etc
 
 		numFrames = anim->numFrames;
 		if (anim->flipflop) {
@@ -1189,7 +1189,7 @@ void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float
 				f = numFrames - 1;
 				// the animation is stuck at the end, so it
 				// can immediately transition to another sequence
-				lf->frameTime = cg.time;
+				lf->frameTime = time;
 			}
 		}
 		if ( anim->reversed ) {
@@ -1201,26 +1201,26 @@ void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float
 		else {
 			lf->frame = anim->firstFrame + f;
 		}
-		if ( cg.time > lf->frameTime ) {
-			lf->frameTime = cg.time;
+		if ( time > lf->frameTime ) {
+			lf->frameTime = time;
 			if ( cg_debugAnim.integer ) {
 				CG_Printf( "Clamp lf->frameTime\n");
 			}
 		}
 	}
 
-	if ( lf->frameTime > cg.time + 200 ) {
-		lf->frameTime = cg.time;
+	if ( lf->frameTime > time + 200 ) {
+		lf->frameTime = time;
 	}
 
-	if ( lf->oldFrameTime > cg.time ) {
-		lf->oldFrameTime = cg.time;
+	if ( lf->oldFrameTime > time ) {
+		lf->oldFrameTime = time;
 	}
 	// calculate current lerp value
 	if ( lf->frameTime == lf->oldFrameTime ) {
 		lf->backlerp = 0;
 	} else {
-		lf->backlerp = 1.0 - (float)( cg.time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime );
+		lf->backlerp = 1.0 - (float)( time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime );
 	}
 }
 
@@ -1232,6 +1232,7 @@ CG_ClearLerpFrame
 */
 void CG_ClearLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int animationNumber ) {
 	lf->frameTime = lf->oldFrameTime = cg.time;
+	BG_ResetLerpFrameClock( lf, cg.time );
 	CG_SetLerpFrameAnimation( ci, lf, animationNumber, 0);
 	lf->oldFrame = lf->frame = lf->animation->firstFrame;
 }
@@ -1247,6 +1248,7 @@ static void CG_PlayerAnimation( centity_t *cent, int16_t *legsOld, int16_t *legs
 	clientInfo_t	*ci;
 	int				clientNum;
 	const float		speedScale = 1.0f;
+	const float		legsSpeedScale = BG_LegsAnimSpeedScale( cent->currentState.legsAnim, cent->currentState.pos.trDelta );
 
 	clientNum = cent->currentState.clientNum;
 
@@ -1261,7 +1263,7 @@ static void CG_PlayerAnimation( centity_t *cent, int16_t *legsOld, int16_t *legs
 	if ( cent->pe.legs.yawing && ( cent->currentState.legsAnim & ~ANIM_TOGGLEBIT ) == LEGS_IDLE ) {
 		CG_RunLerpFrame( ci, &cent->pe.legs, LEGS_TURN, speedScale, 0);
 	} else {
-		CG_RunLerpFrame( ci, &cent->pe.legs, cent->currentState.legsAnim, speedScale, 0);
+		CG_RunLerpFrame( ci, &cent->pe.legs, cent->currentState.legsAnim, legsSpeedScale, 0);
 	}
 
 	*legsOld = cent->pe.legs.oldFrame;

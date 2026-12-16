@@ -3343,3 +3343,58 @@ void GetNetcodeTables(NetcodeTable& playerStateTable, int& playerStateSize) {
 	playerStateSize = sizeof(playerState_t);
 }
 }
+
+
+void BG_ResetLerpFrameClock( lerpFrame_t *lf, int time ) {
+	lf->clock = lf->clockGameTime = time;
+	lf->clockFraction = 0.0f;
+}
+
+/*
+Move the clock of an animation on to the game time, at speedScale times the speed of the game, and
+return the time on it.
+*/
+int BG_AdvanceLerpFrameClock( lerpFrame_t *lf, int time, float speedScale ) {
+	if ( !lf->clockGameTime || time < lf->clockGameTime ) {
+		BG_ResetLerpFrameClock( lf, time );
+	}
+	lf->clockFraction += ( time - lf->clockGameTime ) * speedScale;
+	int whole = (int)lf->clockFraction;
+	lf->clock += whole;
+	lf->clockFraction -= whole;
+	lf->clockGameTime = time;
+	return lf->clock;
+}
+
+/*
+How fast the legs animation plays, so that the steps follow the speed of the player: 1 at the
+speed of pmove for that animation with the default g_speed, less when walls, reloading, water or
+starting to run hold the player back. The cgame and the server both use it, so the hit cylinders
+step with the legs that players see.
+*/
+float BG_LegsAnimSpeedScale( int legsAnim, const vec3_t velocity ) {
+	const float run = 200.0f;   // the default g_speed
+	float full;
+	switch ( legsAnim & ~ANIM_TOGGLEBIT ) {
+	case LEGS_RUN:
+	case LEGS_RUN_BACK:
+	case LEGS_RUN_SLIDE:
+	case LEGS_SLIDE_LEFT:
+	case LEGS_SLIDE_RIGHT:
+		full = run;
+		break;
+	case LEGS_WALK:
+	case LEGS_WALK_BACK:
+		full = run * 64 / 127;   // the client moves at 64 of 127 when walking
+		break;
+	case LEGS_CROUCH_WALK:
+	case LEGS_CROUCH_BACK:
+		full = run * 0.5f;   // pm_duckScale
+		break;
+	default:
+		return 1.0f;
+	}
+	float scale = sqrtf( velocity[0] * velocity[0] + velocity[1] * velocity[1] ) / full;
+	// slower than that, a sudden start leaves the legs in a slow frame; faster looks hurried
+	return scale < 0.25f ? 0.25f : scale > 1.25f ? 1.25f : scale;
+}
