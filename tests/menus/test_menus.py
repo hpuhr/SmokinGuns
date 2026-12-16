@@ -637,8 +637,9 @@ def corpse_shot(client, path):
 	client.wait_menu("main")
 	client.cmd("devmap dm_fort")
 	in_game(client)
-	# In first person the cgame hides the torso and head of the local player, also its corpse
-	client.cmd("cg_draw2D 0; cg_drawGun 0; cg_thirdPerson 1")
+	# In first person the cgame hides the torso and head of the local player, also its corpse.
+	# The kill message would show in one picture and not in the other.
+	client.cmd("cg_draw2D 0; cg_drawGun 0; cg_thirdPerson 1; con_notifytime 0")
 	time.sleep(1)
 	client.cmd("kill")
 	time.sleep(2.5)   # the dead player lies still after the death animation
