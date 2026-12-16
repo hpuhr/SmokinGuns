@@ -80,14 +80,14 @@ static void CG_SizeDown_f (void) {
 =============
 CG_Viewpos_f
 
-Debugging command to print the current position
+Debugging command to print the current position, and the game time
 =============
 */
 static void CG_Viewpos_f (void) {
-	CG_Printf ("(%f %f %f) : (%f %f %f)\n", cg.refdef.vieworg[0],
+	CG_Printf ("(%f %f %f) : (%f %f %f) at %d\n", cg.refdef.vieworg[0],
 		cg.refdef.vieworg[1], cg.refdef.vieworg[2],
 		cg.refdefViewAngles[0], cg.refdefViewAngles[1],
-		cg.refdefViewAngles[2]);
+		cg.refdefViewAngles[2], cg.time);
 }
 
 

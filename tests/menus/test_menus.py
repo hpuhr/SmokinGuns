@@ -627,6 +627,158 @@ def test_surfaces_flagged_nodraw_are_drawn(client):
 	expect(change > 15, f"the door of dm_steamboat is not drawn: hiding entities changed the doorway by {change:.1f} of 255")
 
 
+PLAYER_IQM = os.path.join(REPO, "pkg", "smokinguns", "sgpx_src.dpkdir", "models", "wq3_players", "wq_male1", "lower.iqm")
+
+
+def corpse_shot(client, path):
+	"""On dm_fort, kill the player at the spawn point and take a picture of the corpse from above,
+	and one without entities. Return the console text of listModels and the two pictures."""
+	from PIL import Image
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	# In first person the cgame hides the torso and head of the local player, also its corpse.
+	# The kill message would show in one picture and not in the other.
+	client.cmd("cg_draw2D 0; cg_drawGun 0; cg_thirdPerson 1; con_notifytime 0")
+	time.sleep(1)
+	client.cmd("kill")
+	time.sleep(2.5)   # the dead player lies still after the death animation
+	client.cmd('cg_flyView "-1030 -2264 25 50 0"')   # the spawn point is at -984 -2264
+	time.sleep(0.7)
+	client.screenshot(path)
+	client.cmd("r_drawentities 0")
+	time.sleep(0.7)
+	empty = path.replace(".png", "_empty.png")
+	client.screenshot(empty)
+	start = len(client.log_text())
+	client.cmd("listModels")
+	client.wait_log(r"total models", start=start)
+	return client.log_text()[start:], Image.open(path).convert("RGB"), Image.open(empty).convert("RGB")
+
+
+def mean_difference(a, b):
+	"""Mean of the largest channel difference of two pictures, from 0 to 255."""
+	from PIL import ImageChops
+	diff = ImageChops.difference(a, b)
+	return sum(max(p) for p in diff.get_flattened_data()) / (diff.width * diff.height)
+
+
+@client_args(requires=PLAYER_IQM)
+def test_skeletal_players_look_like_md3(client):
+	# tools/skeletal/md3toiqm.py makes skeletal IQM copies of the MD3 parts of the player models,
+	# with the same frames and tags, and rounder shapes. The cgame draws them where they exist,
+	# unless cg_skeletalPlayers is off. A corpse rests in one frame, so it looks much the same
+	# either way.
+	from PIL import ImageChops
+	shots = {}
+	for skeletal in ("1", "0"):
+		path = os.path.join(SHOTS, f"corpse_skeletal_{skeletal}.png")
+		if skeletal == "1":
+			models, shot, empty = corpse_shot(client, path)
+		else:
+			with Client("-set", "cg_skeletalPlayers", "0", name="md3") as md3_client:
+				models, shot, empty = corpse_shot(md3_client, path)
+		part = "iqm" if skeletal == "1" else "md3"
+		for name in ("lower", "upper", "head"):
+			expect(f"wq_male1/{name}.{part}" in models, f"with cg_skeletalPlayers {skeletal}, {name}.{part} is not loaded")
+		shots[skeletal] = (shot, empty)
+	# The outline of the corpse and of the guns that it dropped: where a picture differs from the
+	# one without entities. The rounder skeletal model changes the pixels, but hardly the outline,
+	# which moves away when a part plays the wrong frames (an overlap of 0.14 for 30 frames off).
+	outline = {k: ImageChops.difference(shot, empty).convert("L").point(lambda v: 255 if v > 20 else 0)
+		for k, (shot, empty) in shots.items()}
+	shown = sum(1 for v in outline["1"].get_flattened_data() if v) / (outline["1"].width * outline["1"].height)
+	expect(shown > 0.005, f"the corpse is not in the picture: {shown:.3%} of it")
+	both = ImageChops.logical_and(outline["1"].convert("1"), outline["0"].convert("1"))
+	either = ImageChops.logical_or(outline["1"].convert("1"), outline["0"].convert("1"))
+	overlap = sum(1 for v in both.get_flattened_data() if v) / max(1, sum(1 for v in either.get_flattened_data() if v))
+	expect(overlap > 0.6, f"the corpse lies differently with the skeletal model: its outlines overlap by {overlap:.2f}")
+
+
+def viewpos(client):
+	"""The view position, and the game time in seconds."""
+	start = len(client.log_text())
+	client.cmd("viewpos")
+	match = client.wait_log(r"\(([-\d.]+) ([-\d.]+) ([-\d.]+)\) : \([-\d. ]+\) at (\d+)", start=start)
+	x, y, z, at = match.groups()
+	return float(x), float(y), float(z), int(at) / 1000
+
+
+def test_legs_follow_the_speed_of_the_player(client):
+	# The legs animation plays at the speed that the player moves at (BG_LegsAnimSpeedScale). A
+	# player who runs into a wall stands still, so the run cycle of 0.7 s plays at a quarter of
+	# its speed: 0.7 s after a picture, the legs are not back in the same pose. Game time runs
+	# slow, and viewpos tells it around each picture.
+	from PIL import Image, ImageChops
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	client.cmd("cg_draw2D 0; cg_drawGun 0; cg_thirdPerson 1; con_notifytime 0")   # no viewpos text
+	x, y, z, _ = viewpos(client)
+	client.cmd(f"setviewpos {x} {y} {z} 90")   # a wall stops the player after 30 units
+	client.cmd("+forward")
+	time.sleep(2)
+	x, y, z, _ = viewpos(client)
+	client.cmd(f'cg_flyView "{x + 70} {y - 10} {z} 15 180"')   # beside the player
+	client.cmd("timescale 0.05")
+	time.sleep(1)
+	shots = []
+	while not shots or shots[-1][0] - shots[0][0] < 0.9:
+		before = viewpos(client)[3]
+		path = os.path.join(SHOTS, f"legs_{len(shots)}.png")
+		client.screenshot(path)
+		shots.append(((before + viewpos(client)[3]) / 2, Image.open(path).convert("RGB")))
+	client.cmd("-forward; timescale 1; r_drawentities 0")
+	time.sleep(1)
+	empty = Image.open(client.screenshot(os.path.join(SHOTS, "legs_empty.png"))).convert("RGB")
+	first = shots[0][1]
+	box = ImageChops.difference(first, empty).point(lambda v: 255 if v > 20 else 0).getbbox()
+	expect(box is not None, "the player is not in the picture")
+	changes = [(at - shots[0][0], mean_difference(first.crop(box), shot.crop(box))) for at, shot in shots]
+	# a picture takes some 0.07 s of game time, so look around the end of the cycle
+	cycle = min(d for at, d in changes if 0.6 <= at <= 0.8)
+	most = max(d for at, d in changes if at < 0.6)
+	listed = ", ".join(f"{at:.2f}:{d:.1f}" for at, d in changes)
+	expect(most > 3, f"the legs barely move against the wall: {most:.1f} of 255; {listed}")
+	expect(cycle > most * 0.65, f"the legs run at full speed against the wall: 0.6 to 0.8 s after the "
+		f"first picture they come back to {cycle:.1f} from its pose, and were {most:.1f} away before; "
+		f"seconds:distance {listed}")
+
+
+def test_legs_keep_their_step_when_the_cycle_changes(client):
+	# Starting or stopping to strafe while running changes the legs from one cycle to another.
+	# 1.1 began the new cycle at its first frame, so the legs jumped. Now it goes on from the
+	# step that the old cycle was at (BG_LegsCycleStartIndex). cg_debugAnim 2 prints each new
+	# frame of the legs of the local player.
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	x, y, z, _ = viewpos(client)
+	client.cmd(f"setviewpos {x} {y} {z} 180")   # open ground ahead
+	client.cmd("cg_thirdPerson 1; cg_debugAnim 2")
+	start = len(client.log_text())
+	client.cmd("+forward")
+	for _ in range(5):
+		time.sleep(0.37)
+		client.cmd("+moveright")
+		time.sleep(0.37)
+		client.cmd("-moveright")
+	time.sleep(0.3)
+	client.cmd("-forward; cg_debugAnim 0")
+	time.sleep(0.5)
+	frames = [tuple(int(v) for v in m) for m in re.findall(
+		r"Legs: animation (\d+) frame (\d+) of (\d+) to (\d+)", client.log_text()[start:])]
+	changes = []
+	for (anim, frame, first, last), (new_anim, new_frame, new_first, new_last) in zip(frames, frames[1:]):
+		# running and running sideways have the same frames
+		if new_anim != anim and (first, last) == (new_first, new_last):
+			changes.append((frame, new_frame, first, last))
+	expect(len(changes) >= 6, f"the legs did not change between running and running sideways: {frames}")
+	# a slow software renderer may print every second frame
+	jumps = [(frame, new) for frame, new, first, last in changes if not 1 <= (new - frame) % (last - first + 1) <= 3]
+	expect(not jumps, f"at a change of cycle the legs jumped from one frame to another: {jumps} of {changes}")
+
+
 def test_particles_get_the_light_of_the_map(client):
 	# Daemon has no R_LightForPoint, so smoke and dust took a fixed grey everywhere. The cgame
 	# now reads the light grid of the map. On br_cobber a corner at -288 -288 is dark and the

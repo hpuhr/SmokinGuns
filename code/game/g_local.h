@@ -75,27 +75,6 @@ typedef enum {
 //============================================================================
 
 //g_sg_utils
-//copied definitions of cgame for better player-hit-detection
-typedef struct {
-	int			oldFrame;
-	int			oldFrameTime;		// time when ->oldFrame was exactly on
-
-	int			frame;
-	int			frameTime;			// time when ->frame will be exactly on
-
-	float		backlerp;
-
-	float		yawAngle;
-	qboolean	yawing;
-	float		pitchAngle;
-	qboolean	pitching;
-
-	int			animationNumber;	// may include ANIM_TOGGLEBIT
-	animation_t	*animation;
-	int			animationTime;		// time when the first frame of the animation will be exact
-
-	int	weaponAnim;
-} lerpFrame_t;
 
 typedef struct gentity_s gentity_t;
 typedef struct gclient_s gclient_t;

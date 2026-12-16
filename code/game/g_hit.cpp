@@ -691,6 +691,9 @@ static qboolean	G_ParseAnimationFile( const char *filename, hit_data_t *data ) {
 		return qfalse;
 	}
 
+	// running sideways has the frames of running, as in the cgame (CG_ParseAnimationFile)
+	animations[LEGS_RUN_SLIDE] = animations[LEGS_RUN];
+
 	// crouch backward animation
 	//memcpy(&animations[LEGS_BACKCR], &animations[LEGS_WALKCR], sizeof(animation_t));
 	//animations[LEGS_BACKCR].reversed = qtrue;
@@ -1117,21 +1120,20 @@ may include ANIM_TOGGLEBIT
 static void G_SetLerpFrameAnimation( lerpFrame_t *lf, int newAnimation) {
 	animation_t	*anim;
 
-	lf->animationNumber = newAnimation;
-	newAnimation &= ~ANIM_TOGGLEBIT;
-
-	if ( newAnimation < 0 || newAnimation >= MAX_TOTALANIMATIONS ) {
+	if ( newAnimation < 0 || ( newAnimation & ~ANIM_TOGGLEBIT ) >= MAX_TOTALANIMATIONS ) {
 		G_Error( "Server: Bad animation number: %i", newAnimation );
 	}
 
-	anim = &hit_data.animations[newAnimation ];
+	anim = &hit_data.animations[ newAnimation & ~ANIM_TOGGLEBIT ];
 	//G_Printf("%i %i %f\n", anim->firstFrame, anim->numFrames, anim->frameLerp);
 	//G_Printf("%i %i %f\n", hit_data[hit_data_num].animations[newAnimation].firstFrame,
 	//	hit_data[hit_data_num].animations[newAnimation].numFrames,
 	//	hit_data[hit_data_num].animations[newAnimation].frameLerp);
 
+	lf->animationTime = lf->frameTime + anim->initialLerp
+		- BG_LegsCycleStartIndex( lf, newAnimation, anim ) * anim->frameLerp;
+	lf->animationNumber = newAnimation;
 	lf->animation = anim;
-	lf->animationTime = lf->frameTime + anim->initialLerp;
 }
 
 /*
@@ -1141,6 +1143,7 @@ G_ClearLerpFrame
 */
 void G_ClearLerpFrame( lerpFrame_t *lf, int animationNumber) {
 	lf->frameTime = lf->oldFrameTime = level.time;
+	BG_ResetLerpFrameClock( lf, level.time );
 	G_SetLerpFrameAnimation( lf, animationNumber);
 	lf->oldFrame = lf->frame = lf->animation->firstFrame;
 }
@@ -1154,6 +1157,7 @@ level.time should be between oldFrameTime and frameTime after exit
 ===============
 */
 void G_RunLerpFrame( lerpFrame_t *lf, int newAnimation, float speedScale) {
+	const int time = BG_AdvanceLerpFrameClock( lf, level.time, speedScale );
 	int			f, numFrames;
 	animation_t	*anim;
 	qboolean	newanim = qfalse;
@@ -1166,7 +1170,7 @@ void G_RunLerpFrame( lerpFrame_t *lf, int newAnimation, float speedScale) {
 
 	// if we have passed the current frame, move it to
 	// oldFrame and calculate a new frame
-	if ( level.time >= lf->frameTime ) {
+	if ( time >= lf->frameTime ) {
 		lf->oldFrame = lf->frame;
 		lf->oldFrameTime = lf->frameTime;
 
@@ -1177,13 +1181,12 @@ void G_RunLerpFrame( lerpFrame_t *lf, int newAnimation, float speedScale) {
 			return;		// shouldn't happen
 		}
 
-		if ( level.time < lf->animationTime ) {
+		if ( time < lf->animationTime ) {
 			lf->frameTime = lf->animationTime;		// initial lerp
 		} else {
 			lf->frameTime = lf->oldFrameTime + anim->frameLerp;
 		}
 		f = ( lf->frameTime - lf->animationTime ) / anim->frameLerp;
-		f *= speedScale;		// adjust for haste, etc
 
 		numFrames = anim->numFrames;
 		if (anim->flipflop) {
@@ -1198,7 +1201,7 @@ void G_RunLerpFrame( lerpFrame_t *lf, int newAnimation, float speedScale) {
 				f = numFrames - 1;
 				// the animation is stuck at the end, so it
 				// can immediately transition to another sequence
-				lf->frameTime = level.time;
+				lf->frameTime = time;
 			}
 		}
 		if ( anim->reversed ) {
@@ -1210,23 +1213,23 @@ void G_RunLerpFrame( lerpFrame_t *lf, int newAnimation, float speedScale) {
 		else {
 			lf->frame = anim->firstFrame + f;
 		}
-		if ( level.time > lf->frameTime ) {
-			lf->frameTime = level.time;
+		if ( time > lf->frameTime ) {
+			lf->frameTime = time;
 		}
 	}
 
-	if ( lf->frameTime > level.time + 200 ) {
-		lf->frameTime = level.time;
+	if ( lf->frameTime > time + 200 ) {
+		lf->frameTime = time;
 	}
 
-	if ( lf->oldFrameTime > level.time ) {
-		lf->oldFrameTime = level.time;
+	if ( lf->oldFrameTime > time ) {
+		lf->oldFrameTime = time;
 	}
 	// calculate current lerp value
 	if ( lf->frameTime == lf->oldFrameTime ) {
 		lf->backlerp = 0;
 	} else {
-		lf->backlerp = 1.0 - (float)( level.time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime );
+		lf->backlerp = 1.0 - (float)( time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime );
 	}
 }
 

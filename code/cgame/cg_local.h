@@ -155,28 +155,7 @@ typedef enum {
 // because corpses after respawn are outside the normal
 // client numbering range
 
-// when changing animation, set animationTime to frameTime + lerping time
-// The current lerp will finish out, then it will lerp to the new animation
-typedef struct {
-	int			oldFrame;
-	int			oldFrameTime;		// time when ->oldFrame was exactly on
-
-	int			frame;
-	int			frameTime;			// time when ->frame will be exactly on
-
-	float		backlerp;
-
-	float		yawAngle;
-	qboolean	yawing;
-	float		pitchAngle;
-	qboolean	pitching;
-
-	int			animationNumber;	// may include ANIM_TOGGLEBIT
-	animation_t	*animation;
-	int			animationTime;		// time when the first frame of the animation will be exact
-
-	int	weaponAnim;
-} lerpFrame_t;
+// lerpFrame_t is in bg_public.h
 
 
 typedef struct {
@@ -1632,6 +1611,7 @@ void CG_Turret( centity_t *cent );
 void CG_Fly( centity_t *cent);
 void CG_Player( centity_t *cent );
 void CG_ResetPlayerEntity( centity_t *cent );
+void CG_AnimateSkeletalModel( refEntity_t *ent );
 void CG_AddRefEntityWithPowerups( refEntity_t *ent, entityState_t *state, int team );
 void CG_NewClientInfo( int clientNum );
 sfxHandle_t	CG_CustomSound( int clientNum, const char *soundName );

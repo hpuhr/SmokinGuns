@@ -3343,3 +3343,92 @@ void GetNetcodeTables(NetcodeTable& playerStateTable, int& playerStateSize) {
 	playerStateSize = sizeof(playerState_t);
 }
 }
+
+
+void BG_ResetLerpFrameClock( lerpFrame_t *lf, int time ) {
+	lf->clock = lf->clockGameTime = time;
+	lf->clockFraction = 0.0f;
+}
+
+/*
+Move the clock of an animation on to the game time, at speedScale times the speed of the game, and
+return the time on it.
+*/
+int BG_AdvanceLerpFrameClock( lerpFrame_t *lf, int time, float speedScale ) {
+	if ( !lf->clockGameTime || time < lf->clockGameTime ) {
+		BG_ResetLerpFrameClock( lf, time );
+	}
+	lf->clockFraction += ( time - lf->clockGameTime ) * speedScale;
+	int whole = (int)lf->clockFraction;
+	lf->clock += whole;
+	lf->clockFraction -= whole;
+	lf->clockGameTime = time;
+	return lf->clock;
+}
+
+/*
+How fast the legs animation plays, so that the steps follow the speed of the player: 1 at the
+speed of pmove for that animation with the default g_speed, less when walls, reloading, water or
+starting to run hold the player back. The cgame and the server both use it, so the hit cylinders
+step with the legs that players see.
+*/
+float BG_LegsAnimSpeedScale( int legsAnim, const vec3_t velocity ) {
+	const float run = 200.0f;   // the default g_speed
+	float full;
+	switch ( legsAnim & ~ANIM_TOGGLEBIT ) {
+	case LEGS_RUN:
+	case LEGS_RUN_BACK:
+	case LEGS_RUN_SLIDE:
+	case LEGS_SLIDE_LEFT:
+	case LEGS_SLIDE_RIGHT:
+		full = run;
+		break;
+	case LEGS_WALK:
+	case LEGS_WALK_BACK:
+		full = run * 64 / 127;   // the client moves at 64 of 127 when walking
+		break;
+	case LEGS_CROUCH_WALK:
+	case LEGS_CROUCH_BACK:
+		full = run * 0.5f;   // pm_duckScale
+		break;
+	default:
+		return 1.0f;
+	}
+	float scale = sqrtf( velocity[0] * velocity[0] + velocity[1] * velocity[1] ) / full;
+	// slower than that, a sudden start leaves the legs in a slow frame; faster looks hurried
+	return scale < 0.25f ? 0.25f : scale > 1.25f ? 1.25f : scale;
+}
+
+// The legs cycles that start with the left foot behind the right one
+static bool BG_IsLegsCycle( int animation ) {
+	switch ( animation & ~ANIM_TOGGLEBIT ) {
+	case LEGS_WALK:
+	case LEGS_WALK_BACK:
+	case LEGS_RUN:
+	case LEGS_RUN_BACK:
+	case LEGS_RUN_SLIDE:
+	case LEGS_CROUCH_WALK:
+	case LEGS_CROUCH_BACK:
+		return true;
+	default:
+		return false;
+	}
+}
+
+/*
+When the legs change from one cycle to another, such as from running to running sideways, the new
+cycle goes on from the step that the old one was at, in place of its first frame. Returns how many
+frames of newAnim to skip.
+*/
+int BG_LegsCycleStartIndex( const lerpFrame_t *lf, int newAnimation, const animation_t *newAnim ) {
+	const animation_t *old = lf->animation;
+	if ( !old || !BG_IsLegsCycle( lf->animationNumber ) || !BG_IsLegsCycle( newAnimation )
+		|| old->numFrames <= 0 || newAnim->numFrames <= 0 ) {
+		return 0;
+	}
+	int n = newAnim->numFrames;
+	float pose = (float)( lf->frame - old->firstFrame ) / old->numFrames * n;
+	// the frame after that pose, in the direction that newAnim plays
+	int index = newAnim->reversed ? n - (int)ceilf( pose ) : (int)floorf( pose ) + 1;
+	return ( ( index % n ) + n ) % n;
+}

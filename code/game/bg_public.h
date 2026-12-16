@@ -906,6 +906,40 @@ typedef struct animation_s {
 	int		flipflop;			// true if animation should flipflop back to base
 } animation_t;
 
+// when changing animation, set animationTime to frameTime + lerping time
+// The current lerp will finish out, then it will lerp to the new animation
+typedef struct {
+	int			oldFrame;
+	int			oldFrameTime;		// time when ->oldFrame was exactly on
+
+	int			frame;
+	int			frameTime;			// time when ->frame will be exactly on
+
+	float		backlerp;
+
+	float		yawAngle;
+	qboolean	yawing;
+	float		pitchAngle;
+	qboolean	pitching;
+
+	int			animationNumber;	// may include ANIM_TOGGLEBIT
+	animation_t	*animation;
+	int			animationTime;		// time when the first frame of the animation will be exact
+
+	int	weaponAnim;
+
+	// The times above are on the clock of the animation, which runs slower or faster than the
+	// game when the legs follow the speed of the player (BG_LegsAnimSpeedScale).
+	int			clock;
+	float		clockFraction;		// of a msec, not yet on clock
+	int			clockGameTime;		// game time of the last BG_AdvanceLerpFrameClock
+} lerpFrame_t;
+
+void BG_ResetLerpFrameClock( lerpFrame_t *lf, int time );
+int BG_AdvanceLerpFrameClock( lerpFrame_t *lf, int time, float speedScale );
+float BG_LegsAnimSpeedScale( int legsAnim, const vec3_t velocity );
+int BG_LegsCycleStartIndex( const lerpFrame_t *lf, int newAnimation, const animation_t *newAnim );
+
 
 // flip the togglebit every time an animation
 // changes so a restart of the same anim can be detected

@@ -1298,20 +1298,7 @@ copies the data of one lerpframe-structure to another
 ===============
 */
 void BG_CopyLerpFrame(lerpFrame_t *org, lerpFrame_t *targ){
-
-	targ->animation = org->animation;
-	targ->animationNumber = org->animationNumber;
-	targ->animationTime = org->animationTime;
-	targ->backlerp = org->backlerp;
-	targ->frame = org->frame;
-	targ->frameTime = org->frameTime;
-	targ->oldFrame = org->oldFrame;
-	targ->oldFrameTime = org->oldFrameTime;
-	targ->pitchAngle = org->pitchAngle;
-	targ->pitching = org->pitching;
-	targ->weaponAnim = org->weaponAnim;
-	targ->yawAngle = org->yawAngle;
-	targ->yawing = org->yawing;
+	*targ = *org;
 }
 
 localEntity_t *CG_AddSmokeParticle(vec3_t origin, int radius, int randomradius, int lifetime,

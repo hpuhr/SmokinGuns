@@ -1239,7 +1239,7 @@ void ClientThink_real( gentity_t *ent ) {
 	if ( ent->client->legs.yawing && ( pm.ps->legsAnim & ~ANIM_TOGGLEBIT ) == LEGS_IDLE ) {
 		G_RunLerpFrame(&ent->client->legs, LEGS_TURN, 1.0);
 	} else {
-		G_RunLerpFrame(&client->legs, pm.ps->legsAnim, 1.0);
+		G_RunLerpFrame(&client->legs, pm.ps->legsAnim, BG_LegsAnimSpeedScale(pm.ps->legsAnim, pm.ps->velocity));
 	}
 
 

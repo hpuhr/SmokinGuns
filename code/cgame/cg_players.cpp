@@ -25,6 +25,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cg_players.c -- handle the media and animation for player entities
 #include "cg_local.h"
 
+#include <unordered_map>
+
 const char	*cg_customSoundNames[MAX_CUSTOM_SOUNDS] = {
 	"*jump1.wav",
 	"*pain25_1.wav",
@@ -547,6 +549,47 @@ static qboolean	CG_RegisterClientSkin( clientInfo_t *ci, const char *modelName, 
 	return qtrue;
 }
 
+static Cvar::Cvar<bool> cg_skeletalPlayers( "cg_skeletalPlayers",
+	"draw a player part with its skeletal .iqm model where there is one", Cvar::NONE, true );
+
+// The animation of each skeletal model, which has the frames of the MD3 model it replaces
+static std::unordered_map<qhandle_t, qhandle_t> skeletalAnimations;
+
+/*
+Register a body part of a player model: the skeletal .iqm next to the .md3 if there is one.
+*/
+static qhandle_t CG_RegisterPlayerPart( const char *modelName, const char *part ) {
+	if ( cg_skeletalPlayers.Get() ) {
+		std::string iqm = Str::Format( "models/wq3_players/%s/%s.iqm", modelName, part );
+		fileHandle_t f;
+		if ( trap_FS_OpenPakFile( iqm, f ) > 0 ) {
+			trap_FS_FCloseFile( f );
+			qhandle_t model = trap_R_RegisterModel( iqm.c_str() );
+			qhandle_t animation = model ? trap_R_RegisterAnimation( iqm.c_str() ) : 0;
+			if ( animation ) {
+				skeletalAnimations[ model ] = animation;
+				return model;
+			}
+			Com_Printf( "Failed to load skeletal model %s\n", iqm.c_str() );
+		}
+	}
+	return trap_R_RegisterModel( Str::Format( "models/wq3_players/%s/%s.md3", modelName, part ).c_str() );
+}
+
+/*
+Let a skeletal model play the frames that the MD3 code sets in frame, oldframe and backlerp.
+*/
+void CG_AnimateSkeletalModel( refEntity_t *ent ) {
+	auto it = skeletalAnimations.find( ent->hModel );
+	if ( it == skeletalAnimations.end() ) {
+		return;
+	}
+	ent->animationHandle = it->second;
+	ent->startFrame = ent->oldframe;
+	ent->endFrame = ent->frame;
+	ent->lerp = 1.0f - ent->backlerp;
+}
+
 /*
 ==========================
 CG_RegisterClientModelname
@@ -554,20 +597,20 @@ CG_RegisterClientModelname
 */
 static qboolean CG_RegisterClientModelname( clientInfo_t *ci, const char *modelName, const char *skinName ) {
 	char	filename[MAX_QPATH];
-	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/lower.md3", modelName );
-	ci->legsModel = trap_R_RegisterModel( filename );
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/lower", modelName );
+	ci->legsModel = CG_RegisterPlayerPart( modelName, "lower" );
 	if ( !ci->legsModel && cg_cheats) {
 			Com_Printf( "Failed to load model file %s\n", filename );
 			return qfalse;
 		}
-	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/upper.md3", modelName );
-	ci->torsoModel = trap_R_RegisterModel( filename );
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/upper", modelName );
+	ci->torsoModel = CG_RegisterPlayerPart( modelName, "upper" );
 	if ( !ci->torsoModel && cg_cheats) {
 			Com_Printf( "Failed to load model file %s\n", filename );
 			return qfalse;
 		}
-	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/head.md3", modelName);
-	ci->headModel = trap_R_RegisterModel( filename );
+	Com_sprintf( filename, sizeof( filename ), "models/wq3_players/%s/head", modelName);
+	ci->headModel = CG_RegisterPlayerPart( modelName, "head" );
 	if ( !ci->headModel && cg_cheats) {
 		Com_Printf( "Failed to load model file %s\n", filename );
 		return qfalse;
@@ -1059,21 +1102,21 @@ may include ANIM_TOGGLEBIT
 static void CG_SetLerpFrameAnimation( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, int weapon) {
 	animation_t	*anim;
 
-	lf->animationNumber = newAnimation;
-	newAnimation &= ~ANIM_TOGGLEBIT;
-
-	if ( newAnimation < 0 || newAnimation >= MAX_TOTALANIMATIONS ) {
+	if ( newAnimation < 0 || ( newAnimation & ~ANIM_TOGGLEBIT ) >= MAX_TOTALANIMATIONS ) {
 		CG_Error( "Bad animation number: %i", newAnimation );
 	}
 
 	if(weapon) {
-		anim = &bg_weaponlist[weapon].animations[ newAnimation ];
+		anim = &bg_weaponlist[weapon].animations[ newAnimation & ~ANIM_TOGGLEBIT ];
 	} else {
-		anim = &ci->animations[ newAnimation ];
+		anim = &ci->animations[ newAnimation & ~ANIM_TOGGLEBIT ];
 	}
 
+	lf->animationTime = lf->frameTime + anim->initialLerp
+		- ( weapon ? 0 : BG_LegsCycleStartIndex( lf, newAnimation, anim ) * anim->frameLerp );
+	lf->animationNumber = newAnimation;
+	newAnimation &= ~ANIM_TOGGLEBIT;
 	lf->animation = anim;
-	lf->animationTime = lf->frameTime + anim->initialLerp;
 
 	if(weapon && !anim->initialLerp &&
 		(cg.weapon != cg.weaponold || cg.weapon == WP_GATLING)){
@@ -1100,6 +1143,7 @@ cg.time should be between oldFrameTime and frameTime after exit
 ===============
 */
 void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float speedScale, int weapon) {
+	const int time = BG_AdvanceLerpFrameClock( lf, cg.time, speedScale );
 	int			f, numFrames;
 	animation_t	*anim;
 
@@ -1116,7 +1160,7 @@ void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float
 
 	// if we have passed the current frame, move it to
 	// oldFrame and calculate a new frame
-	if ( cg.time >= lf->frameTime ) {
+	if ( time >= lf->frameTime ) {
 		lf->oldFrame = lf->frame;
 		lf->oldFrameTime = lf->frameTime;
 
@@ -1125,13 +1169,12 @@ void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float
 		if ( !anim->frameLerp ) {
 			return;		// shouldn't happen
 		}
-		if ( cg.time < lf->animationTime ) {
+		if ( time < lf->animationTime ) {
 			lf->frameTime = lf->animationTime;		// initial lerp
 		} else {
 			lf->frameTime = lf->oldFrameTime + anim->frameLerp;
 		}
 		f = ( lf->frameTime - lf->animationTime ) / anim->frameLerp;
-		f *= speedScale;		// adjust for haste, etc
 
 		numFrames = anim->numFrames;
 		if (anim->flipflop) {
@@ -1146,7 +1189,7 @@ void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float
 				f = numFrames - 1;
 				// the animation is stuck at the end, so it
 				// can immediately transition to another sequence
-				lf->frameTime = cg.time;
+				lf->frameTime = time;
 			}
 		}
 		if ( anim->reversed ) {
@@ -1158,26 +1201,26 @@ void CG_RunLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int newAnimation, float
 		else {
 			lf->frame = anim->firstFrame + f;
 		}
-		if ( cg.time > lf->frameTime ) {
-			lf->frameTime = cg.time;
+		if ( time > lf->frameTime ) {
+			lf->frameTime = time;
 			if ( cg_debugAnim.integer ) {
 				CG_Printf( "Clamp lf->frameTime\n");
 			}
 		}
 	}
 
-	if ( lf->frameTime > cg.time + 200 ) {
-		lf->frameTime = cg.time;
+	if ( lf->frameTime > time + 200 ) {
+		lf->frameTime = time;
 	}
 
-	if ( lf->oldFrameTime > cg.time ) {
-		lf->oldFrameTime = cg.time;
+	if ( lf->oldFrameTime > time ) {
+		lf->oldFrameTime = time;
 	}
 	// calculate current lerp value
 	if ( lf->frameTime == lf->oldFrameTime ) {
 		lf->backlerp = 0;
 	} else {
-		lf->backlerp = 1.0 - (float)( cg.time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime );
+		lf->backlerp = 1.0 - (float)( time - lf->oldFrameTime ) / ( lf->frameTime - lf->oldFrameTime );
 	}
 }
 
@@ -1189,6 +1232,7 @@ CG_ClearLerpFrame
 */
 void CG_ClearLerpFrame( clientInfo_t *ci, lerpFrame_t *lf, int animationNumber ) {
 	lf->frameTime = lf->oldFrameTime = cg.time;
+	BG_ResetLerpFrameClock( lf, cg.time );
 	CG_SetLerpFrameAnimation( ci, lf, animationNumber, 0);
 	lf->oldFrame = lf->frame = lf->animation->firstFrame;
 }
@@ -1204,6 +1248,7 @@ static void CG_PlayerAnimation( centity_t *cent, int16_t *legsOld, int16_t *legs
 	clientInfo_t	*ci;
 	int				clientNum;
 	const float		speedScale = 1.0f;
+	const float		legsSpeedScale = BG_LegsAnimSpeedScale( cent->currentState.legsAnim, cent->currentState.pos.trDelta );
 
 	clientNum = cent->currentState.clientNum;
 
@@ -1218,9 +1263,16 @@ static void CG_PlayerAnimation( centity_t *cent, int16_t *legsOld, int16_t *legs
 	if ( cent->pe.legs.yawing && ( cent->currentState.legsAnim & ~ANIM_TOGGLEBIT ) == LEGS_IDLE ) {
 		CG_RunLerpFrame( ci, &cent->pe.legs, LEGS_TURN, speedScale, 0);
 	} else {
-		CG_RunLerpFrame( ci, &cent->pe.legs, cent->currentState.legsAnim, speedScale, 0);
+		CG_RunLerpFrame( ci, &cent->pe.legs, cent->currentState.legsAnim, legsSpeedScale, 0);
 	}
 
+	static int debugLegsFrame = -1;
+	if ( cg_debugAnim.integer == 2 && clientNum == cg.snap->ps.clientNum && debugLegsFrame != cent->pe.legs.frame ) {
+		const animation_t *anim = cent->pe.legs.animation;
+		debugLegsFrame = cent->pe.legs.frame;
+		CG_Printf( "Legs: animation %i frame %i of %i to %i\n", cent->pe.legs.animationNumber & ~ANIM_TOGGLEBIT,
+			cent->pe.legs.frame, anim->firstFrame, anim->firstFrame + anim->numFrames - 1 );
+	}
 	*legsOld = cent->pe.legs.oldFrame;
 	*legs = cent->pe.legs.frame;
 	*legsBackLerp = cent->pe.legs.backlerp;
@@ -1855,7 +1907,7 @@ Also called by CG_Missile for quad rockets, but nobody can tell...
 ===============
 */
 void CG_AddRefEntityWithPowerups( refEntity_t *ent, entityState_t *state, int team ) {
-
+	CG_AnimateSkeletalModel( ent );
 	trap_R_AddRefEntityToScene( ent );
 }
 
