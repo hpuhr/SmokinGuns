@@ -41,6 +41,12 @@ mode=${1:-server}; [ $# -gt 0 ] && shift
 HD=$REPO/build/hdpkg
 EXTRA=$(for d in "$HD"/smokinguns/*_src.dpkdir; do [ -d "$d" ] && printf 'smokinguns/%s ' "$(basename "$d" _src.dpkdir)"; done; true)
 [ "$mode" = client ] && [ -n "$EXTRA" ] && set -- -pakpath "$HD" -set fs_extrapaks "${EXTRA% }" "$@"
+# A game started from the menus runs on a server without cheats, where the client loads the NaCl
+# cgame of build/nacl and not cgame-native-dll: warn when that one is older
+NEXE=$REPO/build/nacl/cgame-amd64.nexe
+if [ "$mode" = client ] && [ -e "$NEXE" ] && [ "$BUILD/cgame-native-dll.so" -nt "$NEXE" ]; then
+  echo "warning: the NaCl cgame is older than cgame-native-dll; rebuild it: cmake --build build/nacl" >&2
+fi
 # Daemon's console reads its typeface from the home folder: DejaVu Sans Mono, a monospaced
 # version of the face of gfx/2d/bigchars, when the system has it (else Daemon's Unifont)
 CONFONT=/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
