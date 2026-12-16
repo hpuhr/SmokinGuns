@@ -41,6 +41,13 @@ mode=${1:-server}; [ $# -gt 0 ] && shift
 HD=$REPO/build/hdpkg
 EXTRA=$(for d in "$HD"/smokinguns/*_src.dpkdir; do [ -d "$d" ] && printf 'smokinguns/%s ' "$(basename "$d" _src.dpkdir)"; done; true)
 [ "$mode" = client ] && [ -n "$EXTRA" ] && set -- -pakpath "$HD" -set fs_extrapaks "${EXTRA% }" "$@"
+# Daemon's console reads its typeface from the home folder: DejaVu Sans Mono, a monospaced
+# version of the face of gfx/2d/bigchars, when the system has it (else Daemon's Unifont)
+CONFONT=/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
+if [ "$mode" = client ] && [ -f "$CONFONT" ]; then
+  mkdir -p "$BUILD/home/fonts"; cp -u "$CONFONT" "$BUILD/home/fonts/console.ttf"
+  set -- -set cl_consoleFont fonts/console.ttf "$@"
+fi
 case $mode in
   # devmap turns on sv_cheats: Daemon lets a client use the native cgame only on such a server
   server) exec "$BUILD/daemonded" $COMMON -set bot_minplayers 4 +devmap "${1:-br_cobber}" ;;
