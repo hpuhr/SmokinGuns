@@ -602,6 +602,31 @@ def light_at(client, viewpos):
 	return [int(v) for v in match.groups()]
 
 
+def test_surfaces_flagged_nodraw_are_drawn(client):
+	# The doors of dm_steamboat, and plants, lamps, and crates in other maps, are surfaces whose
+	# flags in the map file say nodraw. The 1.1 renderer drew them, and Daemon skipped them until
+	# the sg-fixes branch of the engine asked the shader instead. A door draws if hiding the
+	# entities (r_drawentities 0) changes the doorway.
+	from PIL import Image, ImageChops
+	client.wait_menu("main")
+	client.cmd("devmap dm_steamboat")
+	in_game(client)
+	client.cmd("cg_draw2D 0; cg_drawGun 0; noclip")
+	client.cmd("setviewpos -160 650 50 90")   # in front of the door at -182 740 86
+	time.sleep(1.5)
+	shots = []
+	for draw in ("1", "0"):
+		client.cmd(f"r_drawentities {draw}")
+		time.sleep(1)
+		path = os.path.join(SHOTS, f"steamboat_door_{draw}.png")
+		client.screenshot(path)
+		shots.append(Image.open(path).convert("RGB"))
+	box = (330, 400, 690, 740)   # inside the door frame, at 1024x768
+	diff = ImageChops.difference(shots[0].crop(box), shots[1].crop(box))
+	change = sum(max(p) for p in diff.get_flattened_data()) / (diff.width * diff.height)
+	expect(change > 15, f"the door of dm_steamboat is not drawn: hiding entities changed the doorway by {change:.1f} of 255")
+
+
 def test_particles_get_the_light_of_the_map(client):
 	# Daemon has no R_LightForPoint, so smoke and dust took a fixed grey everywhere. The cgame
 	# now reads the light grid of the map. On br_cobber a corner at -288 -288 is dark and the
