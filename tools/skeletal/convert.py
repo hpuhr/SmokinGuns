@@ -1,11 +1,8 @@
-"""Turn an MD3 body part and its Dem Bones fit into a skeletal IQM with the same frames.
-
-usage: convert.py part.md3 fit.in fit.out rest_frame out.iqm material
-"""
+"""Turn an MD3 body part and its skeleton (rig.py) into a skeletal IQM with the same frames."""
 import sys
 import numpy as np
 sys.path.insert(0, __file__.rsplit('/', 1)[0])
-import md3, iqm, fitio, prep, tessellate
+import md3, iqm, prep, rig, tessellate
 
 
 def tangents(pos, uv, nrm, tri):
@@ -31,60 +28,55 @@ def tangents(pos, uv, nrm, tri):
     return np.concatenate([t, w[:, None]], 1)
 
 
-def tag_rotation(axes):
-    """Bone rotation whose tag, as Daemon's RE_LerpTagET reads it, has these MD3 tag axes.
+def hit_joints(r):
+    """Joints for the hit cylinders of 1.1: each hangs on its segment, at the start of the cylinder, with
+    its x axis along the cylinder."""
+    out = []
+    for s, (q0, q1) in r.hit.items():
+        x = (q1 - q0) / np.linalg.norm(q1 - q0)
+        y = np.cross([0, 0, 1] if abs(x[2]) < 0.9 else [1, 0, 0], x)
+        y /= np.linalg.norm(y)
+        out.append((rig.HIT_PREFIX[r.part] + s, r.names.index(s), rig.mat(np.stack([x, y, np.cross(x, y)], -1), q0)))
+    return out
 
-    RE_LerpTagET sets tag axis 0, 1, 2 to the bone's axis 2, 0, 1."""
-    return np.stack([axes[..., 1, :], axes[..., 2, :], axes[..., 0, :]], axis=-1)  # columns
 
-
-def convert(md3path, fit_in, fit_out, rest, out, material, level=1):
-    """material is the texture of the mesh where no skin gives one, such as models/x/x_lower.tga.
+def convert(md3path, r, rest, out, material, level=1):
+    """Write the body part of md3path with the skeleton r (rig.build) as an IQM with the same frames.
+    material is the texture of the mesh where no skin gives one, such as models/x/x_lower.tga.
     level > 1 splits each triangle into level x level on a curved surface (tessellate.py)."""
     model = md3.read(md3path)
     surf = model['surfaces'][0]
     first, inv = prep.weld(surf['xyz'])
-    u, v, _ = fitio.read_in(fit_in)
-    w, m = fitio.read_out(fit_out)
-    nb, nf = w.shape[0], m.shape[0]
-    assert nf == model['nframes']
+    nf = model['nframes']
+    assert r.pose.shape[0] == nf
 
-    # Bone pivots at the weighted centroid of their vertices in the rest pose.
-    pivot = (w @ u) / w.sum(1, keepdims=True)
-
-    joints = [('root', -1, (0, 0, 0), (0, 0, 0, 1))]
-    joints += [('bone%02d' % j, 0, tuple(pivot[j]), (0, 0, 0, 1)) for j in range(nb)]
-    tagnames = model['tagnames']
-    joints += [(t, 0, (0, 0, 0), (0, 0, 0, 1)) for t in tagnames]
-    nj = len(joints)
-
-    rot = m[..., :3].astype(np.float64)                    # frames, bones, 3, 3
-    trans = m[..., 3].astype(np.float64) + np.einsum('fbij,bj->fbi', rot, pivot)
-    poses = np.zeros((nf, nj, 8))
-    poses[:, :, 6] = 1
-    poses[:, :, 7] = 1
-    poses[:, 1:1 + nb, 0:3] = trans
-    poses[:, 1:1 + nb, 3:7] = iqm.quat_from_matrix(rot)
-    for i, t in enumerate(tagnames):
-        tag = model['tags'][t]
-        poses[:, 1 + nb + i, 0:3] = tag[:, 0]
-        # Some tags have scaled axes, but engines normalize tag axes, so the scale was never used.
-        axes = tag[:, 1:4].astype(np.float64)
-        axes /= np.linalg.norm(axes, axis=2, keepdims=True)
-        poses[:, 1 + nb + i, 3:7] = iqm.quat_from_matrix(tag_rotation(axes))
-    poses[:, :, 3:7] = iqm.continuous(poses[:, :, 3:7])
+    hits = hit_joints(r)
+    names = r.names + [h[0] for h in hits]
+    parent = r.parent + [h[1] for h in hits]
+    bind = np.concatenate([np.array(r.bind), [r.bind[p] @ m for _, p, m in hits]])
+    local = np.concatenate([r.local(), np.tile(np.array([m for _, _, m in hits]), (nf, 1, 1, 1))], 1)
+    bind_local = bind.copy()
+    for j, p in enumerate(parent):
+        if p >= 0:
+            bind_local[j] = np.linalg.inv(bind[p]) @ bind[j]
+    joints = [(n, p, tuple(b[:3, 3]), tuple(iqm.quat_from_matrix(b[:3, :3])))
+              for n, p, b in zip(names, parent, bind_local)]
+    poses = np.zeros((nf, len(names), 8))
+    poses[..., 0:3] = local[..., :3, 3]
+    poses[..., 3:7] = iqm.continuous(iqm.quat_from_matrix(local[..., :3, :3]))
+    poses[..., 7] = 1
 
     # Vertices: every MD3 vertex, with the weights of its welded vertex.
-    wpad = np.concatenate([w, np.zeros((max(0, 4 - nb), w.shape[1]), w.dtype)])
-    order = np.argsort(-wpad, axis=0)[:4]                   # 4, welded vertices
-    top = np.take_along_axis(wpad, order, 0)
+    w = r.weights.T                                          # joints, welded vertices
+    order = np.argsort(-w, axis=0)[:4]
+    top = np.take_along_axis(w, order, 0)
     top = top / top.sum(0, keepdims=True)
     q = np.floor(top * 255 + 0.5).astype(int)
     q[0] += 255 - q.sum(0)
-    idx = (order + 1).T[inv]                                # joints, skipping the root
+    idx = order.T[inv]
     wts = q.T[inv]
     idx[wts == 0] = 0
-    pos = u[inv].astype(np.float64)
+    pos = surf['xyz'][rest][first][inv].astype(np.float64)
     nrm = surf['normal'][rest].astype(np.float64)
     pos, nrm, st, idx, wts, tri = tessellate.tessellate(pos, nrm, surf['st'].astype(np.float64), idx, wts,
                                                         surf['tri'], inv, level)
@@ -92,15 +84,13 @@ def convert(md3path, fit_in, fit_out, rest, out, material, level=1):
 
     xyz = surf['xyz']
     bounds = np.concatenate([xyz.min(1), xyz.max(1)], 1)
-
     size = iqm.write(out,
                      meshes=[(surf['name'], material, 0, len(pos), 0, len(tri))],
                      positions=pos, texcoords=st, normals=nrm, tangents=tan,
                      blendindexes=idx, blendweights=wts, triangles=tri,
                      joints=joints, poses=poses,
                      anims=[('all', 0, nf, 20.0, 0)], bounds=bounds)
-    print(out, size, 'bytes,', nb, 'bones,', len(tagnames), 'tags,', nf, 'frames,', len(pos), 'vertices,', len(tri), 'triangles')
-    return pivot
+    print(out, size, 'bytes,', len(names), 'joints,', nf, 'frames,', len(pos), 'vertices,', len(tri), 'triangles')
 
 
 def convert_static(md3path, out, material, level=1):
@@ -132,5 +122,3 @@ def convert_static(md3path, out, material, level=1):
     print(out, size, 'bytes,', len(pos), 'vertices,', len(tri), 'triangles')
 
 
-if __name__ == '__main__':
-    convert(sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5], sys.argv[6])

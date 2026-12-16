@@ -1,7 +1,8 @@
 """Decode an IQM the way Daemon's loader does and compare it with the MD3 it came from.
 
-usage: checkiqm.py file.iqm part.md3
-Prints vertex error per frame (skinned IQM against MD3) and tag error (as RE_LerpTagET reads it).
+usage: checkiqm.py file.iqm part.md3 [first:frames ...]
+Prints vertex error per frame (skinned IQM against MD3) and tag error (as RE_LerpTagET reads it), but
+for the frames of new animations (first:frames), which differ from the MD3 on purpose.
 """
 import struct, sys
 import numpy as np
@@ -62,7 +63,8 @@ def absolute(local, parent):
     return m
 
 
-def main(iqmpath, md3path):
+def main(iqmpath, md3path, new=()):
+    """new: (first, frames) of the animations that differ from the MD3 on purpose (retarget.py)."""
     q = read(iqmpath)
     ref = md3.read(md3path)
     surf = ref['surfaces'][0]
@@ -78,7 +80,10 @@ def main(iqmpath, md3path):
         mats = skin[:, idx[:, c]]                                    # frames, verts, 4, 4
         got += wt[None, :, c, None] * np.einsum('fvij,vj->fvi', mats, pos)[..., :3]
     n = surf['xyz'].shape[1]                                         # the MD3 vertices come first
-    err = np.linalg.norm(got[:, :n] - surf['xyz'], axis=2)
+    same = np.ones(q['nframes'], bool)
+    for first, count in new:
+        same[first:first + count] = False
+    err = np.linalg.norm(got[same, :n] - surf['xyz'][same], axis=2)
     print('vertices: rmse %.3f  p99 %.3f  max %.3f (units; player is about 56 tall)'
           % (np.sqrt((err ** 2).mean()), np.percentile(err, 99), err.max()))
     # Vertices at one place in the bind pose, such as the two sides of a texture seam, must stay
@@ -107,8 +112,8 @@ def main(iqmpath, md3path):
         want = ref['tags'][t].astype(np.float64)
         want[:, 1:4] /= np.linalg.norm(want[:, 1:4], axis=2, keepdims=True)  # as engines read tags
         print('%-12s origin max err %.4f  axis max err %.4f' % (
-            t, np.abs(pose[:, j, :3, 3] - want[:, 0]).max(), np.abs(tag_axes - want[:, 1:4]).max()))
+            t, np.abs(pose[same, j, :3, 3] - want[same, 0]).max(), np.abs(tag_axes[same] - want[same, 1:4]).max()))
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], [tuple(map(int, a.split(':'))) for a in sys.argv[3:]])

@@ -1,7 +1,8 @@
 #!/bin/sh
 # Make the skeletal IQM parts of the four player models of 1.1, with 9 times the triangles on curved
-# surfaces, and put them into the port's dpkdir, where the cgame draws them instead of the MD3 parts
-# (cg_skeletalPlayers).
+# surfaces and new animations from motion capture, and put them into the port's dpkdir, where the cgame
+# draws them instead of the MD3 parts (cg_skeletalPlayers). The hit files of the server come from the
+# skeleton of wq_male1, so the hit cylinders follow the new animations too.
 #
 #   DEM_BONES=/path/to/dem-bones tools/skeletal/build-players.sh
 #
@@ -21,8 +22,13 @@ if [ ! -x "$HERE/fitbones" ]; then
 fi
 
 mkdir -p "$WORK"
-unzip -qo "$SG11/smokinguns/sg_pak0.pk3" 'models/wq3_players/*/lower.md3' 'models/wq3_players/*/upper.md3' 'models/wq3_players/*/head.md3' -d "$WORK/md3"
-python3 -I "$HERE/md3toiqm.py" "$WORK/md3/models/wq3_players/wq_male1" "$OUT/wq_male1" --keep "$WORK/fits/wq_male1"
+unzip -qo "$SG11/smokinguns/sg_pak0.pk3" 'models/wq3_players/*/lower.md3' 'models/wq3_players/*/upper.md3' 'models/wq3_players/*/head.md3' \
+  'models/wq3_players/lower.hit' 'models/wq3_players/upper.hit' -d "$WORK/md3"
+P=$WORK/md3/models/wq3_players
+python3 -I "$HERE/md3toiqm.py" "$P/wq_male1" "$P" "$OUT/wq_male1" --keep "$WORK/fits/wq_male1"
 for c in wq_female1 wq_male2 wq_male3; do
-  python3 -I "$HERE/md3toiqm.py" "$WORK/md3/models/wq3_players/$c" "$OUT/$c" --like "$WORK/fits/wq_male1"
+  python3 -I "$HERE/md3toiqm.py" "$P/$c" "$P" "$OUT/$c" --like "$WORK/fits/wq_male1"
+done
+for part in lower upper; do
+  python3 -I "$HERE/iqm2hit.py" "$OUT/wq_male1/$part.iqm" "$OUT/$part.hit" "$P/$part.hit"
 done
