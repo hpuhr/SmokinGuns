@@ -18,6 +18,8 @@ map, camera and field of view, or a camera "x y z pitch yaw" (then --map is need
     --set NAME VALUE set a cvar at startup, such as r_reliefMapping 1 (may be repeated)
     --add DPKDIR     load one more package, such as a relit map in .../smokinguns/sgrelit_src.dpkdir,
                      after the others (may be repeated)
+    --cmd COMMAND    run a console command once the map has loaded, before the first view, such as
+                     "give all" (may be repeated; each gets 10 frames)
 
 The client runs on a virtual screen (Xvfb) without sound, from build/sgpx, with the native cgame,
 whose cg_flyView debug camera places the view; devmap gives the cheats it needs. The game runs once
@@ -60,12 +62,15 @@ def hd_paks():
     return sorted("smokinguns/" + d.name[: -len("_src.dpkdir")] for d in (HD / "smokinguns").glob("*_src.dpkdir"))
 
 
-def run(map_, views, size, paks, hud, load, out, tag, cvars=(), added=()):
+def run(map_, views, size, paks, hud, load, out, tag, cvars=(), added=(), cmds=()):
     """one client run: all views of one map with one package set; returns the picture files"""
     w, h = size
     home = Path(tempfile.mkdtemp(prefix="sgviews-"))
     (home / "config").mkdir()
     lines, f, names = [], 1, []
+    for c in cmds:
+        lines.append(f"delay {f}f {c}")
+        f += 10
     for label, _, cam, fov, _ in views:
         if fov:
             lines.append(f"delay {f}f set cg_fov {fov}")
@@ -130,6 +135,7 @@ def main():
     ap.add_argument("--load", type=int, default=25)
     ap.add_argument("--set", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"))
     ap.add_argument("--add", action="append", default=[], metavar="DPKDIR")
+    ap.add_argument("--cmd", action="append", default=[], metavar="COMMAND")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     w, h = (int(v) for v in a.size.split("x"))
@@ -141,7 +147,7 @@ def main():
     sets = {"hd": [("hd", hd_paks())], "orig": [("orig", [])], "both": [("orig", []), ("hd", hd_paks())]}[a.paks]
     for map_ in dict.fromkeys(v[1] for v in views):
         mv = [v for v in views if v[1] == map_]
-        done = {tag: run(map_, mv, (w, h), paks, a.hud, a.load, out, tag, a.set, a.add) for tag, paks in sets}
+        done = {tag: run(map_, mv, (w, h), paks, a.hud, a.load, out, tag, a.set, a.add, a.cmd) for tag, paks in sets}
         if a.paks == "both":
             try:
                 from PIL import Image
