@@ -16,6 +16,8 @@ map, camera and field of view, or a camera "x y z pitch yaw" (then --map is need
     --map MAP        map of the camera views
     --load SECONDS   time the map gets to load (default 25)
     --set NAME VALUE set a cvar at startup, such as r_reliefMapping 1 (may be repeated)
+    --add DPKDIR     load one more package, such as a relit map in .../smokinguns/sgrelit_src.dpkdir,
+                     after the others (may be repeated)
 
 The client runs on a virtual screen (Xvfb) without sound, from build/sgpx, with the native cgame,
 whose cg_flyView debug camera places the view; devmap gives the cheats it needs. The game runs once
@@ -58,7 +60,7 @@ def hd_paks():
     return sorted("smokinguns/" + d.name[: -len("_src.dpkdir")] for d in (HD / "smokinguns").glob("*_src.dpkdir"))
 
 
-def run(map_, views, size, paks, hud, load, out, tag, cvars=()):
+def run(map_, views, size, paks, hud, load, out, tag, cvars=(), added=()):
     """one client run: all views of one map with one package set; returns the picture files"""
     w, h = size
     home = Path(tempfile.mkdtemp(prefix="sgviews-"))
@@ -84,7 +86,12 @@ def run(map_, views, size, paks, hud, load, out, tag, cvars=()):
     env.update(DISPLAY=":" + display, SDL_VIDEO_DRIVER="x11", SDL_AUDIO_DRIVER="dummy", ALSOFT_DRIVERS="null")
     args = [str(BUILD / "daemon"), "-homepath", str(home)]
     if paks:
-        args += ["-pakpath", str(HD), "-set", "fs_extrapaks", " ".join(paks)]
+        args += ["-pakpath", str(HD)]
+    for d in added:
+        args += ["-pakpath", str(Path(d).resolve().parent.parent)]
+    extra = list(paks) + [f"{Path(d).resolve().parent.name}/{Path(d).name[: -len('_src.dpkdir')]}" for d in added]
+    if extra:
+        args += ["-set", "fs_extrapaks", " ".join(extra)]
     args += ["-set", "server.private", "1", "-set", "fs_legacypaks", "1", "-set", "fs_basepak", "smokinguns/sgpx",
              "-set", "vm.cgame.type", "3", "-set", "vm.sgame.type", "3", "-set", "bot_minplayers", "0",
              "-set", "r_fullscreen", "0", "-set", "r_mode", "-1", "-set", "r_customwidth", str(w),
@@ -95,7 +102,8 @@ def run(map_, views, size, paks, hud, load, out, tag, cvars=()):
     with open(out / f"client_{map_}_{tag}.log", "w") as log:
         proc = subprocess.Popen(args, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
         try:
-            proc.wait(load + 60 + len(views) * 2)
+            # the virtual screen renders in software: a view's 25 frames take longer the bigger the picture
+            proc.wait(load + 60 + len(views) * (2 + 4 * w * h / 1e6))
         except subprocess.TimeoutExpired:
             proc.kill(); proc.wait()
     xvfb.terminate(); xvfb.wait()
@@ -121,6 +129,7 @@ def main():
     ap.add_argument("--map")
     ap.add_argument("--load", type=int, default=25)
     ap.add_argument("--set", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"))
+    ap.add_argument("--add", action="append", default=[], metavar="DPKDIR")
     a = ap.parse_args()
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     w, h = (int(v) for v in a.size.split("x"))
@@ -132,7 +141,7 @@ def main():
     sets = {"hd": [("hd", hd_paks())], "orig": [("orig", [])], "both": [("orig", []), ("hd", hd_paks())]}[a.paks]
     for map_ in dict.fromkeys(v[1] for v in views):
         mv = [v for v in views if v[1] == map_]
-        done = {tag: run(map_, mv, (w, h), paks, a.hud, a.load, out, tag, a.set) for tag, paks in sets}
+        done = {tag: run(map_, mv, (w, h), paks, a.hud, a.load, out, tag, a.set, a.add) for tag, paks in sets}
         if a.paks == "both":
             try:
                 from PIL import Image
