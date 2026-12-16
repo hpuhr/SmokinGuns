@@ -41,3 +41,6 @@ profile
 !default.mode2v3
 !default.perspectivev3
 __pycache__
+# skeletal player models of tools/skeletal/build-players.sh, made from the 1.1 data
+pkg/smokinguns/sgpx_src.dpkdir/models/wq3_players/
+tools/skeletal/fitbones
