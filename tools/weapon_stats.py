@@ -299,6 +299,29 @@ def main():
         print(f"| {w['name']} | " + ' | '.join(cells) + ' |')
 
     print_fanning(W)
+    print_falloff(W)
+
+
+TRACE_LENGTH = 8192 * 16   # Bullet_Fire and ShotgunPattern trace this far
+
+
+def print_falloff(W):
+    dists = [1000, 2000, 5000]
+    print('\n### Damage over distance (g_bulletDamageMode 0)\n')
+    print('| Weapon | Range | Damage | ' + ' | '.join(f'At {d} u' for d in dists) + ' | Reaches 0 at |')
+    print('|---|---:|---:|' + '---:|' * len(dists) + '---:|')
+    for key in GUNS:
+        w = W[key]
+        sg = key in SHOTGUNS
+        f = falloff_pellet if sg else falloff
+        cells = [f"{f(w['damage'], d, w['range']):.1f}" for d in dists]
+        # zero when the reduced damage hits 0: dmg = 2*sqrt(d/range)
+        zero = w['range'] * (w['damage'] / 2) ** 2
+        z = f"{zero:,.0f} u".replace(',', ' ')
+        if zero > TRACE_LENGTH:
+            z += ' (past the trace)'
+        name = w['name'] + (' pellet' if sg else '')
+        print(f"| {name} | {w['range']} | {w['damage']:g} | " + ' | '.join(cells) + f" | {z} |")
 
 
 FAN_SPREAD = 3      # FireWeapon: pistol alt-fire passes spread*3

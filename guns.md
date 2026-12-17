@@ -80,8 +80,42 @@ Two side effects of this code matter for balance:
   the damage at 2 × range and −50% from 10 × range on (cvars
   `g_bulletDamageALDR*`).
 
+The reduction starts with a step: just past `range` it is already 2 HP
+(2·√1), so a Remington58 bullet does 23 at 600 u and 21 at 601 u.
+
+### There is no maximum range
+
+Bullets and pellets are traced 131 072 u (8192 × 16) from the muzzle, far
+longer than any map, and they hit whatever they meet on the way. The
+`range` field is used for nothing but the reduction above. With the default
+mode, damage reaches 0 only at range × (damage / 2)²: past the end of the
+trace for every bullet gun except the Remington58, and for the pellets at
+25 000 u or more, still about 10 times a long sightline. Until then, a
+pellet keeps at least half its damage because of the averaging. In mode 1,
+damage never drops below 50%.
+
+| Weapon | Range | Damage | At 1000 u | At 2000 u | At 5000 u | Reaches 0 at |
+|---|---:|---:|---:|---:|---:|---:|
+| Remington58 | 600 | 23 | 20.4 | 19.3 | 17.2 | 79 350 u |
+| Smith&Wesson Schofield | 600 | 30 | 27.4 | 26.3 | 24.2 | 135 000 u (past the trace) |
+| Colt Peacemaker | 750 | 38 | 35.7 | 34.7 | 32.8 | 270 750 u (past the trace) |
+| Winchester 1866 | 1050 | 44 | 44.0 | 41.2 | 39.6 | 508 200 u (past the trace) |
+| Colt Lightning | 1050 | 44 | 44.0 | 41.2 | 39.6 | 508 200 u (past the trace) |
+| Sharps Rifle | 1500 | 65 | 65.0 | 62.7 | 61.3 | 1 584 375 u (past the trace) |
+| Remington 12 Gauge pellet | 800 | 17 | 15.9 | 15.4 | 14.5 | 57 800 u |
+| Sawed Off Shotgun pellet | 600 | 15.3 | 14.0 | 13.5 | 12.4 | 35 114 u |
+| Winchester 1897 pellet | 800 | 11.25 | 10.1 | 9.7 | 8.8 | 25 312 u |
+| Gatling Gun | 1350 | 44 | 44.0 | 41.6 | 40.2 | 653 400 u (past the trace) |
+
+Damage after the reduction, before the hit-zone factor. Shotguns are per
+pellet.
+
 So with the default settings, **a weapon's effective range comes from its
-cone, not from `range`**.
+cone, not from `range`**. What limits distance in play is the cone (see the
+hit-chance tables) and walls, which cut the damage of a shot through them.
+The knife reaches only about 10 u past the muzzle. For a real damage cutoff,
+`Modify_BulletDamage()` in [code/game/g_weapon.cpp](code/game/g_weapon.cpp)
+is the place: it already stops a shot whose reduced damage is 0.
 
 ### Where the shot lands decides most of the damage
 
