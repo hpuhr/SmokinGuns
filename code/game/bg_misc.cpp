@@ -2150,6 +2150,22 @@ BG_FindItemForAmmo
 
 ===============
 */
+/*
+===============
+BG_PistolMagazine
+
+The magazine of the second pistol of a player who carries two of the same kind
+===============
+*/
+int BG_PistolMagazine( const playerState_t *ps ) {
+	for ( int w = WP_NONE + 1; w < WP_NUM_WEAPONS; w++ ) {
+		if ( bg_weaponlist[w].wp_sort == WPS_PISTOL && ( ps->stats[STAT_WEAPONS] & ( 1 << w ) ) ) {
+			return bg_weaponlist[w].clipAmmo;
+		}
+	}
+	return bg_weaponlist[WP_PEACEMAKER].clipAmmo;
+}
+
 gitem_t	*BG_FindItemForAmmo( weapon_t ammo ) {
 	gitem_t	*it;
 

@@ -133,8 +133,9 @@ void Add_Ammo (gentity_t *ent, int clip, int count)
 			ent->client->ps.ammo[clip] = bg_weaponlist[clip].clipAmmo;
 		}
 	} else {
-		if(ent->client->ps.ammo[clip] > bg_weaponlist[WP_REM58].clipAmmo)
-			ent->client->ps.ammo[clip] = bg_weaponlist[WP_REM58].clipAmmo;
+		int magazine = BG_PistolMagazine( &ent->client->ps );
+		if(ent->client->ps.ammo[clip] > magazine)
+			ent->client->ps.ammo[clip] = magazine;
 	}
 }
 

@@ -1103,6 +1103,7 @@ gitem_t	*BG_FindItemForClassname( const char *classname );
 gitem_t	*BG_FindItemForWeapon( weapon_t weapon );
 gitem_t	*BG_FindItemForAmmo( weapon_t ammo ) ;
 int	BG_FindPlayerWeapon( int firstweapon, int lastweapon, playerState_t	*ps);
+int	BG_PistolMagazine( const playerState_t *ps );
 #define	ITEM_INDEX(x) ((x)-bg_itemlist)
 
 qboolean	BG_CanItemBeGrabbed( int gametype, const entityState_t *ent, const playerState_t *ps );

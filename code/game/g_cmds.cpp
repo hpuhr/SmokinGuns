@@ -288,7 +288,7 @@ void Cmd_Give_f (gentity_t *ent)
 			else
 				ent->client->ps.ammo[i] = bg_weaponlist[i].maxAmmo;
 		}
-		ent->client->ps.ammo[WP_AKIMBO] = bg_weaponlist[WP_PEACEMAKER].clipAmmo;
+		ent->client->ps.ammo[WP_AKIMBO] = BG_PistolMagazine( &ent->client->ps );
 
 		ent->client->ps.ammo[WP_BULLETS_CLIP] = bg_weaponlist[WP_PEACEMAKER].maxAmmo*2;
 		ent->client->ps.ammo[WP_SHELLS_CLIP] = bg_weaponlist[WP_REMINGTON_GAUGE].maxAmmo*2;

@@ -1893,7 +1893,7 @@ void ClientSpawn(gentity_t *ent) {
 		}
 
 		if(client->ps.stats[STAT_FLAGS] & SF_SEC_PISTOL){
-			client->ps.ammo[WP_AKIMBO] = bg_weaponlist[WP_PEACEMAKER].clipAmmo;
+			client->ps.ammo[WP_AKIMBO] = BG_PistolMagazine( &client->ps );
 		}
 	}
 
