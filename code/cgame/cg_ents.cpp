@@ -610,7 +610,7 @@ static void CG_Missile( centity_t *cent ) {
 		AnglesToAxis( vec3_origin, fire.axis );
 
 		CG_PositionRotatedEntityOnTag( &fire, &ent, ent.hModel, "tag_fire");
-		trap_R_AddRefEntityToScene( &fire );
+		CG_AddMatchFire( &fire );
 
 		VectorCopy(fire.origin, origin);
 

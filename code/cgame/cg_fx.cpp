@@ -2,11 +2,12 @@
 Explosion effects built from several sprites (LE_FX): the dynamite explosion is a fireball with a few
 smaller ones around it, embers that fly out and fall, smoke that billows out, rises and thins out, and
 a flash of light. With the HD package (sghdfx) the fireball and the smoke are its flipbooks (the fireball is
-Unvanquished's flamethrower flame); without
+Unvanquished's flamethrower flame, the smoke a Mantaflow render of tools/hdfx); without
 it they are 1.1's, so the game looks right with 1.1's data alone.
 
 "fxtest dynamite|molotov [msec [distance]]" (cheats) sets one off on the ground distance units (250)
 ahead of the view, as if it had gone off msec ago: with "timescale 0.001" it stays at that moment for screenshots.
+"fxtest fuse [0 [distance]]" shows a molotov flame and dynamite sparks in the air ahead (at most 60 units).
 */
 
 #include "cg_local.h"
@@ -186,18 +187,40 @@ void CG_DynamiteExplosion( const vec3_t origin, const vec3_t dir ) {
 		VectorSet( le->color, 1.0f, 0.55f + 0.35f * random(), 0.25f * random() );
 	}
 
-	// smoke and dust: billowing out, rising, thinning out within about 4 seconds
-	for ( int i = 0; i < 9; i++ ) {
-		CG_FxDirection( dir, 0.9f, d );
-		VectorMA( center, size * 0.25f * random(), d, p );
-		VectorScale( d, 90 + 90 * random(), v );
-		le = CG_FxSprite( p, v, cgs.media.fxSmoke, cg.time + 120 + rand() % 250, 2800 + rand() % 1200,
-			size * 0.35f, size * ( 0.8f + 0.3f * random() ), cgs.media.fxSmokeHD ? 0.75f : 0.5f );
-		le->fxDrag = 0.6f;
-		le->fxRise = 22 + 18 * random();
-		le->fxFadeIn = 350;
-		le->fxFadeOut = 1800;
-		if ( !cgs.media.fxSmokeHD ) {
+	// smoke and dust: billowing out, rising, thinning out within about 3 to 4 seconds
+	if ( cgs.media.fxSmokeHD ) {
+		/* The HD flipbook is an upright half dome that billows up and thins out over 3 seconds, its
+		ground line a third up from the bottom of the frame: the sprite stays upright, its centre
+		0.34 radius above the ground, and a smaller one off to the side breaks the symmetry. The flipbook starts with the sprite, so a later start
+		does not skip its first frames */
+		const float radius[ 2 ] = { size * 1.1f, size * 0.75f };
+		for ( int i = 0; i < 2; i++ ) {
+			VectorMA( origin, 8, dir, p );
+			if ( i ) {
+				CG_FxDirection( dir, 0.0f, d );
+				VectorMA( d, -DotProduct( d, dir ), dir, d );	// along the surface
+				VectorNormalize( d );
+				VectorMA( p, size * 0.45f, d, p );
+			}
+			p[2] += 0.34f * radius[ i ];
+			// it fades in behind the fireball rather than covering it
+			le = CG_FxSprite( p, vec3_origin, cgs.media.fxSmoke, cg.time + 150 + 200 * i, 3000,
+				radius[ i ], radius[ i ], 0.9f );
+			le->refEntity.rotation = 0;
+			le->fxFadeIn = 400;
+			le->fxFadeOut = 700;
+		}
+	} else {
+		for ( int i = 0; i < 9; i++ ) {
+			CG_FxDirection( dir, 0.9f, d );
+			VectorMA( center, size * 0.25f * random(), d, p );
+			VectorScale( d, 90 + 90 * random(), v );
+			le = CG_FxSprite( p, v, cgs.media.fxSmoke, cg.time + 120 + rand() % 250, 2800 + rand() % 1200,
+				size * 0.35f, size * ( 0.8f + 0.3f * random() ), 0.5f );
+			le->fxDrag = 0.6f;
+			le->fxRise = 22 + 18 * random();
+			le->fxFadeIn = 350;
+			le->fxFadeOut = 1800;
 			// 1.1's puff is white: tint it as sooty dust
 			float grey = 0.32f + 0.12f * random();
 			VectorSet( le->color, grey * 1.1f, grey, grey * 0.88f );
@@ -205,7 +228,62 @@ void CG_DynamiteExplosion( const vec3_t origin, const vec3_t dir ) {
 	}
 }
 
-// "fxtest dynamite|molotov [msec [distance]]": see the comment at the top
+/*
+The flame of a lit molotov, a sprite placed on its tag_fire. 1.1's flame is a square sprite; the HD
+flame is twice as high as wide, with the wick near its bottom edge, so it goes on an upright quad that
+stands on the tag and turns about the vertical to face the view.
+*/
+void CG_AddMatchFire( refEntity_t *fire ) {
+	if ( !cgs.media.matchfireHD ) {
+		trap_R_AddRefEntityToScene( fire );
+		return;
+	}
+
+	const float height = fire->radius * 3.5f, width = height * 0.5f;
+	vec3_t up = { 0, 0, 1 }, toView, right, base;
+	VectorSubtract( cg.refdef.vieworg, fire->origin, toView );
+	CrossProduct( up, toView, right );
+	if ( VectorNormalize( right ) < 0.001f ) {
+		VectorCopy( cg.refdef.viewaxis[ 1 ], right );	// seen from right above
+	}
+	VectorMA( fire->origin, -0.1f * height, up, base );	// the wick is 10% up from the bottom edge
+
+	polyVert_t verts[ 4 ] = {};
+	const float corner[ 4 ][ 2 ] = { { -1, 0 }, { 1, 0 }, { 1, 1 }, { -1, 1 } };	// side, height
+	for ( int i = 0; i < 4; i++ ) {
+		VectorMA( base, corner[ i ][ 0 ] * 0.5f * width, right, verts[ i ].xyz );
+		VectorMA( verts[ i ].xyz, corner[ i ][ 1 ] * height, up, verts[ i ].xyz );
+		verts[ i ].st[ 0 ] = corner[ i ][ 0 ] < 0 ? 0 : 1;
+		verts[ i ].st[ 1 ] = 1 - corner[ i ][ 1 ];
+		verts[ i ].modulate[ 0 ] = verts[ i ].modulate[ 1 ] = verts[ i ].modulate[ 2 ] = verts[ i ].modulate[ 3 ] = 255;
+	}
+	trap_R_AddPolyToScene( fire->customShader, 4, verts );
+}
+
+// "fxtest fuse": a molotov flame and dynamite sparks in the air ahead of the view for 10 seconds
+static vec3_t fxTestFuseOrigin;
+static int fxTestFuseUntil;
+
+void CG_AddFxTest( void ) {
+	if ( cg.time > fxTestFuseUntil ) {
+		return;
+	}
+	refEntity_t fire{};
+	fire.reType = refEntityType_t::RT_SPRITE;
+	fire.customShader = cgs.media.wqfx_matchfire;
+	fire.radius = 2;
+	VectorCopy( fxTestFuseOrigin, fire.origin );
+	CG_AddMatchFire( &fire );
+
+	refEntity_t sparks{};
+	sparks.reType = refEntityType_t::RT_SPRITE;
+	sparks.customShader = cgs.media.wqfx_sparks;
+	sparks.radius = 10;
+	VectorMA( fxTestFuseOrigin, 24, cg.refdef.viewaxis[ 1 ], sparks.origin );
+	trap_R_AddRefEntityToScene( &sparks );
+}
+
+// "fxtest dynamite|molotov|fuse [msec [distance]]": see the comment at the top
 void CG_FxTest_f( void ) {
 	if ( !cg_cheats ) {
 		CG_Printf( "fxtest needs cheats\n" );
@@ -243,8 +321,11 @@ void CG_FxTest_f( void ) {
 		}
 		ground[2] += 4;
 		CG_MissileHitWall( WP_MOLOTOV, 0, ground, up, IMPACTSOUND_DEFAULT, -1, -1, qtrue, dirs, -1 );
+	} else if ( !Q_stricmp( name.c_str(), "fuse" ) ) {
+		VectorMA( cg.refdef.vieworg, std::min( distance, 60.0f ), forward, fxTestFuseOrigin );
+		fxTestFuseUntil = now + 10000;
 	} else {
-		CG_Printf( "usage: fxtest dynamite|molotov [msec ago [distance]]\n" );
+		CG_Printf( "usage: fxtest dynamite|molotov|fuse [msec ago [distance]]\n" );
 	}
 	cg.time = now;
 }

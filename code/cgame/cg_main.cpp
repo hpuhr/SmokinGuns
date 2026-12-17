@@ -1246,8 +1246,16 @@ static void CG_RegisterGraphics( void ) {
 
 	CG_LoadingStage(1);
 
-	cgs.media.wqfx_sparks		= trap_R_RegisterShader( "wqfx/sparks" );
-	cgs.media.wqfx_matchfire	= trap_R_RegisterShader( "wqfx/matchfire" );
+	// the HD fuse sparks and molotov flame of the sghdfx package if it is there
+	cgs.media.wqfx_sparks		= trap_R_RegisterShader( "wqfx/sparks_hd" );
+	if ( !cgs.media.wqfx_sparks ) {
+		cgs.media.wqfx_sparks	= trap_R_RegisterShader( "wqfx/sparks" );
+	}
+	cgs.media.wqfx_matchfire	= trap_R_RegisterShader( "wqfx/matchfire_hd" );
+	cgs.media.matchfireHD		= cgs.media.wqfx_matchfire != 0;
+	if ( !cgs.media.matchfireHD ) {
+		cgs.media.wqfx_matchfire	= trap_R_RegisterShader( "wqfx/matchfire" );
+	}
 	cgs.media.wqfx_smokeexp		= trap_R_RegisterShader( "wqfx/smokeexp");
 	CG_RegisterFx();
 	cgs.media.menu_end			= trap_R_RegisterShaderNoMip( "ui/wq3_assets/menu_end");

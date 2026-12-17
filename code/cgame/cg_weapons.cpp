@@ -863,7 +863,7 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 			AnglesToAxis( vec3_origin, fire.axis );
 
 			CG_PositionRotatedEntityOnTag( &fire, &gun, gun.hModel, "tag_fire");
-			trap_R_AddRefEntityToScene( &fire );
+			CG_AddMatchFire( &fire );
 
 			VectorCopy(fire.origin, origin);
 

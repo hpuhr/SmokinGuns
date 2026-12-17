@@ -876,6 +876,7 @@ typedef struct {
 	//wqfx
 	qhandle_t	wqfx_sparks;
 	qhandle_t	wqfx_matchfire;
+	qboolean	matchfireHD;	// wqfx_matchfire is the HD flame: a 1:2 texture standing on its bottom edge
 	qhandle_t	wqfx_smokeexp;
 	qhandle_t	fxFireball;		// dynamite fireball: the HD flipbook, else 1.1's
 	qboolean	fxFireballHD;
@@ -1699,6 +1700,8 @@ void CG_RegisterFx( void );
 void CG_DynamiteExplosion( const vec3_t origin, const vec3_t dir );
 void CG_AddFx( localEntity_t *le );
 void CG_FxTest_f( void );
+void CG_AddMatchFire( refEntity_t *fire );
+void CG_AddFxTest( void );
 
 void CG_MissileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir, impactSound_t soundType, int surfaceFlags, int shaderNum, qboolean fire, vec3_t dirs[ALC_COUNT], int entityNum);
 void CG_MissileHitPlayer( int weapon, vec3_t origin, vec3_t dir, int entityNum );
