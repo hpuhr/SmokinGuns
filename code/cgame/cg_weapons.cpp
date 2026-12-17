@@ -681,6 +681,12 @@ void CG_AddPlayerWeapon( refEntity_t *parent, playerState_t *ps, centity_t *cent
 		gun.oldframe = cent->pe.weapon.oldFrame;
 		gun.backlerp = cent->pe.weapon.backlerp;
 
+		// development tool: pose the gun like the hands
+		if ( cg_gun_frame.integer ) {
+			gun.frame = gun.oldframe = cg_gun_frame.integer;
+			gun.backlerp = 0;
+		}
+
 		if(ps->weapon2)
 			gun.hModel = weapon->l_weaponModel;
 		else
