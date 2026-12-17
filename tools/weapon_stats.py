@@ -298,6 +298,40 @@ def main():
         cells = [f"{hit_share(fn, d, 20000, rng) * 100:.0f}%" for d in DISTANCES]
         print(f"| {w['name']} | " + ' | '.join(cells) + ' |')
 
+    print_fanning(W)
+
+
+FAN_SPREAD = 3      # FireWeapon: pistol alt-fire passes spread*3
+FAN_DISTANCES = [250, 500, 750, 1000]
+
+
+def print_fanning(W):
+    rng = random.Random(2)   # own stream: keeps the tables above unchanged
+    print('\n### Fanning (single pistol alt-fire), standing still\n')
+    print('| Pistol | Interval ms aimed / fanned | Cone, team modes ° aimed / fanned '
+          '| Cone, duel ° aimed / fanned | Raw damage/s aimed / fanned |')
+    print('|---|---:|---:|---:|---:|')
+    for key in PISTOLS:
+        w = W[key]
+        ia, ifan = fire_interval(w), fire_interval(w, True)
+        ct = [cone_deg(w['spread'] * mode_factor(key, False) * f) for f in (1, FAN_SPREAD)]
+        cd = [cone_deg(w['spread'] * mode_factor(key, True) * f) for f in (1, FAN_SPREAD)]
+        dps = [w['damage'] / i * 1000 for i in (ia, ifan)]
+        print(f"| {w['name']} | {ia} / {ifan} | {ct[0]:.2f} / {ct[1]:.2f} | "
+              f"{cd[0]:.2f} / {cd[1]:.2f} | {dps[0]:.0f} / {dps[1]:.0f} |")
+
+    print(f'\nHit share against the {2 * TARGET_R:g} u disc:\n')
+    print('| Pistol | Mode | Fire | ' + ' | '.join(f'{d} u' for d in FAN_DISTANCES) + ' |')
+    print('|---|---|---|' + '---:|' * len(FAN_DISTANCES))
+    for key in PISTOLS:
+        w = W[key]
+        for mode, duel in (('team', False), ('duel', True)):
+            for fire, f in (('aimed', 1), ('fanned', FAN_SPREAD)):
+                s = w['spread'] * mode_factor(key, duel) * f
+                fn = lambda r, s=s: bullet_offsets(s, 1, r)
+                cells = [f"{hit_share(fn, d, 20000, rng) * 100:.0f}%" for d in FAN_DISTANCES]
+                print(f"| {w['name']} | {mode} | {fire} | " + ' | '.join(cells) + ' |')
+
 
 def falloff_pellet(dmg, dist, rng_units):
     # ShotgunPellet averages the reduced and the full damage

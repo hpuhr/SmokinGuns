@@ -246,6 +246,44 @@ Duel, standing still:
 | Smith&Wesson Schofield | 100% | 86% | 34% | 19% | 12% |
 | Colt Peacemaker | 100% | 81% | 31% | 16% | 11% |
 
+### Fanning
+
+Fanning is alt-fire with a single pistol: the shot goes out with 3 × the
+spread (`FireWeapon()`), on top of the stance and game-mode factors, so the
+cone is three times as wide. In return the pistol fires about twice as fast,
+and its damage per second doubles. Each fanned shot still needs its own
+press of the alt-fire button. With dual pistols there is no fanning:
+alt-fire shoots the left gun.
+
+| Pistol | Interval ms aimed / fanned | Cone, team modes ° aimed / fanned | Cone, duel ° aimed / fanned | Raw damage/s aimed / fanned |
+|---|---:|---:|---:|---:|
+| Remington58 | 570 / 266 | 0.92 / 2.77 | 1.68 / 5.02 | 40 / 86 |
+| Smith&Wesson Schofield | 540 / 266 | 1.08 / 3.23 | 1.96 / 5.85 | 56 / 113 |
+| Colt Peacemaker | 570 / 280 | 0.92 / 2.77 | 2.10 / 6.27 | 67 / 136 |
+
+Hit share against the 28 u disc, standing still:
+
+| Pistol | Mode | Fire | 250 u | 500 u | 750 u | 1000 u |
+|---|---|---|---:|---:|---:|---:|
+| Remington58 | team | aimed | 100% | 100% | 100% | 92% |
+| Remington58 | team | fanned | 100% | 57% | 31% | 20% |
+| Remington58 | duel | aimed | 100% | 98% | 64% | 43% |
+| Remington58 | duel | fanned | 65% | 24% | 12% | 8% |
+| Smith&Wesson Schofield | team | aimed | 100% | 100% | 100% | 78% |
+| Smith&Wesson Schofield | team | fanned | 100% | 46% | 25% | 16% |
+| Smith&Wesson Schofield | duel | aimed | 100% | 86% | 52% | 35% |
+| Smith&Wesson Schofield | duel | fanned | 53% | 18% | 10% | 6% |
+| Colt Peacemaker | team | aimed | 100% | 100% | 100% | 91% |
+| Colt Peacemaker | team | fanned | 100% | 58% | 32% | 20% |
+| Colt Peacemaker | duel | aimed | 100% | 80% | 48% | 31% |
+| Colt Peacemaker | duel | fanned | 48% | 17% | 9% | 5% |
+
+In team modes, fanning loses nothing up to about 300 u: a fanned Peacemaker
+then does as much damage per second as dual Peacemakers (136 against 133),
+though with 6 shots before reloading instead of 12. Past about 400 u most
+fanned shots miss. In duel, where pistols are 1.8× less accurate to begin
+with, fanning only pays off below about 200 u.
+
 ## Notes for rebalancing
 
 ### Why dual Peacemakers are strong
@@ -262,6 +300,8 @@ Duel, standing still:
   makes them nearly as accurate as the Winchester 1866 (0.92° against
   0.77°). Up to about 870 u standing, no shot can miss a 28 u torso. Pistols
   therefore have no range disadvantage at normal fighting distances.
+- Up close, a single fanned Peacemaker already matches the pair's damage
+  per second (see Fanning), so a dual nerf alone leaves that option as it is.
 - Its weaknesses are small: a long reload (about 7.3 s per gun, during
   which the other gun is holstered) and a shared 24-round reserve.
 
