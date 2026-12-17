@@ -813,8 +813,8 @@ static float CG_DrawStatusEntities( float y ) {
 	int max_eType = ET_EVENTS+2;
 	centity_t *cent;
 	localEntity_t	*active, *le, *next;
-	int leType[LE_SHOWREFENTITY+2][2];	// local entities
-	int max_leType = LE_SHOWREFENTITY+1;
+	int leType[LE_FX+2][2];	// local entities
+	int max_leType = LE_FX+1;
 
 	if ( cg.nextSnap && !cg.nextFrameTeleport && !cg.thisFrameTeleport ) {
 		snap = cg.nextSnap;
@@ -1007,6 +1007,9 @@ static float CG_DrawStatusEntities( float y ) {
 					break;
 				case LE_SCALE_FADE:		// rocket trails
 					s_leType = "LE_SCALE_FADE";
+					break;
+				case LE_FX:				// explosion fireballs, smoke, embers
+					s_leType = "LE_FX";
 					break;
 				}
 

@@ -1249,6 +1249,7 @@ static void CG_RegisterGraphics( void ) {
 	cgs.media.wqfx_sparks		= trap_R_RegisterShader( "wqfx/sparks" );
 	cgs.media.wqfx_matchfire	= trap_R_RegisterShader( "wqfx/matchfire" );
 	cgs.media.wqfx_smokeexp		= trap_R_RegisterShader( "wqfx/smokeexp");
+	CG_RegisterFx();
 	cgs.media.menu_end			= trap_R_RegisterShaderNoMip( "ui/wq3_assets/menu_end");
 
 	CG_LoadingStage(1);
@@ -1382,7 +1383,10 @@ static void CG_RegisterGraphics( void ) {
 	cgs.media.holster_l		= trap_R_RegisterModel("models/wq3_players/holster_l.md3");
 	cgs.media.holster_r		= trap_R_RegisterModel("models/wq3_players/holster_r.md3");
 
-	cgs.media.wqfx_fire		= trap_R_RegisterShader("wqfx/fire_soft");
+	cgs.media.wqfx_fire		= trap_R_RegisterShader("wqfx/fire_hd");
+	cgs.media.fxFireHD		= cgs.media.wqfx_fire != 0;
+	if ( !cgs.media.fxFireHD )
+		cgs.media.wqfx_fire	= trap_R_RegisterShader("wqfx/fire_soft");
 	cgs.media.firesound		= trap_S_RegisterSound("sound/world/fire.wav", qfalse);
 
 	//particles

@@ -741,6 +741,7 @@ static consoleCommand_t	commands[] = {
 	{ "-angle", CG_AngleDecrease_f },
 	{ "+angle", CG_AngleIncrease_f },
 	{ "coords", CG_ShowCoords_f },
+	{ "fxtest", CG_FxTest_f },
 	{ "node_set", CG_SetAiNode_f },
 	{ "node_reset", CG_ResetAiNode_f},
 	{ "node_delete", CG_DeleteAiNode_f},

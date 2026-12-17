@@ -183,6 +183,7 @@ if (BUILD_CGAME)
         code/cgame/cg_draw.cpp
         code/cgame/cg_drawtools.cpp
         code/cgame/cg_effects.cpp
+        code/cgame/cg_fx.cpp
         code/cgame/cg_ents.cpp
         code/cgame/cg_event.cpp
         code/cgame/cg_info.cpp

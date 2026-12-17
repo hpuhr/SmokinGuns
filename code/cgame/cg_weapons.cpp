@@ -2105,14 +2105,11 @@ void CG_MissileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir,
 		sfx = cgs.media.knifehit2;
 		break;
 	case WP_DYNAMITE:
-		mod = cgs.media.dishFlashModel;
-		shader = cgs.media.dynamiteExplosionShader;
+		// fireball, embers, smoke and flash: cg_fx.cpp
+		CG_DynamiteExplosion( origin, dir );
 		sfx = cgs.media.sfx_rockexp;
 		mark = cgs.media.burnMarkShader;
-		duration = 1000;
-		radius_mrk = radius_exp = 64*2.5 + rand()%30; //old 64
-		light = 150;//300
-		isSprite = qtrue;
+		radius_mrk = 64*2.5 + rand()%30; //old 64
 		break;
 	case WP_MOLOTOV:
 		//mod = cgs.media.dishFlashModel;

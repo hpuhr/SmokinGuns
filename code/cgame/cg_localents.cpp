@@ -442,6 +442,12 @@ void CG_AddFragment( localEntity_t *le ) {
 			fire.radius = sqrt(t/5000)*le->refEntity.radius;
 			fire.origin[2] -= sqrt((5000-t)/5000)*5;
 		}
+		if(cgs.media.fxFireHD){
+			// the HD flame is narrower and stands on the bottom edge of its picture: upright, on the ground
+			fire.rotation = 0;
+			fire.radius *= 1.2f;
+			fire.origin[2] += fire.radius*0.92f;
+		}
 		VectorCopy(fire.origin, fire.oldorigin);
 
 		trap_R_AddRefEntityToScene( &fire );
@@ -1056,6 +1062,10 @@ void CG_AddLocalEntities( void ) {
 
 		case LE_SHOWREFENTITY:
 			CG_AddRefEntity( le );
+			break;
+
+		case LE_FX:
+			CG_AddFx( le );
 			break;
 		}
 	}

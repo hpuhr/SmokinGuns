@@ -279,7 +279,8 @@ typedef enum {
 	LE_FADE_RGB,
 	LE_SCALE_FADE,
 	LE_SMOKE,
-	LE_SHOWREFENTITY
+	LE_SHOWREFENTITY,
+	LE_FX				// fireballs, smoke and embers of cg_fx.cpp
 } leType_t;
 
 typedef enum {
@@ -352,6 +353,16 @@ typedef struct localEntity_s {
 	int				visibleTime;// cg.time value, when CG_IsLocalEntityVisible() was called
 	vec_t			distFromCamera;	// Distance from the camera
 					                // ** not an accurate value, but OK for us :D **
+
+	// LE_FX: see CG_AddFx
+	float			fxRadius[2];	// radius at the start and at the end
+	float			fxAlpha;		// alpha between the fades
+	int				fxFadeIn, fxFadeOut;	// msec
+	float			fxDrag;			// seconds in which the speed of pos.trDelta falls to 1/e; 0: none
+	float			fxRise;			// units a second upwards, as hot smoke rises
+	float			fxGravity;		// units a second squared downwards
+	qboolean		fxCollide;		// die soon after hitting something solid
+	qboolean		fxAdditive;		// fade the colour too, for shaders that blend by colour
 } localEntity_t;
 
 //======================================================================
@@ -866,6 +877,12 @@ typedef struct {
 	qhandle_t	wqfx_sparks;
 	qhandle_t	wqfx_matchfire;
 	qhandle_t	wqfx_smokeexp;
+	qhandle_t	fxFireball;		// dynamite fireball: the HD flipbook, else 1.1's
+	qboolean	fxFireballHD;
+	qhandle_t	fxSmoke;		// dynamite smoke, alpha blended
+	qboolean	fxSmokeHD;
+	qhandle_t	fxEmber;		// glowing ember, additive
+	qboolean	fxFireHD;		// wqfx_fire is the HD flame: upright, standing on its bottom edge
 
 	//Scope
 	qhandle_t	scopeShader;
@@ -1677,6 +1694,12 @@ void CG_RegisterWeapon( int weaponNum );
 void CG_RegisterItemVisuals( int itemNum );
 
 void CG_FireWeapon( centity_t *cent, qboolean altfire, int weapon);
+// cg_fx.cpp
+void CG_RegisterFx( void );
+void CG_DynamiteExplosion( const vec3_t origin, const vec3_t dir );
+void CG_AddFx( localEntity_t *le );
+void CG_FxTest_f( void );
+
 void CG_MissileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir, impactSound_t soundType, int surfaceFlags, int shaderNum, qboolean fire, vec3_t dirs[ALC_COUNT], int entityNum);
 void CG_MissileHitPlayer( int weapon, vec3_t origin, vec3_t dir, int entityNum );
 void CG_ShotgunFire( entityState_t *es );
