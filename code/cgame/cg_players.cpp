@@ -946,6 +946,7 @@ void CG_NewClientInfo( int clientNum ) {
 		// to prevent load hitches
 		char modelStr[MAX_QPATH];
 		char *skin;
+		char red[] = "red";
 
 		if( cgs.gametype >= GT_TEAM ) {
 			Q_strncpyz( newInfo.modelName, DEFAULT_MODEL, sizeof( newInfo.modelName ) );
@@ -953,7 +954,7 @@ void CG_NewClientInfo( int clientNum ) {
 		} else {
 			trap_Cvar_VariableStringBuffer( "model", modelStr, sizeof( modelStr ) );
 			if ( ( skin = strchr( modelStr, '/' ) ) == NULL) {
-				skin = "red";
+				skin = red;
 			} else {
 				*skin++ = 0;
 			}
@@ -990,6 +991,7 @@ void CG_NewClientInfo( int clientNum ) {
 		// to prevent load hitches
 		char modelStr[MAX_QPATH];
 		char *skin;
+		char red[] = "red";
 
 		if( cgs.gametype >= GT_TEAM ) {
 			Q_strncpyz( newInfo.headModelName, DEFAULT_MODEL, sizeof( newInfo.headModelName ) );
@@ -997,7 +999,7 @@ void CG_NewClientInfo( int clientNum ) {
 		} else {
 			trap_Cvar_VariableStringBuffer( "headmodel", modelStr, sizeof( modelStr ) );
 			if ( ( skin = strchr( modelStr, '/' ) ) == NULL) {
-				skin = "red";
+				skin = red;
 			} else {
 				*skin++ = 0;
 			}
