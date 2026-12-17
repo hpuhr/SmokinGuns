@@ -3,12 +3,24 @@
 How aiming accuracy and damage work in Smokin' Guns, with every gun's
 numbers, as a basis for judging rebalancing options.
 
-All numbers come from the code: weapon stats in `bg_weaponlist[]` and prices
-in `bg_itemlist[]` ([code/game/bg_misc.cpp](code/game/bg_misc.cpp)), spread
-and damage rules in [code/game/g_weapon.cpp](code/game/g_weapon.cpp) and
-[code/game/g_combat.cpp](code/game/g_combat.cpp), and fire and reload timing
-in [code/game/bg_pmove.cpp](code/game/bg_pmove.cpp). After a stat changes,
-[tools/weapon_stats.py](tools/weapon_stats.py) prints the tables again.
+The balance values (prices, damage, range, spread, pellets, magazines, fire
+intervals, ammo, and the spread, hit-zone and boiler plate factors) are in the
+weapons file,
+[configs/weapons.cfg](pkg/smokinguns/sgpx_src.dpkdir/configs/weapons.cfg).
+The rules that use them are in the code: spread and damage in
+[code/game/g_weapon.cpp](code/game/g_weapon.cpp) and
+[code/game/g_combat.cpp](code/game/g_combat.cpp), firing and reloading in
+[code/game/bg_pmove.cpp](code/game/bg_pmove.cpp). Reload times still come from
+the weapon animations in `bg_weaponlist[]`
+([code/game/bg_misc.cpp](code/game/bg_misc.cpp)), and the per-mode spread
+factors are still in `FireWeapon()`.
+
+A server changes values without editing that file: `g_weaponConfig` names a
+file in the game folder of its home path that holds only the changed keys,
+and `weaponconfig` prints the values in use.
+[tools/weapon_stats.py](tools/weapon_stats.py) prints the tables below from
+the weapons file. Given such an override file, it prints them for that
+candidate balance: `tools/weapon_stats.py mybalance.cfg`.
 
 Distances are in game units (u). The player box is 52 u tall, so if a player
 is taken as 1.8 m, 1 u is about 3.5 cm: 500 u is about 17 m and 1000 u about
@@ -375,14 +387,16 @@ Possible levers:
    of × 0.44, keeps them distinct from bullet guns: the Remington would go
    from 4.55° to 3.65°.
 2. Apply the stance factors (crouch × 0.65, walking × 1.4) to shotguns too.
-3. Lower the spread values in `bg_weaponlist[]`, or the 1.45 pattern factor
-   in `ShotgunPattern()`, which affects every shotgun at once.
-4. Keep the cone and add pellets. This raises damage at every distance,
+3. Lower the shotguns' `spread` in the weapons file, or `shotgunPattern`,
+   which affects every shotgun at once.
+4. Keep the cone and add `pellets`. This raises damage at every distance,
    point blank included.
 
-The client draws the pellet impacts itself in `CG_ShotgunPattern()` in
+Levers 3 and 4 are values of the weapons file, which the clients get from the
+server. Levers 1 and 2 are code changes. The client draws the pellet impacts
+itself in `CG_ShotgunPattern()` in
 [code/cgame/cg_weapons.cpp](code/cgame/cg_weapons.cpp), from the event's seed
-and `bg_weaponlist[].spread`. Every change to the shotgun cone must also go
-there, or the marks no longer match the hits. The client knows the game
-mode, but not the shooter's stance, so a stance factor (lever 2) also has to
-travel with the `EV_SHOTGUN` event.
+and the shotgun's spread, so a code change to the cone must also go there, or
+the marks no longer match the hits. The client knows the game mode, but not
+the shooter's stance, so a stance factor (lever 2) also has to travel with
+the `EV_SHOTGUN` event.

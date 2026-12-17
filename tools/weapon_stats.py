@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Print the weapon tables of guns.md from the game code.
+"""Print the weapon tables of guns.md from the weapons file and the game code.
 
-Reads bg_weaponlist[] and bg_itemlist[] from code/game/bg_misc.cpp and
-applies the rules of FireWeapon(), ShotgunPattern(), PM_WeaponAction(),
-PM_ReloadStart() and G_LocationDamage(); those rules are copied below as
-constants, so a change there has to be copied here too.
+Takes the balance values from configs/weapons.cfg of the game package, and
+then from each file named on the command line, which changes values as
+g_weaponConfig does on a server: so a candidate balance can be judged before
+anyone plays it. Takes the animations, which set the reload times, from
+bg_weaponlist[] in code/game/bg_misc.cpp. Applies the rules of FireWeapon(),
+ShotgunPattern(), PM_ReloadStart() and LegacyDamageReduction(); the rules that
+are not in the weapons file are copied below, so a change there has to be
+copied here too.
 
-Usage: tools/weapon_stats.py [path/to/bg_misc.cpp]
+Usage: tools/weapon_stats.py [override.cfg ...]
 """
 import math
 import random
@@ -14,8 +18,24 @@ import re
 import sys
 from pathlib import Path
 
-SRC = Path(sys.argv[1]) if len(sys.argv) > 1 else \
-    Path(__file__).resolve().parent.parent / 'code/game/bg_misc.cpp'
+REPO = Path(__file__).resolve().parent.parent
+SRC = REPO / 'code/game/bg_misc.cpp'
+CFG = REPO / 'pkg/smokinguns/sgpx_src.dpkdir/configs/weapons.cfg'
+# section names of the weapons file
+CFG_WEAPONS = {'knife': 'WP_KNIFE', 'remington58': 'WP_REM58', 'schofield': 'WP_SCHOFIELD',
+               'peacemaker': 'WP_PEACEMAKER', 'winchester66': 'WP_WINCHESTER66',
+               'lightning': 'WP_LIGHTNING', 'sharps': 'WP_SHARPS',
+               'remington12': 'WP_REMINGTON_GAUGE', 'sawedoff': 'WP_SAWEDOFF',
+               'winchester97': 'WP_WINCH97', 'gatling': 'WP_GATLING',
+               'dynamite': 'WP_DYNAMITE', 'molotov': 'WP_MOLOTOV'}
+CFG_AMMO = {'bullets': 'WP_BULLETS_CLIP', 'cartridges': 'WP_CART_CLIP',
+            'sharps': 'WP_SHARPS_CLIP', 'shells': 'WP_SHELLS_CLIP',
+            'gatling': 'WP_GATLING_CLIP'}
+# the "key" of a weapon section and the field of bg_weaponlist it sets
+CFG_FIELDS = {'price': 'price', 'damage': 'damage', 'range': 'range', 'spread': 'spread',
+              'pellets': 'count', 'magazine': 'clipAmmo', 'fireInterval': 'fireInterval',
+              'altInterval': 'altInterval'}
+G = {}                   # the global section of the weapons file
 
 ANIMS = ['CHANGE', 'DROP', 'IDLE', 'FIRE', 'ALT_FIRE', 'RELOAD', 'SPECIAL', 'SPECIAL2']
 CLIPS = {'WP_BULLETS_CLIP': 'Bullets', 'WP_SHELLS_CLIP': 'Shells',
@@ -30,8 +50,7 @@ SHOTGUNS = ['WP_REMINGTON_GAUGE', 'WP_SAWEDOFF', 'WP_WINCH97']
 # the last N frames of every animation.
 ROUND_LOADERS = {'WP_WINCHESTER66': 6, 'WP_LIGHTNING': 6, 'WP_WINCH97': 7,
                  'WP_PEACEMAKER': 16}
-# G_LocationDamage multipliers, times the final 0.8
-LOC = {'head': 5.5 * .8, 'chest': 2.6 * .8, 'stomach': 2.0 * .8, 'legs': 1.5 * .8}
+LOC = {}                 # hit-zone damage factors, times zoneScale; set by parse()
 HEALTH = 100
 TARGET_R = 14.0          # radius of the target disc, game units
 DISTANCES = [250, 500, 1000, 1500, 2000]
@@ -39,6 +58,41 @@ DISTANCES = [250, 500, 1000, 1500, 2000]
 
 def num(text):
     return eval(text.split('//')[0].strip().rstrip(','))
+
+
+def read_cfg(path):
+    """The sections of a weapons file: {(type, name): {key: number}}"""
+    text = re.sub(r'/\*.*?\*/', ' ', Path(path).read_text(), flags=re.S)
+    text = re.sub(r'//[^\n]*', ' ', text)
+    tokens = text.split()
+    sections = {}
+    i = 0
+    while i < len(tokens):
+        kind = tokens[i]
+        name = None if kind == 'global' else tokens[i + 1]
+        i += 1 if kind == 'global' else 2
+        assert tokens[i] == '{', f'{path}: missing {{ after {kind} {name}'
+        i += 1
+        values = sections.setdefault((kind, name), {})
+        while tokens[i] != '}':
+            values[tokens[i]] = float(tokens[i + 1])
+            i += 2
+        i += 1
+    return sections
+
+
+def apply_cfg(weapons, path):
+    for (kind, name), values in read_cfg(path).items():
+        if kind == 'global':
+            G.update(values)
+        elif kind == 'weapon':
+            w = weapons[CFG_WEAPONS[name]]
+            for key, v in values.items():
+                w[CFG_FIELDS[key]] = v if key in ('damage', 'spread') else int(v)
+        elif kind == 'ammo' and name in CFG_AMMO and 'reserve' in values:
+            for w in weapons.values():
+                if w['clip'] == CFG_AMMO[name]:
+                    w['maxAmmo'] = int(values['reserve'])
 
 
 def parse():
@@ -68,6 +122,11 @@ def parse():
         if m.group(3) in weapons:
             weapons[m.group(3)]['price'] = int(m.group(4))
             weapons[m.group(3)]['item'] = m.group(1)
+    for path in [CFG] + sys.argv[1:]:
+        apply_cfg(weapons, path)
+    for zone, key in (('head', 'headDamage'), ('chest', 'chestDamage'),
+                      ('stomach', 'stomachDamage'), ('legs', 'legDamage')):
+        LOC[zone] = G[key] * G['zoneScale']
     return weapons
 
 
@@ -77,11 +136,7 @@ def num_line(line):
 
 
 def fire_interval(w, alt=False):
-    a = w['anims']
-    if alt:
-        return a['ALT_FIRE']['len']
-    t = a['FIRE']['len'] + w['addTime']
-    return t if t else 800
+    return w['altInterval'] if alt else w['fireInterval']
 
 
 def reload_full(key, w, rounds=None):
@@ -114,7 +169,7 @@ def mode_factor(key, duel):
 
 def cone_deg(spread_eff, shotgun=False):
     # end point = muzzle + 131072*forward + offset, offset up to spread*16
-    k = 1.45 if shotgun else 1.0
+    k = G['shotgunPattern'] if shotgun else 1.0
     return math.degrees(math.atan(k * spread_eff / 8192))
 
 
@@ -147,7 +202,7 @@ def pellet_offsets(spread, count, rng):
             circle = 0.0 if i < 0 else extra_c + i // ppc
         else:
             circle = float(i // ppc)
-        d = (circle + rng.random()) / maxc * spread * 1.45
+        d = (circle + rng.random()) / maxc * spread * G['shotgunPattern']
         out.append(d / 8192)
     return out
 
@@ -269,7 +324,7 @@ def main():
         if key in SHOTGUNS:
             stances = [('any', 1.0)]
         else:
-            stances = [('still', 1.0), ('walking', 1.4), ('crouched', 0.65)]
+            stances = [('still', 1.0), ('walking', G['walkSpread']), ('crouched', G['crouchSpread'])]
         for st, f in stances:
             cells = []
             for d in DISTANCES:
@@ -324,7 +379,6 @@ def print_falloff(W):
         print(f"| {name} | {w['range']} | {w['damage']:g} | " + ' | '.join(cells) + f" | {z} |")
 
 
-FAN_SPREAD = 3      # FireWeapon: pistol alt-fire passes spread*3
 FAN_DISTANCES = [250, 500, 750, 1000]
 
 
@@ -337,8 +391,8 @@ def print_fanning(W):
     for key in PISTOLS:
         w = W[key]
         ia, ifan = fire_interval(w), fire_interval(w, True)
-        ct = [cone_deg(w['spread'] * mode_factor(key, False) * f) for f in (1, FAN_SPREAD)]
-        cd = [cone_deg(w['spread'] * mode_factor(key, True) * f) for f in (1, FAN_SPREAD)]
+        ct = [cone_deg(w['spread'] * mode_factor(key, False) * f) for f in (1, G['fanSpread'])]
+        cd = [cone_deg(w['spread'] * mode_factor(key, True) * f) for f in (1, G['fanSpread'])]
         dps = [w['damage'] / i * 1000 for i in (ia, ifan)]
         print(f"| {w['name']} | {ia} / {ifan} | {ct[0]:.2f} / {ct[1]:.2f} | "
               f"{cd[0]:.2f} / {cd[1]:.2f} | {dps[0]:.0f} / {dps[1]:.0f} |")
@@ -349,7 +403,7 @@ def print_fanning(W):
     for key in PISTOLS:
         w = W[key]
         for mode, duel in (('team', False), ('duel', True)):
-            for fire, f in (('aimed', 1), ('fanned', FAN_SPREAD)):
+            for fire, f in (('aimed', 1), ('fanned', G['fanSpread'])):
                 s = w['spread'] * mode_factor(key, duel) * f
                 fn = lambda r, s=s: bullet_offsets(s, 1, r)
                 cells = [f"{hit_share(fn, d, 20000, rng) * 100:.0f}%" for d in FAN_DISTANCES]
