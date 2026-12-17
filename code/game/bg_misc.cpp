@@ -2539,7 +2539,7 @@ void BG_EvaluateTrajectoryDelta( const trajectory_t *tr, int atTime, vec3_t resu
 
 #ifdef _DEBUG
 // FIXME: Move that array close to the corresponding enumeration in q_shared.h
-char *eventnames[] = {
+const char *eventnames[] = {
 	"EV_NONE",
 
 	"EV_FOOTSTEP",
