@@ -198,8 +198,8 @@ int Pickup_Armor( gentity_t *ent, gentity_t *other ) {
 	} else {
 		other->client->ps.stats[STAT_ARMOR] += ent->item->quantity;
 	}
-	if ( other->client->ps.stats[STAT_ARMOR] > BOILER_PLATE/*other->client->ps.stats[STAT_MAX_HEALTH] * 2*/ ) {
-		other->client->ps.stats[STAT_ARMOR] = BOILER_PLATE/*other->client->ps.stats[STAT_MAX_HEALTH] * 2*/;
+	if ( other->client->ps.stats[STAT_ARMOR] > bg_balance.plate/*other->client->ps.stats[STAT_MAX_HEALTH] * 2*/ ) {
+		other->client->ps.stats[STAT_ARMOR] = bg_balance.plate/*other->client->ps.stats[STAT_MAX_HEALTH] * 2*/;
 	}
 
 	return RESPAWN_ARMOR;

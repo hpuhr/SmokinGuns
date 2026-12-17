@@ -203,7 +203,10 @@ by Spoon
 #define CS_LOCATIONS			(CS_PLAYERS+MAX_CLIENTS)
 #define CS_PARTICLES			(CS_LOCATIONS+MAX_LOCATIONS)
 
-#define CS_MAX					(CS_PARTICLES+MAX_LOCATIONS)
+#define CS_WEAPONCONFIG			(CS_PARTICLES+MAX_LOCATIONS)	// one section of the weapons file each
+#define MAX_WEAPONCONFIG_CS		32
+
+#define CS_MAX					(CS_WEAPONCONFIG+MAX_WEAPONCONFIG_CS)
 
 #if (CS_MAX) > MAX_CONFIGSTRINGS
 #error overflow: (CS_MAX) > MAX_CONFIGSTRINGS
@@ -1035,16 +1038,18 @@ typedef enum {
 
 #define MAX_ITEM_MODELS 4
 
+// The fields that are not const are balance values: the weapons file sets them, see
+// bg_weaponcfg.cpp
 typedef struct wpinfo_s {
 	animation_t	animations[NUM_WP_ANIMATIONS];
-	const	float	spread;
-	const	float	damage;
-	const	int		range;
-	const	int		addTime;
-	const	int		count;
-	const	int		clipAmmo;	//ammo that fits in the weapon
+	float	spread;
+	float	damage;
+	int		range;
+	const	int		addTime;	// only to compute the default fireInterval
+	int		count;		// shotgun pellets; throw delay of knife, dynamite and molotov
+	int		clipAmmo;	//ammo that fits in the weapon
 	const	int		clip;
-	const	int		maxAmmo;	// maximum of holdable ammo
+	int		maxAmmo;	// maximum of holdable ammo
 	const	char	*v_model;
 	const	char	*v_barrel;
 	const	char	*snd_fire;
@@ -1052,7 +1057,43 @@ typedef struct wpinfo_s {
 	const	char	*name;
 	const	char	*path;
 	const	int		wp_sort;
+	// set by BG_InitWeaponConfig: ms between two shots, primary and alternative fire
+	int		fireInterval;
+	int		altInterval;
 } wpinfo_t;
+
+// Balance values that are not per weapon, set by the weapons file
+typedef struct {
+	float	walkSpread;		// spread factor while a movement key is held
+	float	crouchSpread;
+	float	jumpSpread;
+	float	fanSpread;		// pistol alt-fire
+	float	scopeSpread;		// Sharps with the scope, zoomed in
+	float	scopeUnzoomedSpread;	// Sharps with the scope, not zoomed in
+	float	shotgunPattern;		// radius of the outer pellet ring, times spread
+	int		plate;			// boiler plate points
+	float	plateWear;		// plate points lost per point of damage absorbed
+	float	headDamage;		// hit-zone damage factors
+	float	neckDamage;
+	float	shoulderDamage;
+	float	armDamage;		// arms and hands
+	float	chestDamage;
+	float	stomachDamage;
+	float	pelvisDamage;
+	float	legDamage;
+	float	footDamage;
+	float	zoneScale;		// applied after the zone factor
+	float	legHitSpeed;		// speed factor after a leg or foot hit
+} bgBalance_t;
+
+extern bgBalance_t bg_balance;
+
+// config strings CS_WEAPONCONFIG .. +MAX_WEAPONCONFIG_CS-1 carry the weapons file
+void		BG_InitWeaponConfig( void );
+void		BG_RestoreWeaponConfig( void );
+qboolean	BG_ParseWeaponConfig( const char *text, const char *source );
+std::vector<std::string> BG_WriteWeaponConfig( void );
+std::string	BG_PrettyWeaponConfig( const std::string &section );
 
 typedef enum {
 	WPS_NONE,

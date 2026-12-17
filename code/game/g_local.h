@@ -759,6 +759,7 @@ qboolean SpotWouldTelefrag( gentity_t *spot );
 // g_svcmds.c
 //
 void G_ProcessIPBans(void);
+void G_LoadWeaponConfig( void );
 qboolean G_FilterPacket (const char *from);
 gclient_t	*ClientForString( const char *s );
 void G_RegisterCommands();
@@ -883,6 +884,7 @@ extern	vmCvar_t	g_restarted;
 extern	vmCvar_t	g_moneyRespawn;			// 1: enable new money system
 extern	vmCvar_t	g_maxMoney;			// the maximum money
 extern	vmCvar_t	g_newShotgunPattern;
+extern	vmCvar_t	g_weaponConfig;
 extern	vmCvar_t	g_roundNoMoveTime;
 extern	vmCvar_t	g_duellimit;
 extern	vmCvar_t	g_dmflags;

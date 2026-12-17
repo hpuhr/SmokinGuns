@@ -2612,7 +2612,7 @@ static void PM_WeaponAction( int *weapon, int *weaponTime, int *weaponstate, qbo
 		pm->ps->stats[STAT_WP_MODE])) && !pm->ps->weapon2){
 
 		PM_FireWeapon(WP_ANIM_ALT_FIRE, weapon2, qtrue, qfalse);
-		addTime = PM_AnimLength(WP_ANIM_ALT_FIRE, weapon2);
+		addTime = bg_weaponlist[*weapon].altInterval;
 
 	} else {
 		int anim = 0;
@@ -2628,8 +2628,7 @@ static void PM_WeaponAction( int *weapon, int *weaponTime, int *weaponstate, qbo
 
 		PM_FireWeapon(anim, weapon2, qfalse, qfalse);
 
-		addTime = PM_AnimLength(WP_ANIM_FIRE, weapon2)+
-			bg_weaponlist[*weapon].addTime;
+		addTime = bg_weaponlist[*weapon].fireInterval;
 	}
 
 	// this prevents weird animation-behaviours

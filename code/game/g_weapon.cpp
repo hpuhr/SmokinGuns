@@ -994,7 +994,7 @@ int ShotgunPattern( vec3_t origin, vec3_t origin2, int seed, gentity_t *ent, qbo
 			// spread adjustement to keep the same spread feeling:
 			// spread_dist *= 1.4f ; // 1.4 only adjust from homogenous to radial homogenous
 			// Adding an extra 0.05 because the spread is now circular instead of square
-			spread_dist *= 1.45f ;
+			spread_dist *= bg_balance.shotgunPattern ;
 
 			spread_angle = current_angle_shift + ( (float)current_spread_cell + Q_random( &seed ) ) * M_PI * 2.0f / (float)current_pellet_per_circle ;
 
@@ -1288,13 +1288,13 @@ void FireWeapon( gentity_t *ent, qboolean altfire, int weapon ) {
 	float damage = bg_weaponlist[weapon].damage;
 
 	if(ent->client->movestate & MS_WALK){
-		spread *= 1.4f;
+		spread *= bg_balance.walkSpread;
 	}
 
 	if(ent->client->movestate & MS_CROUCHED) {
-		spread *= 0.65f;
+		spread *= bg_balance.crouchSpread;
 	} else if(ent->client->movestate & MS_JUMP) {
-		spread *= 5.0f;
+		spread *= bg_balance.jumpSpread;
 	}
 
 	// adjust spread/damage for gametypes
@@ -1349,16 +1349,16 @@ void FireWeapon( gentity_t *ent, qboolean altfire, int weapon ) {
 		break;
 	case WP_SHARPS:
 		if(ent->client->ps.powerups[PW_SCOPE] == 2 && ent->client->ps.stats[STAT_WP_MODE] != 1)
-			spread *= 2;  // when scope is attached, aiming without looking through it is hard
+			spread *= bg_balance.scopeUnzoomedSpread;  // when scope is attached, aiming without looking through it is hard
 		else if(ent->client->ps.powerups[PW_SCOPE] == 2 && ent->client->ps.stats[STAT_WP_MODE] == 1)
-			spread /= 2;
+			spread *= bg_balance.scopeSpread;
 		Bullet_Fire( ent, spread, damage, weapon );
 		break;
 	case WP_PEACEMAKER:
 	case WP_REM58:
 	case WP_SCHOFIELD:
 		if(altfire)
-			Bullet_Fire( ent, spread*3, damage, weapon );
+			Bullet_Fire( ent, spread*bg_balance.fanSpread, damage, weapon );
 		else
 			Bullet_Fire( ent, spread, damage, weapon );
 		break;

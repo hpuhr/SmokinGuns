@@ -122,6 +122,37 @@ This is called explicitly when the gamestate is first received,
 and whenever the server updates any serverinfo flagged cvars
 ================
 */
+/*
+================
+CG_ApplyWeaponConfig
+
+Applies the weapon values of the server, so that prediction, the buy menu and the shotgun
+patterns match the server's
+================
+*/
+void CG_ApplyWeaponConfig( void ) {
+	BG_RestoreWeaponConfig();
+	for ( int i = 0; i < MAX_WEAPONCONFIG_CS; i++ ) {
+		BG_ParseWeaponConfig( CG_ConfigString( CS_WEAPONCONFIG + i ), "server weapon config" );
+	}
+}
+
+/*
+================
+CG_WeaponConfig_f
+
+Prints the weapon values this client uses, as a weapons file
+================
+*/
+void CG_WeaponConfig_f( void ) {
+	// one message: Daemon suppresses a burst of messages from one place
+	std::string text;
+	for ( const std::string &section : BG_WriteWeaponConfig() ) {
+		text += BG_PrettyWeaponConfig( section ) + "\n";
+	}
+	Log::Notice( "%s", text );
+}
+
 void CG_ParseServerinfo( void ) {
 	const char	*info;
 	const char	*mapname;
@@ -269,6 +300,8 @@ static void CG_ConfigStringModified( void ) {
 		CG_SelectMusic();
 	} else if ( num == CS_SERVERINFO ) {
 		CG_ParseServerinfo();
+	} else if ( num >= CS_WEAPONCONFIG && num < CS_WEAPONCONFIG + MAX_WEAPONCONFIG_CS ) {
+		CG_ApplyWeaponConfig();
 	} else if ( num == CS_WARMUP ) {
 		CG_ParseWarmup();
 	} else if ( num == CS_SCORES1 ) {

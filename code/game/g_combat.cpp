@@ -677,14 +677,14 @@ float G_LocationDamage(vec3_t point, gentity_t* targ, gentity_t* attacker, float
 	switch ( location )
 	{
 	case HIT_HEAD:
-		take *= 5.5f;
+		take *= bg_balance.headDamage;
 		break;
 	case HIT_NECK:
-		take *= 2.8f;
+		take *= bg_balance.neckDamage;
 		break;
 	case HIT_SHOULDER_R:
 	case HIT_SHOULDER_L:
-		take *= 2.0f;
+		take *= bg_balance.shoulderDamage;
 		break;
 	case HIT_HAND_R:
 		//blow up the dynamite, the gun doesnt cause damage
@@ -694,7 +694,7 @@ float G_LocationDamage(vec3_t point, gentity_t* targ, gentity_t* attacker, float
 		    return 0.0f;
 		} else {
 		  //don't blow up the dynamite, normal gun damage
-		  take *= 1.0f;
+		  take *= bg_balance.armDamage;
 		}
 		break;
 	case HIT_HAND_L:
@@ -702,11 +702,11 @@ float G_LocationDamage(vec3_t point, gentity_t* targ, gentity_t* attacker, float
 	case HIT_LOWER_ARM_L:
 	case HIT_UPPER_ARM_L:
 	case HIT_UPPER_ARM_R:
-		take *= 1.0f;
+		take *= bg_balance.armDamage;
 		break;
 	case HIT_CHEST:
 		if(targ->client->ps.stats[STAT_ARMOR] && !sharps){
-			targ->client->ps.stats[STAT_ARMOR] -= take*4;
+			targ->client->ps.stats[STAT_ARMOR] -= take*bg_balance.plateWear;
 
 			if(targ->client->ps.stats[STAT_ARMOR] < 0)
 				targ->client->ps.stats[STAT_ARMOR] = 0;
@@ -723,11 +723,11 @@ float G_LocationDamage(vec3_t point, gentity_t* targ, gentity_t* attacker, float
 
 			*mod = MOD_BOILER;
 		} else
-			take *= 2.6f; // Belly or back
+			take *= bg_balance.chestDamage; // Belly or back
 		break;
 	case HIT_STOMACH:
 		if(targ->client->ps.stats[STAT_ARMOR] && !sharps){
-			targ->client->ps.stats[STAT_ARMOR] -= take*4;
+			targ->client->ps.stats[STAT_ARMOR] -= take*bg_balance.plateWear;
 
 			if(targ->client->ps.stats[STAT_ARMOR] < 0)
 				targ->client->ps.stats[STAT_ARMOR] = 0;
@@ -744,26 +744,26 @@ float G_LocationDamage(vec3_t point, gentity_t* targ, gentity_t* attacker, float
 
 			*mod = MOD_BOILER;
 		} else
-			take *= 2.0f;
+			take *= bg_balance.stomachDamage;
 		break;
 	case HIT_PELVIS:
-		take *= 2.0f; // Groin shot
+		take *= bg_balance.pelvisDamage; // Groin shot
 		break;
 	case HIT_LOWER_LEG_L:
 	case HIT_LOWER_LEG_R:
 	case HIT_UPPER_LEG_L:
 	case HIT_UPPER_LEG_R:
-		take *= 1.5f;
+		take *= bg_balance.legDamage;
 		if(targ->client->ps.speed == g_speed.integer){
-			targ->client->ps.speed *= 0.75f;
+			targ->client->ps.speed *= bg_balance.legHitSpeed;
 			//trap_SendServerCommand( targ-g_entities, va("print \"You were hit in the leg!\n\""));
 		}
 		break;
 	case HIT_FOOT_L:
 	case HIT_FOOT_R:
-		take *= 1.2f;
+		take *= bg_balance.footDamage;
 		if(targ->client->ps.speed == g_speed.integer) {
-			targ->client->ps.speed *= 0.75f;
+			targ->client->ps.speed *= bg_balance.legHitSpeed;
 			//trap_SendServerCommand( targ-g_entities, va("print \"You were hit in the leg!\n\""));
 		}
 		break;
@@ -825,7 +825,7 @@ float G_LocationDamage(vec3_t point, gentity_t* targ, gentity_t* attacker, float
 	}
 
 	//reduce damage
-	take *= 0.8f;
+	take *= bg_balance.zoneScale;
 
 	// print a message
 	// broadcast the death event to everyone

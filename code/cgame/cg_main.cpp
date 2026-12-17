@@ -2466,6 +2466,7 @@ void CG_Init( int serverMessageNum, int clientNum, const GameStateCSs &gamestate
 	cgs.levelStartTime = atoi( s );
 
 	CG_ParseServerinfo();
+	CG_ApplyWeaponConfig();
 
 	// load the new map
 	CG_LoadingString( "collision map" );

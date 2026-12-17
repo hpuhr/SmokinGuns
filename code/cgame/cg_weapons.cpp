@@ -2486,7 +2486,7 @@ static void CG_ShotgunPattern( vec3_t origin, vec3_t origin2, int otherEntNum, e
 			// spread adjustement to keep the same spread feeling:
 			// spread_dist *= 1.4f ; // 1.4 only adjust from homogenous to radial homogenous
 			// Adding an extra 0.05 because the spread is now circular instead of square
-			spread_dist *= 1.45f ;
+			spread_dist *= bg_balance.shotgunPattern ;
 			
 			spread_angle = current_angle_shift + ( (float)current_spread_cell + Q_random( &seed ) ) * M_PI * 2.0f / (float)current_pellet_per_circle ;
 

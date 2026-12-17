@@ -700,6 +700,7 @@ static consoleCommand_t	commands[] = {
 	{ "prevskin", CG_TestModelPrevSkin_f },
 	{ "viewpos", CG_Viewpos_f },
 	{ "viewlight", CG_Viewlight_f },
+	{ "clientweaponconfig", CG_WeaponConfig_f },
 	{ "+scores", CG_ScoresDown_f },
 	{ "-scores", CG_ScoresUp_f },
 	{ "sizeup", CG_SizeUp_f },

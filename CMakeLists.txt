@@ -47,6 +47,7 @@ set(BGLIST
     code/game/bg_public.h
     code/game/bg_qsharedcompat.h
     code/game/bg_slidemove.cpp
+    code/game/bg_weaponcfg.cpp
     code/game/vmcvar.cpp
 )
 

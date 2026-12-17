@@ -743,9 +743,9 @@ void Svcmd_GiveItem_f ()
 			break ;
 		
 		case IT_ARMOR :
-			if ( /* cl->ps.powerups[item->giTag] && */ cl->ps.stats[STAT_ARMOR] >= BOILER_PLATE )  return ;
+			if ( /* cl->ps.powerups[item->giTag] && */ cl->ps.stats[STAT_ARMOR] >= bg_balance.plate )  return ;
 			//cl->ps.powerups[item->giTag] = 1 ;
-			cl->ps.stats[STAT_ARMOR] = BOILER_PLATE ;
+			cl->ps.stats[STAT_ARMOR] = bg_balance.plate ;
 			break ;
 		
 		default :
@@ -1056,6 +1056,81 @@ static void Svcmd_Mute_f( int muted ) {
 
 /*
 =================
+G_ReadWeaponFile
+
+Applies a weapons file, from the game package or from the home folder
+=================
+*/
+static qboolean G_ReadWeaponFile( const char *name, qboolean pak ) {
+	fileHandle_t f;
+	int len = pak ? myOpenPakFile( name, f ) : trap_FS_FOpenFile( name, &f, fsMode_t::FS_READ );
+	if ( len < 0 ) {
+		return qfalse;
+	}
+	std::string text( len, '\0' );
+	trap_FS_Read( &text[0], len, f );
+	trap_FS_FCloseFile( f );
+	BG_ParseWeaponConfig( text.c_str(), name );
+	return qtrue;
+}
+
+/*
+=================
+G_LoadWeaponConfig
+
+Applies the weapons file of the game package and then the one g_weaponConfig names, and
+sends the result to the clients. The game applies exactly what it sends, so both sides agree.
+=================
+*/
+#define WEAPONS_FILE "configs/weapons.cfg"
+
+void G_LoadWeaponConfig( void ) {
+	BG_RestoreWeaponConfig();
+
+	if ( !G_ReadWeaponFile( WEAPONS_FILE, qtrue ) ) {
+		Log::Warn( "%s is missing from the game package: the weapons keep their built-in values",
+			WEAPONS_FILE );
+	}
+	if ( g_weaponConfig.string[0] ) {
+		if ( G_ReadWeaponFile( g_weaponConfig.string, qfalse ) ) {
+			Log::Notice( "Weapon values changed by %s", g_weaponConfig.string );
+		} else {
+			Log::Warn( "g_weaponConfig: can't read %s in the game folder of the home path",
+				g_weaponConfig.string );
+		}
+	}
+
+	std::vector<std::string> sections = BG_WriteWeaponConfig();
+	if ( (int)sections.size() > MAX_WEAPONCONFIG_CS ) {
+		G_Error( "G_LoadWeaponConfig: %d sections, at most %d fit", (int)sections.size(),
+			MAX_WEAPONCONFIG_CS );
+	}
+	BG_RestoreWeaponConfig();
+	for ( int i = 0; i < MAX_WEAPONCONFIG_CS; i++ ) {
+		const char *section = i < (int)sections.size() ? sections[i].c_str() : "";
+		BG_ParseWeaponConfig( section, "weapon config strings" );
+		trap_SetConfigstring( CS_WEAPONCONFIG + i, section );
+	}
+}
+
+/*
+=================
+Svcmd_WeaponConfig_f
+
+Prints the weapon values in use, as a weapons file
+=================
+*/
+static void Svcmd_WeaponConfig_f( void ) {
+	// one message: Daemon suppresses a burst of messages from one place
+	std::string text;
+	for ( const std::string &section : BG_WriteWeaponConfig() ) {
+		text += BG_PrettyWeaponConfig( section ) + "\n";
+	}
+	Log::Notice( "%s", text );
+}
+
+/*
+=================
 ConsoleCommand
 
 =================
@@ -1087,6 +1162,11 @@ bool	ConsoleCommand( void ) {
 
 	if (Q_stricmp (cmd, "kickbots") == 0) {
 		Svcmd_KickBots_f();
+		return qtrue;
+	}
+
+	if (Q_stricmp (cmd, "weaponconfig") == 0) {
+		Svcmd_WeaponConfig_f();
 		return qtrue;
 	}
 
@@ -1211,6 +1291,7 @@ void G_RegisterCommands()
 	trap_AddCommand("game_memory");
 	trap_AddCommand("addbot");
 	trap_AddCommand("kickbots");
+	trap_AddCommand("weaponconfig");
 	trap_AddCommand("botlist");
 	trap_AddCommand("addip");
 	trap_AddCommand("removeip");

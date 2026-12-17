@@ -2367,7 +2367,7 @@ qboolean BG_CanItemBeGrabbed( int gametype, const entityState_t *ent, const play
 		return qtrue;
 
 	case IT_ARMOR:
-		if ( ps->stats[STAT_ARMOR] >= BOILER_PLATE ) {
+		if ( ps->stats[STAT_ARMOR] >= bg_balance.plate ) {
 			return qfalse;
 		}
 		return qtrue;

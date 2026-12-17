@@ -1793,6 +1793,8 @@ void CG_CloseBuyMenu( void );
 //
 void CG_ExecuteNewServerCommands( const snapshot_t &snap );
 void CG_ParseServerinfo( void );
+void CG_ApplyWeaponConfig( void );
+void CG_WeaponConfig_f( void );
 void CG_SetConfigValues( void );
 void CG_ShaderStateChanged(void);
 void CG_Hint( const char* hint );
