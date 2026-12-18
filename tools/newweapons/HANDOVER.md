@@ -23,7 +23,7 @@ Everything is under `pkg/smokinguns/sgpx_src.dpkdir/`:
 | `models/weapons2/vancleef/v_vancleef_l.md3` | first person, left hand (`l_weaponModel`, found by cgame as v_model + `_l.md3`) |
 | `models/weapons2/vancleef/e_vancleef.md3` | third person and pickup (fitted onto `e_peacemaker.md3`; same tags) |
 | `models/weapons2/vancleef/vancleef.tga` | skin: 1.1's peacem.tga plus a nickel and blued patch for the stock |
-| `models/weapons2/spencer/v_spencer.md3` | first person. 116 frames, the Winchester 1866's frame numbering |
+| `models/weapons2/spencer/v_spencer.md3` | first person. 221 frames: 0-115 on the Winchester 1866's frame numbering, 116-220 the Spencer's own reload |
 | `models/weapons2/spencer/e_spencer.md3` | third person and pickup (fitted onto `e_winchester66.md3`; same tags) |
 | `models/weapons2/spencer/{gun_wood,gunmetal,metal_brace,moving_parts}_{d,n,s}` | Daemon diffuse, normal (DirectX) and specular+gloss maps |
 | `models/weapons2/spencer/CREDITS.txt` | the model's licence (CC BY 4.0, see below) |
@@ -53,22 +53,38 @@ What differs from the Peacemaker's animations:
 - **The recoil is weaker**, because the stock is on the shoulder (a quarter of the Peacemaker's kick, baked into the frames).
 - **CHANGE and DROP are new motions.** The gun rises from below the screen and sinks back. The Peacemaker's spin draw would swing the stock through the view. In akimbo, `PM_ReloadStart` (`bg_pmove.cpp`) plays DROP on the gun that is not reloading and CHANGE afterwards. Both take the gun fully off screen and back, as the other pistols do.
 
-**Spencer = WP_WINCHESTER66's table:**
+**Spencer = WP_WINCHESTER66's table, but with its own reload:**
 - CHANGE 0-36
 - FIRE 43-64
-- RELOAD 65-95
-- SPECIAL2 69-95
 - IDLE 94-102
 - DROP 106-114
+- **RELOAD 116-220** (105 frames). At a frameLerp of 40 ms that is 4.2 s; the frameLerp sets the reload
+  time, so it is the balance knob.
+- SPECIAL2: none. The Winchester's 65-95 and 69-95 stay in the file unused.
 
-The Winchester's special handling in `cgame/cg_weapons.cpp` (around line 530, the WP_ANIM_SPECIAL reversal with PW_SCOPE) applies only if the Spencer gets a scope too; that is not planned.
+The Spencer reloads **all at once**, through the butt tube:
+- The gun turns muzzle down about the left hand, bringing the butt up into view.
+- The right hand twists the shutter on the butt plate and pulls the spring tube out, then puts it aside.
+- It drops seven cartridges into the butt one by one, pushes the tube home and twists it shut.
+- The gun returns to rest. Frames 116 and 220 match the idle pose (frame 98).
+
+`PM_ReloadStart` (`bg_pmove.cpp`, around line 1976) gives the all-at-once reload to every weapon except
+WP_WINCHESTER66, WP_PEACEMAKER, WP_LIGHTNING and WP_WINCH97.
+- **Do not add WP_SPENCER to that list.** One RELOAD then refills the magazine from the cartridge belt.
+- **Do not add it to the per-cartridge delay switch** either (around line 2285).
+- The reload sound plays once at the start. `rifle_reload1.wav` will do until a butt-tube sound exists.
+
+The Winchester's special handling in `cgame/cg_weapons.cpp` (around line 530, the WP_ANIM_SPECIAL
+reversal with PW_SCOPE) applies only if the Spencer gets a scope too; that is not planned.
 
 What differs from the Winchester's animations:
 - The Spencer's own lever, hammer and trigger move about their own pivots.
 - The lever has a finger ring behind the trigger guard, like the Winchester's. The right hand pushes and pulls the lever by it.
 - The spent case still flies out on firing.
-
-Known mismatch: the reload is the Winchester's. The hand pushes cartridges into the receiver's side. A real Spencer loads a tube through the butt plate. The user knows; a butt-loading reload animation would be new work.
+- New parts make the butt reload possible:
+  - the spring tube in the stock (Ditmur's model has only its shutter)
+  - the hole behind the shutter
+  - a `Cartridges` surface: seven of 1.1's cartridges, hidden outside the reload
 
 ## Code to change
 

@@ -10,7 +10,8 @@ Gun_Wood_Normal_plain.png, the wood without its carving. PKG: the package direct
 Run with Blender's Python (bpy).
 
 Writes, all new files:
-  models/weapons2/spencer/v_spencer.md3        first person, every frame of 1.1's Winchester 1866
+  models/weapons2/spencer/v_spencer.md3        first person: frames 0-115 on 1.1's Winchester 1866,
+                                               116-220 the Spencer's own reload through the butt tube
   models/weapons2/spencer/e_spencer.md3        third person and pickup
   models/weapons2/spencer/<material>_{d,n,s}   diffuse, normal (DirectX) and specular+gloss maps
   models/weapons2/spencer/CREDITS.txt          the model's author and licence
@@ -25,8 +26,8 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from nw_common import (md3, robust_kabsch, kabsch, rot, gun_axes, read_tags, frames_raw,  # noqa: E402
-                       write_md3, mesh_corners, similarity)
+from nw_common import (md3, robust_kabsch, kabsch, rot, axis_angle, gun_axes, read_tags, frames_raw,  # noqa: E402
+                       frames_from_scratch, write_md3, mesh_corners, similarity)
 import analyze  # noqa: E402  (tools/hdweapons: connected parts)
 
 SRC, BLEND, TEXDIR, PKG = (Path(p) for p in sys.argv[1:5])
@@ -155,6 +156,60 @@ def to_view(P):
     return P @ B.T + O
 
 
+# ------------------------------------------------------------------ the butt magazine (for the reload)
+# The Spencer loads through the butt plate: a spring tube runs in the stock from the plate toward the
+# action, its handle the shutter strip on the plate. Ditmur's model has the shutter but not the tube.
+TUBE_OUT = np.array([-3.845, 0.0, 1.85])          # where the tube leaves the butt plate (Spencer units)
+TUBE_DIR = np.array([0.980, 0.0, 0.200]); TUBE_DIR /= np.linalg.norm(TUBE_DIR)   # into the stock
+TUBE_LEN, TUBE_R, HOLE_R = 2.6, 0.07, 0.08
+SHUTTER = 'pasted__pasted__Magazine_Shutter1'
+TUBE_PARTS = ('SpringTube', SHUTTER)
+
+
+def wind(P, N, T):
+    """wind triangles as mesh_corners does (Quake, clockwise: outward = (p2-p0) x (p1-p0))"""
+    out = np.cross(P[T[:, 2]] - P[T[:, 0]], P[T[:, 1]] - P[T[:, 0]])
+    flip = np.einsum('ij,ij->i', out, N[T].mean(1)) < 0
+    T[flip] = T[flip][:, [0, 2, 1]]
+    return T
+
+
+def tube_parts():
+    side = np.array([0.0, 1.0, 0.0]); upv = np.cross(TUBE_DIR, side)
+    seg = 14
+    phi = np.linspace(0, 2 * np.pi, seg, endpoint=False)
+    ring = np.cos(phi)[:, None] * side + np.sin(phi)[:, None] * upv
+    sl = np.linspace(0.02, TUBE_LEN, 7)
+    P = (TUBE_OUT + sl[:, None, None] * TUBE_DIR + TUBE_R * ring[None]).reshape(-1, 3)
+    N = np.repeat(ring[None], len(sl), 0).reshape(-1, 3)
+    T = [(i * seg + j, i * seg + (j + 1) % seg, (i + 1) * seg + j) for i in range(len(sl) - 1) for j in range(seg)]
+    T += [(i * seg + (j + 1) % seg, (i + 1) * seg + (j + 1) % seg, (i + 1) * seg + j) for i in range(len(sl) - 1) for j in range(seg)]
+    end = len(P)                                   # the inner end, closed
+    P = np.r_[P, TUBE_OUT + TUBE_LEN * TUBE_DIR + TUBE_R * ring, [TUBE_OUT + TUBE_LEN * TUBE_DIR]]
+    N = np.r_[N, np.repeat(TUBE_DIR[None], seg + 1, 0)]
+    T += [(end + seg, end + j, end + (j + 1) % seg) for j in range(seg)]
+    T = wind(P, N, np.array(T))
+    sh = sp[SHUTTER]                               # the shutter's metal
+    U = np.repeat(sh['U'].mean(0)[None], len(P), 0)
+    sp['SpringTube'] = dict(P=P, N=N, U=U, T=T, M=np.zeros(len(T), int), mats=[sh['mats'][0]])
+    # the hole behind the shutter: a dark disc on the butt plate
+    face = np.array([-1.0, 0.0, -0.075]); face /= np.linalg.norm(face)
+    c = TUBE_OUT + np.array([0.003, 0, 0])
+    P = np.r_[c[None], c + HOLE_R * ring]
+    N = np.repeat(face[None], len(P), 0)
+    T = wind(P, N, np.array([(0, 1 + j, 1 + (j + 1) % seg) for j in range(seg)]))
+    from PIL import Image
+    from scipy.ndimage import uniform_filter
+    g = np.asarray(Image.open(sorted(TEXDIR.glob('Spencer_low_def_new_uv_Gunmetal_BaseCo*'))[0]).convert('L')
+                   .resize((128, 128)), float)
+    y, x = np.unravel_index(np.argmin(uniform_filter(g, 5)), g.shape)
+    U = np.repeat(np.array([[(x + 0.5) / 128, 1 - (y + 0.5) / 128]]), len(P), 0)
+    sp['TubeHole'] = dict(P=P, N=N, U=U, T=T, M=np.zeros(len(T), int), mats=['Gunmetal'])
+
+
+tube_parts()
+
+
 # The Spencer's lever pivots further forward than the Winchester's, so the same angle would swing its
 # loop away from 1.1's hand: it turns instead so that its loop points where the Winchester's loop is.
 lv = moving['lever']
@@ -187,6 +242,7 @@ print('Spencer lever opens to %.0f degrees' % np.degrees(max(abs(x - lever_ang[I
 
 # ------------------------------------------------------------------ per-frame positions
 surfaces = []
+surf_mover = {}
 mat_names = sorted({m for d in sp.values() for m in d['mats']})
 by_mat = {m: dict(P=[], N=[], U=[], T=[], piv=[], mover=[]) for m in mat_names}
 for name, d in sp.items():
@@ -202,7 +258,7 @@ for name, d in sp.items():
         g['U'].append(d['U'][used]); g['T'].append(remap[tri] + base)
         piv = to_view(np.array(S_PIVOTS[name])) if name in S_MOVING else np.zeros(3)
         g['piv'].append(np.repeat(piv[None], len(used), 0))
-        g['mover'] += [S_MOVING.get(name)] * len(used)
+        g['mover'] += [('tube' if name in TUBE_PARTS else S_MOVING.get(name))] * len(used)
 
 for mname, g in by_mat.items():
     if not g['P']:
@@ -223,6 +279,7 @@ for mname, g in by_mat.items():
         X[f] = L @ R.T + t; Nn[f] = LN @ R.T
     st = np.c_[U[:, 0], 1 - U[:, 1]]
     surfaces.append(dict(name=mname, shaders=[f'{DIR}/{mname.lower()}'], tris=T, st=st, xyz=X, normal=Nn))
+    surf_mover[mname] = mover
     print(f'{mname}: {len(P0)} vertices, {len(T)} triangles')
 
 keep = [s for s in w['surfaces'] if s['name'] in ('Right_Arm', 'Left_Arm', 'bulletCHRO')]
@@ -258,8 +315,169 @@ for f in range(nf):
         L = L + ((muzzle_view @ a) - muzzle_w) * a           # slide to the new muzzle along the bore
         row.append((name, L @ R.T + t, ax))
     new_tags.append(row)
-p = write_md3(OUT / 'v_spencer.md3', 'v_spencer', nf, frames_raw(str(WI / 'v_winchester66.md3')), new_tags, out_surf)
-print(f'v_spencer.md3: {nf} frames, {len(p)} surfaces, {(OUT / "v_spencer.md3").stat().st_size / 1e6:.1f} MB')
+
+# ------------------------------------------------------------------ the butt-tube reload: frames nf ..
+# The Spencer reloads all at once (WP_ANIM_RELOAD = these frames): the gun turns muzzle down about the
+# left hand on the fore-end, so the butt comes up into view; the right hand twists the shutter and pulls
+# the spring tube out, puts it aside, drops seven cartridges into the butt, pushes the tube home and
+# twists it shut; the gun goes back to rest. Times are in frames from the first reload frame.
+RELOAD0, NR = nf, 105
+CAP_AT = np.array([24.0, -8.0, -2.0])             # where the open butt comes to, in view (eye at 0, x ahead)
+CAP_FACE = np.array([-0.30, -0.25, 0.92])          # the way it faces: up, a little toward the eye and right
+
+
+def align(src, dst):
+    v = np.cross(src, dst); c = src @ dst
+    if np.linalg.norm(v) < 1e-9:
+        return np.eye(3) if c > 0 else rot(np.cross(src, [0.31, 0.53, 0.79]), math.pi)
+    return rot(v, math.atan2(np.linalg.norm(v), c))
+
+
+def smooth(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def keyed(keys, f):
+    """value at frame f between (frame, value) keys, eased in and out between neighbours"""
+    if f <= keys[0][0]:
+        return keys[0][1]
+    for (f0, v0), (f1, v1) in zip(keys, keys[1:]):
+        if f <= f1:
+            return v0 + (np.asarray(v1) - v0) * smooth((f - f0) / (f1 - f0))
+    return keys[-1][1]
+
+
+SF = {s_['name']: s_ for s_ in out_surf}
+LA, RA = SF['Left_Arm']['xyz'][IDLE], SF['Right_Arm']['xyz'][IDLE]
+cL = LA[LA @ a > (LA @ a).max() - 5].mean(0)               # the left hand, on the fore-end
+o_b = to_view(bore_s)
+piv = o_b + a * ((cL - o_b) @ a) - up * 1.5                # the fore-end's middle under the hand
+h0 = RA[RA @ a > (RA @ a).max() - 5].mean(0)               # the right hand, on the wrist
+cap_v = to_view(TUBE_OUT)
+u_in = B @ TUBE_DIR; u_in /= np.linalg.norm(u_in); out_v = -u_in
+Lpull = TUBE_LEN * scale + 1.0
+o_d = CAP_FACE / np.linalg.norm(CAP_FACE)
+R0 = align(out_v, o_d)
+# turned about the butt's axis so the comb faces the eye
+psi = max(np.linspace(-math.pi, math.pi, 360, endpoint=False), key=lambda x: -(rot(o_d, x) @ R0 @ up)[0])
+R_load = rot(o_d, psi) @ R0
+ax_load, ang_load = axis_angle(R_load)
+
+
+def gun_pose(f):
+    sgun = keyed([(0, 0.0), (12, 1.0), (95, 1.0), (104, 0.0)], f)
+    R = rot(ax_load, ang_load * sgun)
+    return R, cap_v + (CAP_AT - cap_v) * sgun - R @ cap_v
+
+
+R1, t1 = gun_pose(50)
+cap_L, out_L = R1 @ cap_v + t1, R1 @ out_v
+print('reload: butt cap at %s, its face toward the eye %.2f' % (np.round(cap_L, 1), out_L @ (-cap_L / np.linalg.norm(cap_L))))
+Hg = cap_L + out_L * 0.6 + np.array([0.0, -1.2, -1.0])     # the hand on the shutter
+Hpull = Hg + out_L * Lpull
+tip0 = RA[np.argmax(RA @ a)] - h0                          # the right hand's forward fingertip
+side_L = np.cross(out_L, [1.0, 0, 0]); side_L *= np.sign(-side_L[1]) / np.linalg.norm(side_L)   # to the right
+Hc = cap_L + out_L * 3.0 + side_L * 2.0 - tip0             # that fingertip above and beside the open butt
+Poff = np.array([8.0, -38.0, -42.0])                       # down to the right, out of view
+finger_off = tip0
+_h6 = gun_pose(6)[0] @ h0 + gun_pose(6)[1]
+_low = (_h6 + Hg) / 2 + np.array([4.0, -6.0, -12.0])       # under the eye's line, not across the view
+hand_keys = [(0, h0), (6, _h6), (9, _low), (13, Hg), (16, Hg), (30, Hpull), (40, Poff),
+             (47, Hc), (69, Hc), (75, Poff), (82, Hpull), (92, Hg), (95, Hg), (99, (Hg + h0) / 2 + np.array([4.0, -6.0, -12.0])), (104, h0)]
+slide_keys = [(0, 0.0), (16, 0.0), (30, Lpull), (82, Lpull), (92, 0.0)]
+twist_keys = [(0, 0.0), (13, 0.0), (16, math.pi / 2), (92, math.pi / 2), (95, 0.0)]
+CART_T0, CART_DT, CART_FALL = 48, 3.0, 4.0                 # cartridge k leaves the hand at T0 + k * DT
+
+
+def tube_offset(f, H):
+    """where the pulled tube goes with the hand (view space), relative to fully pulled on the axis"""
+    if 30 <= f <= 40 or 75 <= f <= 82:
+        return H - Hpull
+    if 40 < f < 75:
+        return Poff - Hpull
+    return np.zeros(3)
+
+
+# the cartridge: one of 1.1's, nose into the tube
+bw = WS['bulletCHRO']
+bi = np.arange(len(bw['xyz'][0]))                         # case and bullet: 1.1's two pieces
+btris = bw['tris']
+CART_SCALE = 1.3                                            # a little larger, to read beside 1.1's big hands
+B0 = bw['xyz'][IDLE].astype(float); BN0 = bw['normal'][IDLE].astype(float); bst = bw['st']
+bc = B0.mean(0); B0 = bc + (B0 - bc) * CART_SCALE
+e = np.linalg.svd(B0 - bc)[2][0]
+proj = (B0 - bc) @ e
+rad = np.linalg.norm((B0 - bc) - proj[:, None] * e, axis=1)
+if rad[proj > 0].mean() > rad[proj < 0].mean():          # the nose is the thin end
+    e = -e
+
+
+NCART = 7
+cart_xyz = np.empty((nf + NR, NCART * len(bi), 3)); cart_nrm = np.empty_like(cart_xyz)
+park_c = bc                                                 # hidden: in the receiver, shrunk to a point
+for f in range(nf):
+    R, t = mot[f]
+    cart_xyz[f] = R @ park_c + t; cart_nrm[f] = BN0[0]
+
+new_frames = {k: (np.empty((NR,) + v['xyz'].shape[1:]), np.empty((NR,) + v['xyz'].shape[1:])) for k, v in SF.items()}
+for i in range(NR):
+    Rg, tg = gun_pose(i)
+    H = keyed(hand_keys, i)
+    slide, tw = keyed(slide_keys, i), keyed(twist_keys, i)
+    Rt = rot(u_in, tw)
+    for name_, srf in SF.items():
+        X0 = srf['xyz'][IDLE]; N0_ = srf['normal'][IDLE]
+        if name_ == 'Right_Arm':
+            X, Nn_ = X0 + (H - h0), N0_
+        elif name_ == 'bulletCHRO':
+            X, Nn_ = np.repeat((Rg @ park + tg)[None], len(X0), 0), N0_
+        else:
+            X, Nn_ = X0 @ Rg.T + tg, N0_ @ Rg.T
+            mv = surf_mover.get(name_)
+            if mv is not None:
+                sel = mv == 'tube'
+                if sel.any():
+                    L = (X0[sel] - cap_v) @ Rt.T + cap_v + out_v * slide
+                    X[sel] = L @ Rg.T + tg + tube_offset(i, H)
+                    Nn_[sel] = N0_[sel] @ Rt.T @ Rg.T
+        new_frames[name_][0][i], new_frames[name_][1][i] = X, Nn_
+    # the cartridges: from the fingertips, lying across, tipped nose down over the butt and slid in
+    capi, outi = Rg @ cap_v + tg, Rg @ out_v
+    tip = H + finger_off
+    across = tip - capi; across -= (across @ outi) * outi; across /= np.linalg.norm(across)
+    for k in range(NCART):
+        t0 = CART_T0 + k * CART_DT
+        u = (i - t0) / CART_FALL
+        sl_ = slice(k * len(bi), (k + 1) * len(bi))
+        if u < 0 or u > 1:                                 # not yet out of the hand, or gone down the tube
+            cart_xyz[nf + i, sl_] = (tip if u < 0 else capi - outi * 4); cart_nrm[nf + i, sl_] = BN0
+            continue
+        v = smooth(u / 0.55)                               # to the mouth, turning nose down
+        d_ = -across * (1 - v) - outi * v; d_ /= np.linalg.norm(d_)
+        Rc = align(e, d_)
+        above = capi + outi * 1.8
+        c = tip + (above - tip) * v
+        if u > 0.55:                                       # then down the tube, faster and faster
+            w_ = (u - 0.55) / 0.45
+            c = above - outi * 6.0 * w_ * w_
+        cart_xyz[nf + i, sl_] = (B0 - bc) @ Rc.T + c; cart_nrm[nf + i, sl_] = BN0 @ Rc.T
+
+for name_, srf in SF.items():
+    srf['xyz'] = np.concatenate([srf['xyz'], new_frames[name_][0]])
+    srf['normal'] = np.concatenate([srf['normal'], new_frames[name_][1]])
+out_surf.append(dict(name='Cartridges', shaders=bw['shaders'],
+                     tris=np.concatenate([btris + k * len(bi) for k in range(NCART)]).astype(np.int32),
+                     st=np.tile(bst, (NCART, 1)), xyz=cart_xyz, normal=cart_nrm))
+for i in range(NR):
+    Rg, tg = gun_pose(i)
+    new_tags.append([(nm, Rg @ org + tg, ax @ Rg.T) for nm, org, ax in new_tags[IDLE]])
+NF = nf + NR
+print(f'reload: frames {RELOAD0}-{NF - 1}')
+
+p = write_md3(OUT / 'v_spencer.md3', 'v_spencer', NF,
+              frames_raw(str(WI / 'v_winchester66.md3')) + frames_from_scratch(NR, 'reload'), new_tags, out_surf)
+print(f'v_spencer.md3: {NF} frames, {len(p)} surfaces, {(OUT / "v_spencer.md3").stat().st_size / 1e6:.1f} MB')
 
 # ------------------------------------------------------------------ third person: on e_winchester66
 e = md3.read(str(WI / 'e_winchester66.md3'))
