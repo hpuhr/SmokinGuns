@@ -1,0 +1,25 @@
+mbspc (NetRadiant-custom, tools/mbspc, commit 8216133) drops ladder contents from Quake 3 BSPs, so
+bot files of Smokin' Guns maps have no ladders and bots never climb. With this patch a brush with a
+SURF_LADDER side is a ladder, and the faces beside it become ladder faces as beside Quake 2's ladder
+brushes. SG's BSPs hold shader indexes instead of surface flags: give mbspc a copy with the .tex
+flags written in (tools/maps/ladder_aas.py does).
+
+--- a/tools/mbspc/mbspc/map_q3.c
++++ b/tools/mbspc/mbspc/map_q3.c
+@@ -275,6 +275,16 @@
+ 	// get the content for the entire brush
+ 	b->contents = q3_dshaders[bspbrush->shaderNum].contentFlags;
+ 	b->contents &= ~(CONTENTS_LADDER|CONTENTS_FOG|CONTENTS_STRUCTURAL);
++	//Smokin' Guns: a brush with a SURF_LADDER side is a ladder; the faces beside it become ladder
++	//faces, as beside Quake 2's ladder brushes
++	for (k = 0; k < b->numsides; k++)
++	{
++		if (b->original_sides[k].surf & SURF_LADDER)
++		{
++			b->contents |= CONTENTS_LADDER;
++			break;
++		} //end if
++	} //end for
+ //	b->contents = Q3_BrushContents(b);
+ 	//
+

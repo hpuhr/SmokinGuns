@@ -67,6 +67,12 @@ Blender steps and the BSP stage are quick.
   any rebuilt map needs a new `.aas`. The `aas` stage makes it with mbspc (`-optimize -forcesidesvisible`).
   On 1.1's own BSP this gives nearly the same file as 1.1's (2,145 against 2,173 areas), so mbspc's
   default player size fits SG. `maps/<map>.ai` is copied unchanged.
+- **Ladders in the bot file.** 1.1's bot files have no ladders at all, so bots never climbed to a roof.
+  mbspc reads surface flags from the BSP, where SG has shader indexes, and drops ladder contents from
+  Quake 3 maps anyway. The `aas` stage therefore runs an mbspc built with `mbspc-ladders.patch`
+  (`MBSPC_LADDERS`, default `~/tools/mbspc-ladders/mbspc`) on a copy of the BSP with the `.tex` flags
+  written in. `ladder_aas.py` does the same for all of 1.1's other maps, into the package
+  `build/hdpkg/smokinguns/sgbots_src.dpkdir` (dm_newtown: 0 ladder links before, 122 after).
 - **Credits.** Keep the original author in the map's `message` and add yours after it, as dm_fort does
   ("Fort - by Lt.Frag, remastered by hpuhr").
 

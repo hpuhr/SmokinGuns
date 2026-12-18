@@ -4,7 +4,9 @@
 # One free-for-all server per map, sped up with timescale, at the lowest CPU priority.
 #   tests/server/balance-test.sh <label> [weapons file] [wall seconds per map] [parallel servers]
 # Environment: SKILL (bot skill 1-5, default 4), BOTS (6), TIMESCALE (32), MATCH_MINUTES (5),
-# MAPS, PORT (28100), BALANCE (1; 0 for plain deathmatch, where bots buy their weapons).
+# MAPS, PORT (28100), BALANCE (1; 0 for plain deathmatch, where bots buy their weapons),
+# TACTICS (bot_tactics: 1 bots fight near cover, 0 not, 2 only those with an even client number),
+# LADDERS (1: the bot files with ladders of build/hdpkg/smokinguns/sgbots_src.dpkdir if there; 0: 1.1's).
 # Each match restarts the same map with the same bots. A map given as map@n is played once
 # more, with its results in <map>-n.
 # The weapons file is a g_weaponConfig value, e.g. weapons-11.cfg; leave it out or give ""
@@ -46,6 +48,11 @@ while [ "$i" -lt "$BOTS" ]; do
 	i=$((i + 1))
 done
 
+# the bot files with ladders (tools/maps/ladder_aas.py), if built
+BOTPAK=""
+[ "${LADDERS:-1}" = 1 ] && [ -d "$REPO/build/hdpkg/smokinguns/sgbots_src.dpkdir" ] &&
+	BOTPAK="-pakpath $REPO/build/hdpkg -set fs_extrapaks smokinguns/sgbots"
+
 run_map() {
 	map=${1%@*} port=$2
 	home=$OUT/$(echo "$1" | tr @ -); mkdir -p "$home"
@@ -54,7 +61,9 @@ run_map() {
 	timeout -s INT -k 10 "$SECS" nice -n 19 "$BUILD/daemonded" -homepath "$home" \
 		-set server.private 1 -set net_port "$port" -set fs_legacypaks 1 \
 		-set fs_basepak smokinguns/sgpx -set vm.sgame.type 3 -set g_log games.log \
+		$BOTPAK \
 		-set g_weaponConfig "$CONFIG" -set g_balanceTest "${BALANCE:-1}" -set g_botLog 1 \
+		-set bot_tactics "${TACTICS:-1}" \
 		-set bot_minplayers 0 -set g_gametype 0 -set fraglimit 0 \
 		-set timelimit "$MATCH_MINUTES" -set nextmap "map_restart 0" \
 		+devmap "$map" $ADDBOTS +set timescale "$TIMESCALE" > "$home/server.log" 2>&1 < /dev/null

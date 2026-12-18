@@ -12,7 +12,8 @@ Per-map steps live in tools/maps/MAP/map.py: models(work) builds the meshes the 
 misc_models (with Blender), edit(text, work) changes the decompiled .map text.
 --fast lights quickly, for looking at shapes; the package is always lit fully otherwise.
 
-Tools: NetRadiant-custom's q3map2 and mbspc (Q3MAP2, MBSPC, default ~/tools/netradiant/...),
+Tools: NetRadiant-custom's q3map2 and mbspc (Q3MAP2, MBSPC, default ~/tools/netradiant/...), for the
+bot file an mbspc with mbspc-ladders.patch (MBSPC_LADDERS, see ladder_aas.py),
 1.1's data in SG11 (default /usr/games/smokinguns).
 """
 import argparse, importlib.util, os, shutil, subprocess, sys, zipfile
@@ -22,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import sgbsp  # noqa: E402
+import ladder_aas  # noqa: E402
 
 RADIANT = Path.home() / "tools/netradiant/x/squashfs-root/usr/bin"
 Q3MAP2 = os.environ.get("Q3MAP2", str(RADIANT / "q3map2"))
@@ -143,8 +145,15 @@ def main():
         aas = work / "aas"
         shutil.rmtree(aas, ignore_errors=True)
         aas.mkdir()
-        run([MBSPC, "-optimize", "-forcesidesvisible", "-threads", "16", "-output", aas,
-             "-bsp2aas", maps / f"{name}.bsp"], work / "aas.log", cwd=aas)
+        # mbspc reads the real surface flags (ladders) from a copy, see ladder_aas.py
+        (aas / f"{name}.bsp").write_bytes(ladder_aas.real_flags((maps / f"{name}.bsp").read_bytes(),
+                                                                 maps / f"{name}.tex"))
+        mbspc = ladder_aas.MBSPC if ladder_aas.MBSPC.exists() else MBSPC
+        if mbspc == MBSPC:
+            print(f"no patched mbspc at {ladder_aas.MBSPC}: the bot file gets no ladders")
+        run([mbspc, "-optimize", "-forcesidesvisible", "-threads", "16", "-output", aas,
+             "-bsp2aas", aas / f"{name}.bsp"], work / "aas.log", cwd=aas)
+        (aas / f"{name}.bsp").unlink()
 
     if "package" in todo:
         shutil.rmtree(out, ignore_errors=True)
