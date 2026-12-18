@@ -313,6 +313,9 @@ def cut_holes(v, f, test):
         geom = list({x for fc in faces for x in (*fc.verts, *fc.edges)}) + faces
         nrm = (float(q[1] - p[1]), float(p[0] - q[0]), 0)
         bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-4, plane_co=(*map(float, p), 0), plane_no=nrm)
+    # cuts close to a corner leave slivers that q3map2 can neither light nor clip
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.5)
+    bmesh.ops.dissolve_degenerate(bm, edges=bm.edges[:], dist=0.5)
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
     cen = np.array([fc.calc_center_median()[:] for fc in bm.faces])
     gone = is_hole(cen)
