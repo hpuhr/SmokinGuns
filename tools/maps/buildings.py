@@ -17,6 +17,8 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     wall, not_wall   shaders of building walls (corner boards go on their outer corners)
     fast_occlusion   optional: test all sample points of a face at once (the same result, many times
                   faster on big maps)
+    not_occluders    optional: tool shaders (prefixes) of brushes that hide nothing, besides clip, hint and
+                  the like: lightgrid, weapclip, slick
 
 What becomes a model: world brushes whose seen faces all have plain opaque shaders (no alpha, blending,
 light emission, sky, deformation). They stay in the map as unseen collision (tools/maps/<map>/map.py gives
@@ -686,10 +688,14 @@ def main():
     skip = set(cfg.get("skip_shaders", []))
     brushes = mapfile.world_brushes(text)
 
+    # tool brushes that hide nothing; a map can name more (not_occluders: dm_alamo_2's lightgrid brush
+    # spans the whole map)
+    unseen = ("common/clip", "common/botclip", "common/hint", "common/skip", "common/clusterportal",
+              "common/trigger") + tuple(cfg.get("not_occluders", ()))
+
     def opaque(b):
         return not any(s for s in set(b.shaders) if not s.startswith(TOOL) and not shaders.suitable(s)) \
-            and not all(s.startswith(("common/clip", "common/botclip", "common/hint", "common/skip",
-                                      "common/clusterportal", "common/trigger")) for s in b.shaders)
+            and not all(s.startswith(unseen) for s in b.shaders)
 
     def convertible(b):
         seen = [s for s in b.shaders if not s.startswith(TOOL)]
