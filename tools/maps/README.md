@@ -124,6 +124,10 @@ For maps whose ground is a height field of triangular prism brushes with one top
   band-limited noise (`noise`: wavelength, amplitude on flat ground, amplitude on slopes).
 - The ground keeps its old height wherever another brush stands on it (buildings, fences, walls, the
   sky box), blending into the new shape over `lock_blend` units. So nothing floats or sinks.
+- Decimation still moves the seen mesh a few units off the old height beside a brush, which opens a slit
+  of light under crates and steps. `sink_grounded` therefore lowers the flat bottom (normal pointing down
+  within 18°) of every brush that stands on the old ground by 16 units (dm_fort: 313 brushes). Slanted
+  bottoms stay: lowered, a wheel rim's lower faces grew "skis" into the ground.
 - Where players can walk, the change is capped at `limit`. In parts that 1.1's clip brushes close off it
   may be `limit_out`, with stronger noise (`noise_out`).
 - Blender decimates it to `tris` for the visible mesh and to `clip_tris` (sampled every `clip_step`)
@@ -161,9 +165,20 @@ For the opaque brushwork of buildings, crates, steps, wagons and the like.
   blending, light-emitting, sky, deformed and animated shaders stay brushes: fences, plants, lamps,
   ladders, wheels. Entity brushes (`func_breakable`) stay too, and so do brushes another generator hid.
 - **Faces:** a face is dropped when it is caulked, covered by other brushes, or faces down onto the ground.
-- **Bevels:** an edge between two seen faces gets a bevel unless another brush touches it. Edges shorter
-  than `bevel_min_edge` don't, and that is the triangle budget's knob. Posts and beams (thin boxes) get a
-  wide bevel, so they look hewn; walls get about 1 unit.
+  "Covered" is tested on points every 4 units over the face: testing only a few points dropped faces
+  that were partly visible, which left holes.
+- **Bevels:** an edge between two seen faces gets a bevel unless another brush touches it anywhere along
+  its length, or the edge runs on into a neighbouring brush. Walls, roofs and beams are often built of
+  several brushes in a row; bevelling each piece cut a notch at every seam (the dashed roof edges), and a
+  bevel beside a touching brush opened a sliver of light. Edges shorter than `bevel_min_edge` aren't
+  bevelled either, and that is the triangle budget's knob. Posts and beams (thin boxes) get a wide bevel,
+  so they look hewn; walls get about 1 unit.
+- **Coplanar faces:** where faces of two solids lie in one plane and face the same way, both would be
+  drawn and flicker (z-fighting). For brushes, q3map2 removes one of them; models need it done here.
+  `cut_coplanar` keeps the earlier solid's face whole and cuts the overlap out of the later one (convex
+  pieces, same texture projection). On dm_fort that is about 94,000 square units, mostly stacked wall
+  boards. To check, look for triangles whose centre lies on another same-facing triangle in the same
+  plane: there should be none, and the area in must equal the area out plus the area cut.
 - **Trim:** boards (`trim`: a texture of wide planks and the texel column of a clean plank in it) go
   around faces whose shader matches `window` (sides, header, sill) or `door` (sides, header). Corner boards
   go on the convex outer corners of walls (`wall`, minus `not_wall`). Walls stacked from several brushes
@@ -204,9 +219,9 @@ lightmap memory. We agreed on about 5–7 times 1.1's count per map, spent where
 | 1.1 total | 8,300 |
 | terrain (seen, split for the blend) | 18,300 |
 | palisade logs and lintels | 14,300 |
-| buildings with bevels and trim | 25,000 |
+| buildings with bevels and trim | 23,900 |
 | rocks and plants | 4,500 |
-| new total | ~62,000 (about 7.5x) |
+| new total | ~61,000 (about 7.3x) |
 
 ## Doing another map
 

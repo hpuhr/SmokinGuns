@@ -82,6 +82,40 @@ def footprint(b, X, Y):
     return m, v
 
 
+def sink_grounded(brushes, fields, depth=16, tol=3):
+    """{span: brush text} of the brushes that stood on the old ground (their lowest corners within tol of
+    its height), with every downward face lowered by depth: the new ground is smoothed and decimated and
+    can dip below a crate's corner, leaving a slit of light under it. The extra brush lies under the
+    ground, where the terrain's collision is solid anyway. Slightly tilted bottoms are lowered too."""
+    X, Y, C = fields["X"], fields["Y"], fields["C"]
+    step = X[0, 1] - X[0, 0]
+    out = {}
+    for b in brushes:
+        # flat and slightly tilted bottoms only: lowering a slanted face (a wheel's rim) also pushes it
+        # outwards, out of the ground
+        down = {k for k, (n, _, _) in enumerate(b.faces) if n[2] < -0.95}
+        v = b.verts()
+        if not down or not len(v):
+            continue
+        bot = v[v[:, 2] < v[:, 2].min() + 4]
+        i = np.clip(np.round((bot[:, 0] - X[0, 0]) / step), 0, X.shape[1] - 1).astype(int)
+        j = np.clip(np.round((bot[:, 1] - Y[0, 0]) / step), 0, X.shape[0] - 1).astype(int)
+        if np.median(np.abs(C[j, i] - bot[:, 2])) > tol:
+            continue
+        k = 0
+
+        def lower(m):
+            nonlocal k
+            k += 1
+            if k - 1 not in down:
+                return m.group(0)
+            g = [float(x) for x in m.groups()[:9]]
+            pts = " ".join(f"( {g[3*q]:g} {g[3*q+1]:g} {g[3*q+2] - depth:g} )" for q in range(3))
+            return pts + m.group(0)[m.group(0).index(")", m.group(0).rindex("(")) + 1:]
+        out[b.span] = mapfile.FACE.sub(lower, b.text)
+    return out
+
+
 def soft_limit(x, lim, k=0.6):
     """x where |x| < k * lim, easing smoothly towards (never past) lim beyond: a hard clip would bend the
     ground sharply along the contour where the change reaches the limit"""

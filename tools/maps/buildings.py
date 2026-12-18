@@ -159,11 +159,29 @@ def seen_faces(solid, occ, fields):
         c = poly.mean(0)
         if n[2] < -0.7 and poly[:, 2].max() <= ground_at(fields, c) + 2:
             continue  # on the ground
-        pts = [c] + [c + 0.9 * (v - c) for v in poly]
-        if all(occ.inside(p + 0.3 * n, exclude=solid) for p in pts):
-            continue  # covered by other brushes
+        if all(occ.inside(p + 0.3 * n, exclude=solid) for p in face_samples(poly, c)):
+            COVERED["faces"] += 1
+            continue  # covered by other brushes, all of it
         out.append(i)
     return out
+
+
+COVERED = {"faces": 0}
+
+
+def face_samples(poly, c, spacing=4.0, inset=0.25):
+    """points all over a convex face polygon, every spacing units and up to inset from its edges (a face
+    covered but for a strip along one edge must not be dropped)"""
+    pts = [c]
+    for k in range(1, len(poly) - 1):
+        a, b, d = poly[0], poly[k], poly[k + 1]
+        m = max(1, int(np.ceil(max(np.linalg.norm(b - a), np.linalg.norm(d - a), np.linalg.norm(d - b)) / spacing)))
+        for u in range(m + 1):
+            for w in range(m + 1 - u):
+                p = a + (b - a) * u / m + (d - a) * w / m
+                r = np.linalg.norm(p - c)
+                pts.append(p + (c - p) * min(1.0, inset / r) if r > 1e-6 else p)
+    return pts
 
 
 def bevel_width(solid):
@@ -172,6 +190,9 @@ def bevel_width(solid):
     if len(solid.faces) == 6 and ext[1] <= 16 and ext[2] >= 40:
         return 0.22 * ext[0]  # posts and beams: hewn
     return float(np.clip(0.1 * ext[0] + 0.5, 0.5, 1.6))
+
+
+SKIPPED = {"touched": 0, "seam": 0}  # edges left sharp, for the report
 
 
 def build_solid_mesh(bm_mod, solid, seen, occ, min_edge, width):
@@ -206,10 +227,20 @@ def build_solid_mesh(bm_mod, solid, seen, occ, min_edge, width):
         if i not in seen_set or j not in seen_set:
             continue
         a, b = (np.array(v.co) for v in e.verts)
-        n = solid.faces[i][0] + solid.faces[j][0]
-        n /= np.linalg.norm(n)
-        if occ.inside((a + b) / 2 + 0.5 * n, exclude=solid):
-            continue  # another brush touches this edge
+        ni, nj = solid.faces[i][0], solid.faces[j][0]
+        n = (ni + nj) / np.linalg.norm(ni + nj)
+        length = np.linalg.norm(b - a)
+        along = (b - a) / length
+        # another brush touches the edge anywhere along it: the bevel would open a sliver beside it
+        if any(occ.inside(a + t * along + 0.5 * n, exclude=solid)
+               for t in np.linspace(0, length, max(3, int(length / 4) + 1))):
+            SKIPPED["touched"] += 1
+            continue
+        # the edge runs on into a neighbour (a wall, roof or beam built of several brushes in a row): each
+        # piece would cut its corner at the seam, leaving a notch. The neighbour skips its edge too.
+        if any(occ.inside(p - 0.5 * ni - 0.5 * nj, exclude=solid) for p in (a - along, b + along)):
+            SKIPPED["seam"] += 1
+            continue
         edges.append(e)
     w = min(width, 0.45 * min_edge)
     if edges and w > 0.15:
@@ -238,6 +269,99 @@ def build_solid_mesh(bm_mod, solid, seen, occ, min_edge, width):
         out.append((poly, k, fn, len(edges)))
     bm.free()
     return out, len(edges)
+
+
+def clip_half(poly, a, b):
+    """the part of a convex 2D polygon left of the line a -> b"""
+    out = []
+    side = lambda p: (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+    for k in range(len(poly)):
+        p, q = poly[k], poly[(k + 1) % len(poly)]
+        sp, sq = side(p), side(q)
+        if sp >= 0:
+            out.append(p)
+        if (sp >= 0) != (sq >= 0):
+            t = sp / (sp - sq)
+            out.append(p + t * (q - p))
+    return out
+
+
+def area2(poly):
+    return 0.5 * abs(sum(poly[k][0] * poly[k - 1][1] - poly[k - 1][0] * poly[k][1] for k in range(len(poly))))
+
+
+def cut_coplanar(by_shader):
+    """Where faces of two solids lie in one plane and face the same way, both would be drawn and flicker
+    (z-fighting); q3map2 keeps one of them for brushes. Here the face of the solid that came first stays
+    whole and the other loses the overlapping part (convex pieces, same texture projection).
+    Returns the new by_shader and the area cut away."""
+    entries = [(sh, e) for sh, es in by_shader.items() for e in es]
+    # planes: same normal, then distances chained within 0.05 (rounding alone splits a plane at .5)
+    by_normal = {}
+    for idx, (sh, (poly, _, _, fn, sid)) in enumerate(entries):
+        n = fn / np.linalg.norm(fn)
+        by_normal.setdefault(tuple(np.round(n, 2)), []).append((float(n @ poly[0]), idx))
+    groups = []
+    for faces in by_normal.values():
+        faces.sort()
+        groups.append([faces[0][1]])
+        for (d0, _), (d1, idx) in zip(faces, faces[1:]):
+            if d1 - d0 > 0.05:
+                groups.append([])
+            groups[-1].append(idx)
+    groups = [sorted(g) for g in groups]  # the earlier face wins, as before
+    pieces = {idx: [entries[idx][1][0]] for idx in range(len(entries))}
+    cut = 0.0
+    for members in groups:
+        if len({entries[i][1][4] for i in members}) < 2:
+            continue
+        for x, i in enumerate(members):
+            poly_i, _, _, fn_i, sid_i = entries[i][1]
+            n = fn_i / np.linalg.norm(fn_i)
+            u = max((poly_i[(k + 1) % len(poly_i)] - poly_i[k] for k in range(len(poly_i))), key=np.linalg.norm)
+            u = u - (u @ n) * n
+            u /= np.linalg.norm(u)
+            v = np.cross(n, u)
+            o = poly_i[0]
+            to2 = lambda P: [np.array([(q - o) @ u, (q - o) @ v]) for q in P]
+            for j in members[:x]:  # the earlier faces win
+                poly_j, _, _, fn_j, sid_j = entries[j][1]
+                if sid_j == sid_i or np.dot(fn_j / np.linalg.norm(fn_j), n) < 0.999 \
+                        or abs(n @ (poly_j[0] - o)) > 0.05:
+                    continue
+                B = to2(poly_j)
+                B = [q for k, q in enumerate(B) if np.linalg.norm(q - B[k - 1]) > 1e-3]  # a zero-length edge clips nothing
+                if len(B) < 3 or area2(B) < 1e-6:
+                    continue
+                if sum(B[k - 1][0] * B[k][1] - B[k][0] * B[k - 1][1] for k in range(len(B))) > 0:
+                    B = B[::-1]  # clockwise; left of each edge is then outside B
+                new = []
+                for P in pieces[i]:
+                    rest = to2(P)
+                    a0 = area2(rest)
+                    if a0 < 1e-6:
+                        continue
+                    out, inside = [], rest
+                    for k in range(len(B)):
+                        a, b = B[k], B[(k + 1) % len(B)]
+                        part = clip_half(inside, a, b)  # outside this edge of B
+                        if len(part) >= 3 and area2(part) > 1e-3:
+                            out.append(part)
+                        inside = clip_half(inside, b, a)
+                        if len(inside) < 3:
+                            break
+                    if len(inside) >= 3 and area2(inside) > 1e-3:
+                        cut += area2(inside)
+                    else:
+                        out = [rest]  # no overlap
+                    new += [np.array([o + q[0] * u + q[1] * v for q in part]) for part in out]
+                pieces[i] = new
+    result = {}
+    for idx, (sh, (poly, plane_n, tex, fn, sid)) in enumerate(entries):
+        for P in pieces[idx]:
+            if len(P) >= 3:
+                result.setdefault(sh, []).append((P, plane_n, tex, fn, sid))
+    return result, round(cut)
 
 
 def frame_axes(n):
@@ -394,7 +518,7 @@ def main():
             report["bevelled_edges"] += ne
             for poly, k, fn, _ in parts:
                 sh = s.faces[k][2]
-                by_shader.setdefault(sh, []).append((poly, s.faces[k][0], s.tex[k], fn))
+                by_shader.setdefault(sh, []).append((poly, s.faces[k][0], s.tex[k], fn, id(s)))
             if group == "brush":
                 # corners are found on the faces before bevelling, whose ends meet
                 wall_faces += [(mapfile.face_polygon(s, k), s.faces[k][0]) for k in seen
@@ -405,15 +529,18 @@ def main():
         seen = seen_faces(s, occ, fields)
         parts, _ = build_solid_mesh(None, s, seen, occ, cfg["bevel_min_edge"], bevel_width(s))
         for poly, k, fn, _ in parts:
-            by_shader.setdefault(s.faces[k][2], []).append((poly, s.faces[k][0], s.tex[k], fn))
+            by_shader.setdefault(s.faces[k][2], []).append((poly, s.faces[k][0], s.tex[k], fn, id(s)))
+    report["bevel_skipped"] = dict(SKIPPED)
+    report["covered_faces"] = COVERED["faces"]
     report["trims"] = len(trims)
     report["corner_boards"] = len(corners)
 
+    by_shader, report["coplanar_cut"] = cut_coplanar(by_shader)
     models, tris = [], 0
     for idx, (sh, polys) in enumerate(sorted(by_shader.items())):
         V, F, UV, N = [], [], [], []
         w, h = shaders.size(sh)
-        for poly, plane_n, tex, fn in polys:
+        for poly, plane_n, tex, fn, _ in polys:
             vec = mapfile.texture_vecs(plane_n, tex)
             base = len(V)
             for p in poly:

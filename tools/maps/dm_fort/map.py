@@ -8,6 +8,8 @@ windows, doors and corners. Brushes a model replaces stay as unseen collision. T
 credited in the map's message.
 """
 import json, os, shutil, subprocess
+
+import numpy as np
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -142,10 +144,12 @@ def replace_brushes(text, remove, replace):
     return "".join(out)
 
 
-def base_edit(text):
-    """the decompiled map without the terrain prisms and the spike strips, with the walls hidden"""
+def base_edit(text, work):
+    """the decompiled map without the terrain prisms and the spike strips, with the walls hidden and what
+    stood on the old ground sunk into the new one"""
     import mapfile
     from palisade import is_wall, on_walls
+    from terrain import sink_grounded
     brushes = mapfile.world_brushes(text)
     prisms = [b for b in brushes
               if len(b.faces) == 5 and any(s == SHADER and n[2] > 0.05 for n, _, s in b.faces)]
@@ -158,6 +162,13 @@ def base_edit(text):
     assert len(caps) == 7, len(caps)
     hidden = {b.span: hide(b.text, [WALL]) for b in walls}
     hidden.update({b.span: hide(b.text, {x for x in b.shaders if not x.startswith("common/")}) for b in caps})
+    # every brush, the entities' too (func_breakable crates)
+    every = [mapfile.Brush(m.group(0), (m.start(), m.end())) for m in mapfile.BRUSH.finditer(text)]
+    skip = {b.span for b in prisms + spikes + walls + caps}
+    fields = np.load(work / "base/smokinguns/models/sgmaps/dm_fort/terrain_fields.npz")
+    sunk = sink_grounded([b for b in every if b.span not in skip], fields)
+    print("sunk into the ground:", len(sunk))
+    hidden.update(sunk)
     text = replace_brushes(text, [b.span for b in prisms + spikes], hidden)
     return text.replace('"message" "Fort - by Lt.Frag"', f'"message" "{MESSAGE}"', 1)
 
@@ -170,7 +181,7 @@ def models(work):
     blender(work, "scatter", dict(SCATTER, fields=str(out / "terrain_fields.npz"), ground=str(out / "terrain.ply"),
                                   out=str(out)))
     base = work / "dm_fort_base.map"
-    base.write_text(base_edit(src.read_text()))
+    base.write_text(base_edit(src.read_text(), work))
     paks = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fanpak0.pk3")]
     blender(work, "buildings", dict(BUILDINGS, map=str(base), out=str(out), paks=paks,
                                     fields=str(out / "terrain_fields.npz")))
@@ -178,7 +189,7 @@ def models(work):
 
 def edit(text, work):
     import mapfile
-    text = base_edit(text)
+    text = base_edit(text, work)
     out = work / "base/smokinguns/models/sgmaps/dm_fort"
     bld = json.loads((out / "buildings.json").read_text())
     spans = {tuple(s) for s in bld["brushes"]}
