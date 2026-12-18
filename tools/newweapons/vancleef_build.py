@@ -24,7 +24,7 @@ Every frame of 1.1's animation is kept. In each frame the gun's own rigid motion
 - in the fire and alternative fire animations, the gun, hands and stock make only RECOIL of 1.1's
   motion away from rest;
 - the draw and the put-away raise the gun from below instead of 1.1's twirl.
-At rest the gun is exactly where the Peacemaker is.
+At rest the gun is exactly where the Peacemaker is, like every pistol (the stock stays below the view).
 """
 import math, sys
 from pathlib import Path
@@ -63,6 +63,16 @@ units = (ca.max() - ca.min()) / SAA_LEN                   # view-model units per
 cut = ca.min() + 17.0               # the barrel's empty middle (no vertices from 14 to 21 along it)
 grow = EXTRA * units
 stretch = ca > cut                                        # barrel front, front sight, ejector head
+# the bore: 1.1's barrel and ejector housing are tubes with vertices only at their ends, so their long
+# edges across the empty middle run along the bore. It lies 10 degrees off the gun's long axis a (the grip
+# tilts a), so the barrel must grow along the bore, not along a, or it bends at the cut.
+_E = np.r_[S['Peacemaker']['tris'][:, [0, 1]], S['Peacemaker']['tris'][:, [1, 2]], S['Peacemaker']['tris'][:, [2, 0]]]
+_long = (ca[_E].min(1) < ca.min() + 14.5) & (ca[_E].max(1) > ca.min() + 21)
+_D = Gi[_E[_long, 1]] - Gi[_E[_long, 0]]
+_D *= np.sign(_D @ a)[:, None]
+bore = (_D / np.linalg.norm(_D, axis=1)[:, None]).mean(0)
+bore /= np.linalg.norm(bore)
+bore_pts = Gi[np.unique(_E[_long])]                       # both ends of the barrel and ejector housing
 grip_part = (ca < ca.min() + 6) & (cu < cu.min() + 6)     # the grip's lower rear
 print(f'view units per metre {units:.1f}; barrel grows {grow:.2f} units')
 
@@ -180,6 +190,9 @@ def final_motion(R, t, f):
     return partial(R, t, RECOIL, pivot) if f in fire_frames else (R, t)
 
 
+RF, tF = np.eye(3), np.zeros(3)                             # at rest exactly where the Peacemaker is
+
+
 def build(src_path, out_path, motion_path, left):
     """src_path: the Peacemaker view model to build on (1.1's or the HD one); motion_path: 1.1's model
     of the same hand, whose gun gives the motion (the HD gun moves with 1.1's frame); left: the left
@@ -200,20 +213,20 @@ def build(src_path, out_path, motion_path, left):
             if (f in CHANGE or f in DROP) and s['name'] != 'Left_Arm':
                 L = X[IDLE].copy(); Ln = Nn[IDLE].copy()     # the rest pose, raised (draw_motion)
             if s['name'].startswith('Peacemaker'):
-                L[(X[IDLE] @ a) > cut] += grow * a
+                L[(X[IDLE] @ a) > cut] += grow * bore
             R2, t2 = final_motion(R, t, f)
             if s['name'] == 'Left_Arm' and f in fire_frames and f not in alt_frames:
                 R2, t2 = R, t                                # it waits out of sight: not part of the shot
             W = L @ R2.T + t2
-            Xo[f] = W
-            No[f] = Ln @ R2.T
+            Xo[f] = W @ RF.T + tF
+            No[f] = Ln @ R2.T @ RF.T
             if s['name'] == 'Left_Arm':
                 # the left hand takes the new pose only while it is at the gun (reload, fanning); away
                 # from it, it waits out of sight where 1.1 keeps it, and between the two it blends
                 d = cKDTree(Gall[f]).query(X[f])[0].min()
                 wgt = float(np.clip((12.0 - d) / 9.0, 0, 1))
-                Xo[f] = wgt * Xo[f] + (1 - wgt) * X[f]
-                No[f] = wgt * No[f] + (1 - wgt) * Nn[f]
+                Xo[f] = wgt * Xo[f] + (1 - wgt) * (X[f] @ RF.T + tF)
+                No[f] = wgt * No[f] + (1 - wgt) * Nn[f] @ RF.T
         shader = SHADER if s['name'] == 'Peacemaker' and s['shaders'][0].lower().endswith('peacem.tga') \
             else s['shaders'][0]
         out.append(dict(name=s['name'], shaders=[shader], tris=s['tris'], st=s['st'], xyz=Xo, normal=No))
@@ -221,8 +234,8 @@ def build(src_path, out_path, motion_path, left):
     Xs, Ns = np.empty((nf, len(SP), 3)), np.empty((nf, len(SP), 3))
     for f in range(nf):
         R2, t2 = final_motion(*mot[f], f)
-        Xs[f] = SP @ R2.T + t2
-        Ns[f] = SN @ R2.T
+        Xs[f] = (SP @ R2.T + t2) @ RF.T + tF
+        Ns[f] = SN @ R2.T @ RF.T
     if left:                                                 # inside out, like the left gun
         out.append(dict(name='Stock', shaders=[SHADER], tris=ST[:, ::-1], st=uv, xyz=Xs, normal=-Ns))
     else:
@@ -236,9 +249,9 @@ def build(src_path, out_path, motion_path, left):
         for (name, org, ax), (_, org_i, ax_i) in zip(tags[f], tags[IDLE]):
             if f in CHANGE or f in DROP:
                 org, ax, R, t = org_i, ax_i, np.eye(3), np.zeros(3)
-            L = (org - t) @ R + grow * a
+            L = (org - t) @ R + grow * bore
             Lax = ax @ R
-            row.append((name, L @ R2.T + t2, Lax @ R2.T))
+            row.append((name, (L @ R2.T + t2) @ RF.T + tF, Lax @ R2.T @ RF.T))
         new_tags.append(row)
     parts = write_md3(out_path, out_path.stem, nf, frames_raw(str(src_path)), new_tags, out)
     print(f'{out_path.name}: {nf} frames, {len(parts)} surfaces, {out_path.stat().st_size / 1e6:.1f} MB')
@@ -260,7 +273,7 @@ assert len(E) == len(Gi), 'e_peacemaker no longer matches the view model vertex 
 sc, Re, te = similarity(Gi, E)
 err = np.linalg.norm(sc * Gi @ Re.T + te - E, axis=1)
 print(f'e_peacemaker = view model x {sc:.4f}, fit error mean {err.mean():.3f} max {err.max():.3f}')
-ae = Re @ a
+ae = Re @ bore
 E2 = E.copy(); E2[stretch] += sc * grow * ae
 Es = sc * SP @ Re.T + te
 etags = read_tags(str(PM / 'e_peacemaker.md3'))
