@@ -28,7 +28,8 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     brushes      optional "any": the terrain is every brush with an upward face of the shader and only
                  tool shaders besides (is_ground), not only prisms; the highest top counts where they overlap
     trim         optional: the mesh ends at the terrain brushes' footprint, diving trim units below it
-                 (for terrain that does not fill its bounding box: ground between hills, hills around a town)
+                 (for terrain that does not fill its bounding box: ground between hills, hills around a town);
+                 holes in the footprint (a shaft, a cellar under a house) are cut out exactly
 
 Where a brush that is not terrain stands on the ground (buildings, fences, walls, the sky box) the
 ground keeps its height, blending into the new shape over lock_blend units, so nothing floats or sinks.
@@ -232,8 +233,9 @@ def build(cfg):
     H = C + w * soft_limit(S - C + N, lim)
     if cfg.get("trim"):
         # beyond the terrain brushes (under hills, other ground) the mesh dives by trim units and is cut
-        # away (keep_near), so it meets what stands next to it from below
-        H = np.where(ndimage.binary_dilation(inside), H, C - cfg["trim"])
+        # away (keep_near), so it meets what stands next to it from below; holes in it are cut (cut_holes)
+        holes = ndimage.binary_fill_holes(inside) & ~inside
+        H = np.where(ndimage.binary_dilation(inside) | holes, H, C - cfg["trim"])
 
     walk = ~clipped & (w > 0) & (inside if cfg.get("trim") else True)
     report = {
@@ -251,6 +253,75 @@ def keep_near(v, f, inside, X, Y):
     """the triangles with a vertex on or next to the terrain brushes' footprint (trim)"""
     near = sample(ndimage.binary_dilation(inside).astype(float), X, Y, v) > 0.5
     return f[near[f].any(1)]
+
+
+def hole_test(tris, X, Y, inside):
+    """(is_hole, segments) for the holes in the footprint (trim): is_hole(p) is true for points (n, 2+) on
+    none of the ground's tops (tris) inside a hole; segments [(p, q)] are the tops' edges along the holes"""
+    region = ndimage.binary_dilation(ndimage.binary_fill_holes(inside) & ~inside, iterations=2)
+    t = tris[:, :, :2]
+    t = t[np.abs(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])) > 1e-3]
+
+    def is_hole(p):
+        p = np.asarray(p)[:, :2]
+        out = sample(region.astype(float), X, Y, p) > 0.5
+        idx = np.flatnonzero(out)
+        for i in range(0, len(idx), 1024):
+            k = idx[i:i + 1024]
+            q = p[k][:, None]
+            d = [(b[None, :, 0] - a[None, :, 0]) * (q[..., 1] - a[None, :, 1]) -
+                 (b[None, :, 1] - a[None, :, 1]) * (q[..., 0] - a[None, :, 0])
+                 for a, b in ((t[:, 0], t[:, 1]), (t[:, 1], t[:, 2]), (t[:, 2], t[:, 0]))]
+            on = (((d[0] >= -1e-6) & (d[1] >= -1e-6) & (d[2] >= -1e-6)) |
+                  ((d[0] <= 1e-6) & (d[1] <= 1e-6) & (d[2] <= 1e-6))).any(1)
+            out[k[on]] = False
+        return out
+
+    a, b = t.reshape(-1, 2), np.roll(t, -1, 1).reshape(-1, 2)
+    near = sample(region.astype(float), X, Y, (a + b) / 2) > 0
+    a, b = a[near], b[near]
+    d = b - a
+    n = np.stack([-d[:, 1], d[:, 0]], 1) / (np.linalg.norm(d, axis=1, keepdims=True) + 1e-9)
+    s = np.linspace(0.05, 0.95, 10)[None, :, None]
+    mid = (a[:, None] + s * d[:, None]).reshape(-1, 2)
+    off = np.repeat(n, 10, 0) * 0.5
+    edge = (is_hole(mid + off) != is_hole(mid - off)).reshape(-1, 10).any(1)
+    return is_hole, list(zip(a[edge], b[edge]))
+
+
+def overlaps(face, lo, hi):
+    xs, ys = [u.co.x for u in face.verts], [u.co.y for u in face.verts]
+    return max(xs) >= lo[0] and min(xs) <= hi[0] and max(ys) >= lo[1] and min(ys) <= hi[1]
+
+
+def cut_holes(v, f, test):
+    """the mesh, split along the holes' edges (hole_test) and without the parts inside them"""
+    import bmesh
+    is_hole, segs = test
+    bm = bmesh.new()
+    bv = [bm.verts.new(p) for p in v]
+    for tri in f:
+        try:
+            bm.faces.new([bv[i] for i in tri])
+        except ValueError:  # a duplicate face
+            pass
+    for p, q in segs:
+        lo, hi = np.minimum(p, q) - 0.5, np.maximum(p, q) + 0.5
+        faces = [fc for fc in bm.faces if overlaps(fc, lo, hi)]
+        if not faces:
+            continue
+        geom = list({x for fc in faces for x in (*fc.verts, *fc.edges)}) + faces
+        nrm = (float(q[1] - p[1]), float(p[0] - q[0]), 0)
+        bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-4, plane_co=(*map(float, p), 0), plane_no=nrm)
+    bmesh.ops.triangulate(bm, faces=bm.faces[:])
+    cen = np.array([fc.calc_center_median()[:] for fc in bm.faces])
+    gone = is_hole(cen)
+    bmesh.ops.delete(bm, geom=[fc for fc, g in zip(bm.faces[:], gone) if g], context="FACES")
+    bm.verts.index_update()
+    v = np.array([u.co[:] for u in bm.verts])
+    f = np.array([[u.index for u in fc.verts] for fc in bm.faces])
+    bm.free()
+    return v, f
 
 
 def volume_field(text, X, Y, cfg, tris):
@@ -475,6 +546,8 @@ def main():
     v, f = decimate(v, f, cfg["tris"], "terrain")
     if cfg.get("trim"):
         f = keep_near(v, f, build.inside, X, Y)
+        holes = hole_test(build.tris, X, Y, build.inside)
+        v, f = cut_holes(v, f, holes)
     if cfg.get("blend"):
         base = None
         if cfg["blend"].get("bsp"):
@@ -500,6 +573,7 @@ def main():
     cv, cf = decimate(cv, cf, cfg["clip_tris"], "clip")
     if cfg.get("trim"):
         cf = keep_near(cv, cf, build.inside, X, Y)
+        cv, cf = cut_holes(cv, cf, holes)
     cf = face_up(cv, cf)
     cv, cf = drop_degenerate(cv, cf)
     report["clip_tris"] = write_obj(out / "terrain_clip.obj", cv, cf, "clip")
