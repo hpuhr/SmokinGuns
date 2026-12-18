@@ -2443,9 +2443,13 @@ void BotCheckAttack(bot_state_t *bs) {
 	//if fire has to be release to activate weapon
 	{
 		int bit = BFL_ATTACK;
+		// a single pistol is fanned (alt fire) at close range; in g_balanceTest by its loadout
+		qboolean fan = Distance(bs->eye, bs->aimtarget) < 500 ? qtrue : qfalse;
 
+		if (g_balanceTest.integer)
+			fan = g_entities[bs->client].client->balanceFan;
 		if((bg_weaponlist[bs->cur_ps.weapon].wp_sort == WPS_PISTOL &&
-			!bs->cur_ps.weapon2 && Distance(bs->eye, bs->aimtarget) < 500)
+			!bs->cur_ps.weapon2 && fan)
 			|| (bs->cur_ps.weapon2 && bs->cur_ps.weaponTime > 0)
 			|| (bs->cur_ps.weapon2 && !bs->cur_ps.ammo[bs->cur_ps.weapon]))
 			bit = BFL_ATTACK2;

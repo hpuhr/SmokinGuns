@@ -322,14 +322,21 @@ BalanceTestWeapon, BalanceTestIndoors, BalanceTestKill
 
 g_balanceTest: a log line per kill of one player by another, for tools/balance_stats.py:
 BalanceKill: <killer weapon> <victim weapon> <distance> <killer in|out> <victim in|out> <map>
-A weapon is its weapons file name, "2x" first for two pistols. Indoors means the sky is not
-straight above the eyes.
+A weapon is its weapons file name, "2x" first for two pistols, "fan-" first for a fanned
+pistol. Indoors means the sky is not straight above the eyes.
 ==================
 */
-static std::string BalanceTestWeapon( const playerState_t *ps ) {
+static std::string BalanceTestWeapon( const gclient_t *client ) {
+	const playerState_t *ps = &client->ps;
 	const char *name = BG_WeaponConfigName( ps->weapon );
 	std::string label = name ? name : "none";
-	return ps->weapon2 ? "2x" + label : label;
+	if ( ps->weapon2 ) {
+		return "2x" + label;
+	}
+	if ( client->balanceFan && bg_weaponlist[ps->weapon].wp_sort == WPS_PISTOL ) {
+		return "fan-" + label;
+	}
+	return label;
 }
 
 static const char *BalanceTestIndoors( gentity_t *ent ) {
@@ -352,8 +359,8 @@ static void BalanceTestKill( gentity_t *self, gentity_t *attacker ) {
 	}
 	trap_Cvar_VariableStringBuffer( "mapname", mapname, sizeof( mapname ) );
 	G_LogPrintf( "BalanceKill: %s %s %.0f %s %s %s\n",
-		BalanceTestWeapon( &attacker->client->ps ).c_str(),
-		BalanceTestWeapon( &self->client->ps ).c_str(),
+		BalanceTestWeapon( attacker->client ).c_str(),
+		BalanceTestWeapon( self->client ).c_str(),
 		Distance( attacker->r.currentOrigin, self->r.currentOrigin ),
 		BalanceTestIndoors( attacker ), BalanceTestIndoors( self ), mapname );
 }

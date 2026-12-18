@@ -471,6 +471,9 @@ struct gclient_s {
 
 	// Tequila: Flag to avoid telefrag at respawn when not enough spawnpoint are available
 	qboolean		dontTelefrag;
+
+	// g_balanceTest: a bot with a single pistol always fans it (alt fire), else never
+	qboolean		balanceFan;
 };
 
 //movestates

@@ -1719,17 +1719,20 @@ static int AddDefaultWeapons( playerState_t *ps ) {
 ============
 BalanceTestLoadout
 
-g_balanceTest: instead of the default weapons, one random weapon with a full reserve. Returns
-the weapon to raise.
+g_balanceTest: instead of the default weapons, one random weapon with a full reserve. A pistol
+comes three ways: aimed, fanned, or two of them. Returns the weapon to raise.
 ============
 */
-static int BalanceTestLoadout( playerState_t *ps ) {
-	static const struct { weapon_t weapon; qboolean dual; } loadouts[] = {
-		{ WP_REM58, qfalse }, { WP_SCHOFIELD, qfalse }, { WP_PEACEMAKER, qfalse },
-		{ WP_PEACEMAKER, qtrue }, { WP_WINCHESTER66, qfalse }, { WP_LIGHTNING, qfalse },
-		{ WP_SHARPS, qfalse }, { WP_REMINGTON_GAUGE, qfalse }, { WP_SAWEDOFF, qfalse },
-		{ WP_WINCH97, qfalse },
+static int BalanceTestLoadout( gclient_t *client ) {
+	enum { SINGLE, FAN, DUAL };
+	static const struct { weapon_t weapon; int how; } loadouts[] = {
+		{ WP_REM58, SINGLE }, { WP_REM58, FAN }, { WP_REM58, DUAL },
+		{ WP_SCHOFIELD, SINGLE }, { WP_SCHOFIELD, FAN }, { WP_SCHOFIELD, DUAL },
+		{ WP_PEACEMAKER, SINGLE }, { WP_PEACEMAKER, FAN }, { WP_PEACEMAKER, DUAL },
+		{ WP_WINCHESTER66, SINGLE }, { WP_LIGHTNING, SINGLE }, { WP_SHARPS, SINGLE },
+		{ WP_REMINGTON_GAUGE, SINGLE }, { WP_SAWEDOFF, SINGLE }, { WP_WINCH97, SINGLE },
 	};
+	playerState_t *ps = &client->ps;
 	int pick = rand() % ARRAY_LEN( loadouts );
 	weapon_t weapon = loadouts[pick].weapon;
 
@@ -1738,7 +1741,8 @@ static int BalanceTestLoadout( playerState_t *ps ) {
 	memset( ps->ammo, 0, sizeof( ps->ammo ) );
 	ps->ammo[weapon] = bg_weaponlist[weapon].clipAmmo;
 	ps->ammo[bg_weaponlist[weapon].clip] = 2 * bg_weaponlist[weapon].maxAmmo;
-	if ( loadouts[pick].dual ) {
+	client->balanceFan = loadouts[pick].how == FAN ? qtrue : qfalse;
+	if ( loadouts[pick].how == DUAL ) {
 		ps->stats[STAT_FLAGS] |= SF_SEC_PISTOL;
 		ps->ammo[WP_AKIMBO] = BG_PistolMagazine( ps );
 	}
@@ -1905,7 +1909,7 @@ void ClientSpawn(gentity_t *ent) {
 	if((g_gametype.integer < GT_RTP && g_gametype.integer != GT_DUEL) || player_died){
 		defaultWeapon = AddDefaultWeapons( &client->ps );
 		if ( g_balanceTest.integer && ( ent->r.svFlags & SVF_BOT ) ) {
-			defaultWeapon = BalanceTestLoadout( &client->ps );
+			defaultWeapon = BalanceTestLoadout( client );
 		}
 	} else {
 		int i;
