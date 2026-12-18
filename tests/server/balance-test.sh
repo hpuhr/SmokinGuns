@@ -6,7 +6,7 @@
 # Environment: SKILL (bot skill 1-5, default 4), BOTS (6), TIMESCALE (32), MATCH_MINUTES (5),
 # MAPS, PORT (28100). Each match restarts the same map with the same bots. A map given as
 # map@n is played once more, with its results in <map>-n.
-# The weapons file is a g_weaponConfig value, e.g. weapons-new.cfg; leave it out or give ""
+# The weapons file is a g_weaponConfig value, e.g. weapons-11.cfg; leave it out or give ""
 # for the shipped configs/weapons.cfg. Results: build/sgpx/balancetest/<label>/<map>/games.log;
 # evaluate with tools/balance_stats.py.
 set -u

@@ -11,7 +11,7 @@ set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 SECS=${1:-180}
 PARALLEL=${2:-14}
-CONFIGS=${CONFIGS:-"old: new:weapons-new.cfg"}
+CONFIGS=${CONFIGS:-"old:weapons-11.cfg new:"}
 BOT_COUNTS=${BOT_COUNTS:-"4 6 8"}
 SKILLS=${SKILLS:-"2 4 5"}
 export TIMESCALE=${TIMESCALE:-64}
