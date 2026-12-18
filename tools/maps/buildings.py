@@ -748,29 +748,35 @@ def main():
     models, tris = [], 0
     weather = cfg.get("weather", {"shaders": {}})
     for idx, (sh, polys) in enumerate(sorted(by_shader.items())):
-        V, F, UV, N = [], [], [], []
         w, h = shaders.size(sh)
-        weathered = sh in weather["shaders"]
-        for poly, plane_n, tex, fn, _ in polys:
-            vec = mapfile.texture_vecs(plane_n, tex)
-            for piece in (grid_cells(poly, fn, weather["cell"]) if weathered else [poly]):
-                base = len(V)
-                for p in piece:
-                    V.append(p)
-                    st = vec[:, :3] @ p + vec[:, 3]
-                    UV.append((st[0] / w, st[1] / h))
-                    N.append(fn)
-                for k in range(1, len(piece) - 1):
-                    F.append((base, base + k, base + k + 1))
-        V, F, UV, N = np.array(V), np.array(F), np.array(UV), np.array(N)
-        if weathered:  # weathered patches: a vertex alpha for the shader's darkening second stage
-            name = f"bld_{idx:02d}.ply"
-            tris += write_ply(out / name, V, F, UV, weathering(V, weather), N)
-            models.append({"model": name, "shader": weather["shaders"][sh]})
-        else:
-            name = f"bld_{idx:02d}.obj"
-            tris += write_obj(out / name, V, F, "m", UV, N)
-            models.append({"model": name, "shader": sh})
+        # weathered: the shader's faces that look up at least min_up (roofs, not the walls of the same boards)
+        up = weather.get("min_up", -2) if sh in weather["shaders"] else 2
+        for weathered in (False, True):
+            V, F, UV, N = [], [], [], []
+            for poly, plane_n, tex, fn, _ in polys:
+                if (fn[2] >= up) != weathered:
+                    continue
+                vec = mapfile.texture_vecs(plane_n, tex)
+                for piece in (grid_cells(poly, fn, weather["cell"]) if weathered else [poly]):
+                    base = len(V)
+                    for p in piece:
+                        V.append(p)
+                        st = vec[:, :3] @ p + vec[:, 3]
+                        UV.append((st[0] / w, st[1] / h))
+                        N.append(fn)
+                    for k in range(1, len(piece) - 1):
+                        F.append((base, base + k, base + k + 1))
+            if not F:
+                continue
+            V, F, UV, N = np.array(V), np.array(F), np.array(UV), np.array(N)
+            if weathered:  # weathered patches: a vertex alpha for the shader's darkening second stage
+                name = f"bld_{idx:02d}.ply"
+                tris += write_ply(out / name, V, F, UV, weathering(V, weather), N)
+                models.append({"model": name, "shader": weather["shaders"][sh]})
+            else:
+                name = f"bld_{idx:02d}.obj"
+                tris += write_obj(out / name, V, F, "m", UV, N)
+                models.append({"model": name, "shader": sh})
     report["tris"] = tris
     converted = [b.span for b in todo]
     (out / "buildings.json").write_text(json.dumps({"report": report, "models": models,
