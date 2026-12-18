@@ -1994,13 +1994,15 @@ static qboolean PM_ReloadStart( qboolean weapon2, int *weaponTime, int *weaponst
 	// if reload is only one sequence
 	if(all_at_once) {
 
-		*weaponTime = PM_AnimLength(WP_ANIM_RELOAD, weapon2);
-
+		// one shell to load: a shorter animation, and the reload lasts as long
 		if((weapon == WP_REMINGTON_GAUGE || weapon == WP_SAWEDOFF) &&
-			pm->ps->ammo[ammo] == 1)
+			pm->ps->ammo[ammo] == 1) {
+			*weaponTime = PM_AnimLength(WP_ANIM_SPECIAL2, weapon2);
 			PM_StartWeaponAnim(WP_ANIM_SPECIAL2, weapon2, reloadsound, qfalse);
-		else
+		} else {
+			*weaponTime = PM_AnimLength(WP_ANIM_RELOAD, weapon2);
 			PM_StartWeaponAnim(WP_ANIM_RELOAD, weapon2, reloadsound, qfalse);
+		}
 
 		pm->ps->eFlags |= reload;
 
