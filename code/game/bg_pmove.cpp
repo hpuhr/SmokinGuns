@@ -2460,11 +2460,6 @@ static void PM_WeaponAction( int *weapon, int *weaponTime, int *weaponstate, qbo
 		case WP_GATLING:
 			usercmdReleaseButton(pm->cmd.buttons, BTN_ALT_ATTACK);
 			break;
-		case WP_VANCLEEF:
-			// the stock is on the shoulder: no fanning; with two, alt fire is the left one
-			if(!pm->ps->weapon2)
-				usercmdReleaseButton(pm->cmd.buttons, BTN_ALT_ATTACK);
-			break;
 		}
 	}
 

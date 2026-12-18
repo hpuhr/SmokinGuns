@@ -14,7 +14,8 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 M_PER_U = 0.0346          # a 52 u player taken as 1.8 m
-PISTOLS = {'remington58': 'Remington58', 'schofield': 'Schofield', 'peacemaker': 'Peacemaker'}
+PISTOLS = {'remington58': 'Remington58', 'schofield': 'Schofield', 'peacemaker': 'Peacemaker',
+           'vancleef': 'Van Cleef Special'}
 OTHERS = {'winchester66': 'Winchester 1866', 'lightning': 'Lightning', 'spencer': 'Spencer',
           'sharps': 'Sharps',
           'remington12': 'Remington 12', 'sawedoff': 'Sawed-off', 'winchester97': 'Winchester 1897'}
@@ -22,8 +23,6 @@ OTHERS = {'winchester66': 'Winchester 1866', 'lightning': 'Lightning', 'spencer'
 NAMES = {}
 for key, name in PISTOLS.items():
     NAMES.update({key: name, 'fan-' + key: name + ' fanned', '2x' + key: '2 × ' + name})
-# the Van Cleef Special is never fanned
-NAMES.update({'vancleef': 'Van Cleef Special', '2xvancleef': '2 × Van Cleef Special'})
 NAMES.update(OTHERS)
 ORDER = list(NAMES)
 

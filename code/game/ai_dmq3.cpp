@@ -2695,9 +2695,7 @@ void BotCheckAttack(bot_state_t *bs) {
 			const float attack_skill = bx.ai.Characteristic_BFloat(bs->character,
 				CHARACTERISTIC_ATTACK_SKILL, 0, 1);
 
-			// the Van Cleef Special has its stock on the shoulder and is never fanned
-			bs->pistol_trigger = (fan && !bs->cur_ps.weapon2 &&
-				bs->cur_ps.weapon != WP_VANCLEEF) ? 2 : 1;
+			bs->pistol_trigger = (fan && !bs->cur_ps.weapon2) ? 2 : 1;
 			bs->pistol_fan_delay = (int) (BOT_FAN_DELAY * (1 - attack_skill));
 			return;
 		}

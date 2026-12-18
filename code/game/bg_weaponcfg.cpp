@@ -87,7 +87,7 @@ const WeaponSection weaponSections[] = {
 	{ WP_REM58,           "remington58",  K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ALT },
 	{ WP_SCHOFIELD,       "schofield",    K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ALT },
 	{ WP_PEACEMAKER,      "peacemaker",   K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ALT },
-	{ WP_VANCLEEF,        "vancleef",     K_DAMAGE | K_GUN | K_DUEL | K_AKIMBO | K_MAGAZINE },
+	{ WP_VANCLEEF,        "vancleef",     K_DAMAGE | K_GUN | K_DUEL | K_AKIMBO | K_MAGAZINE | K_ALT },
 	{ WP_WINCHESTER66,    "winchester66", K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
 	{ WP_LIGHTNING,       "lightning",    K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
 	{ WP_SPENCER,         "spencer",      K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
