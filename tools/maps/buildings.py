@@ -29,7 +29,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import mapfile  # noqa: E402
-from terrain import write_obj  # noqa: E402
+from terrain import write_obj, write_ply  # noqa: E402
 
 TOOL = ("common/",)
 HIDDEN = "sgmaps_hidden/"  # brushes another generator replaced: solid and unseen (tools/maps/sgbsp.py)
@@ -596,6 +596,60 @@ def crate_boards(solid, i, counts, size, layout):
     return out
 
 
+def grid_cells(poly, n, cell):
+    """a convex face cut along a grid of `cell` units in its plane: a vertex alpha needs vertices"""
+    u, v = frame_axes(n) if abs(n[2]) < 0.9 else (np.array([1.0, 0, 0]), np.array([0, 1.0, 0]))
+    out = [poly]
+    for axis in (u, v):
+        x = poly @ axis
+        cuts = np.arange(np.floor(x.min() / cell) + 1, np.ceil(x.max() / cell)) * cell
+        pieces = []
+        for P in out:
+            rest = P
+            for c in cuts:
+                below = clip_half_3d(rest, -axis, -c)
+                if len(below) >= 3:
+                    pieces.append(np.array(below))
+                rest = clip_half_3d(rest, axis, c)
+                if len(rest) < 3:
+                    break
+            if len(rest) >= 3:
+                pieces.append(np.array(rest))
+        out = pieces
+    return out
+
+
+def value_noise(p, wavelength, seed):
+    """smooth noise in -1..1 over 3D points: random values on a lattice, interpolated smoothly"""
+    q = p / wavelength
+    i = np.floor(q).astype(np.int64)
+    f = q - i
+    f = f * f * (3 - 2 * f)
+
+    def lattice(di):
+        k = (i + di) * np.array([73856093, 19349663, 83492791])
+        h = (k[:, 0] ^ k[:, 1] ^ k[:, 2] ^ seed * 2654435761) & 0xFFFFFFFF
+        return (h * 2.3283064365386963e-10) * 2 - 1
+
+    out = 0
+    for dx in (0, 1):
+        for dy in (0, 1):
+            for dz in (0, 1):
+                w = (f[:, 0] if dx else 1 - f[:, 0]) * (f[:, 1] if dy else 1 - f[:, 1]) * \
+                    (f[:, 2] if dz else 1 - f[:, 2])
+                out = out + w * lattice(np.array([dx, dy, dz]))
+    return out
+
+
+def weathering(V, cfg):
+    """vertex alpha of weathered patches: octaves of noise, cut softly so that about `cover` of the vertices
+    (the cells are even, so of the area) are touched and a third of that fully: a fixed threshold left
+    whole roofs inside one patch or outside all"""
+    n = sum(wt * value_noise(V, wl, k + 1) for k, (wl, wt) in enumerate(cfg["noise"]))
+    lo, hi = np.quantile(n, [1 - cfg["cover"], 1 - cfg["cover"] / 3])
+    return np.clip((n - lo) / (hi - lo), 0, 1) * cfg["strength"]
+
+
 def main():
     cfg = json.load(open(sys.argv[1]))
     np.random.seed(11)
@@ -692,22 +746,31 @@ def main():
 
     by_shader, report["coplanar_cut"] = cut_coplanar(by_shader)
     models, tris = [], 0
+    weather = cfg.get("weather", {"shaders": {}})
     for idx, (sh, polys) in enumerate(sorted(by_shader.items())):
         V, F, UV, N = [], [], [], []
         w, h = shaders.size(sh)
+        weathered = sh in weather["shaders"]
         for poly, plane_n, tex, fn, _ in polys:
             vec = mapfile.texture_vecs(plane_n, tex)
-            base = len(V)
-            for p in poly:
-                V.append(p)
-                st = vec[:, :3] @ p + vec[:, 3]
-                UV.append((st[0] / w, st[1] / h))
-                N.append(fn)
-            for k in range(1, len(poly) - 1):
-                F.append((base, base + k, base + k + 1))
-        name = f"bld_{idx:02d}.obj"
-        tris += write_obj(out / name, np.array(V), np.array(F), "m", np.array(UV), np.array(N))
-        models.append({"model": name, "shader": sh})
+            for piece in (grid_cells(poly, fn, weather["cell"]) if weathered else [poly]):
+                base = len(V)
+                for p in piece:
+                    V.append(p)
+                    st = vec[:, :3] @ p + vec[:, 3]
+                    UV.append((st[0] / w, st[1] / h))
+                    N.append(fn)
+                for k in range(1, len(piece) - 1):
+                    F.append((base, base + k, base + k + 1))
+        V, F, UV, N = np.array(V), np.array(F), np.array(UV), np.array(N)
+        if weathered:  # weathered patches: a vertex alpha for the shader's darkening second stage
+            name = f"bld_{idx:02d}.ply"
+            tris += write_ply(out / name, V, F, UV, weathering(V, weather), N)
+            models.append({"model": name, "shader": weather["shaders"][sh]})
+        else:
+            name = f"bld_{idx:02d}.obj"
+            tris += write_obj(out / name, V, F, "m", UV, N)
+            models.append({"model": name, "shader": sh})
     report["tris"] = tris
     converted = [b.span for b in todo]
     (out / "buildings.json").write_text(json.dumps({"report": report, "models": models,
