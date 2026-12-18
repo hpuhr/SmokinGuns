@@ -1,0 +1,5 @@
+Spencer carbine model and textures: "1860 Spencer Carbine with engravings" by Ditmur,
+https://sketchfab.com/3d-models/94a99d051c6b42deb67e2607a83d2f11, licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/). Changed: the cloth, the leather straps and the carving
+are removed, the barrel is shortened, and the model is fitted to the Winchester 1866 animation of
+Smokin' Guns 1.1. The hands and their animation are Smokin' Guns 1.1's.
