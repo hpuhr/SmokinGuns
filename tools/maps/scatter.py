@@ -158,6 +158,7 @@ def main():
     models, report, taken = [], {}, []
     rk = cfg["rocks"]
     places = pick(ok & deep & patch & (slope < 0.6), rk["count"], rng, X, Y, taken, rk["size"][1] * 1.5)
+    places = [p for p in places if not np.isnan(ground(p))]  # jittered off the edge of a hole in the ground
     by = {s: [] for s in rk["shaders"]}
     for p in places:
         size = rng.uniform(*rk["size"])
@@ -167,6 +168,7 @@ def main():
     for k, pl in enumerate(cfg["plants"]):
         inside = pick(ok & ~clipped & (slope < 0.35), pl["inside"], rng, X, Y, taken, 64)
         outside = pick(ok & clipped & patch & (slope < 0.5), pl["outside"], rng, X, Y, taken, 40)
+        inside, outside = ([p for p in ps if not np.isnan(ground(p))] for ps in (inside, outside))
         meshes = []
         for p, scale in [(p, pl.get("inside_scale", 0.6)) for p in inside] + [(p, 1.0) for p in outside]:
             s = scale * rng.uniform(0.75, 1.25)
