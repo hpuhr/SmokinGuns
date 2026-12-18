@@ -34,8 +34,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 
 
 #include "g_local.h"
+
+#include <algorithm>
+#include <vector>
+
 #include "../botlib/botlib.h"
 #include "../botlib/be_aas.h"
+#include "../botlib/aasfile.h"		//area flags and contents, for the sniper spots
 #include "../botlib/be_ea.h"
 #include "../botlib/be_ai_char.h"
 #include "../botlib/be_ai_chat.h"
@@ -968,6 +973,8 @@ BotWantsToChase
 ==================
 */
 int BotWantsToChase(bot_state_t *bs) {
+	// a sniper stays on its spot
+	if (bs->sniper_spot) return qfalse;
 	// Tequila: Bot should not chase when it has the money bag in BR mode
 	if (gametype == GT_BR) {
 		if (BotBRCarryingMoneyBag(bs)) return qfalse;
@@ -1027,6 +1034,172 @@ void BotGoCamp(bot_state_t *bs, bot_goal_t *goal) {
 
 /*
 ==================
+Sniper spots
+
+Bots with a rifle or the Sharps hold a spot with a long view and wait there for enemies, as
+human riflemen do, and move on to another spot when no enemy has shown up for
+SNIPER_HOLD_TIME seconds. The maps have no camp spots, so the spots come from the navigation
+areas the first time a bot needs one: the areas from which a standing player sees furthest, at
+least SNIPER_SPOT_GAP apart.
+==================
+*/
+#define MAX_SNIPERSPOTS		24
+#define SNIPER_SPOT_GAP		430		// about 15 m
+#define SNIPER_MIN_VIEW		580		// about 20 m of mean view
+#define SNIPER_HOLD_TIME	30		// seconds without an enemy in sight before moving on
+#define SNIPER_TRAVEL_TIME	60		// seconds to reach a spot before giving it up
+
+typedef struct {
+	vec3_t	origin;		// where a player standing on the spot has its origin
+	int		areanum;
+	float	view;		// the mean distance a standing player sees from the spot
+} sniperspot_t;
+
+static sniperspot_t sniperspots[MAX_SNIPERSPOTS];
+static int numsniperspots = -1;		// -1 until searched
+
+extern bot_state_t *botstates[MAX_CLIENTS];
+
+static qboolean BotIsSniper(bot_state_t *bs) {
+	int weapon = bs->cur_ps.weapon;
+	return (weapon == WP_WINCHESTER66 || weapon == WP_LIGHTNING || weapon == WP_SHARPS) ? qtrue : qfalse;
+}
+
+// the mean distance a player standing at origin sees in 16 directions, up to BOT_SIGHT_RANGE
+static float BotSpotView(const vec3_t origin) {
+	vec3_t eye, end;
+	trace_t tr;
+	float sum = 0;
+
+	VectorCopy(origin, eye);
+	eye[2] += DEFAULT_VIEWHEIGHT;
+	for (int i = 0; i < 16; i++) {
+		float angle = i * M_PI / 8;
+		VectorSet(end, eye[0] + cos(angle) * BOT_SIGHT_RANGE, eye[1] + sin(angle) * BOT_SIGHT_RANGE, eye[2]);
+		trap_Trace(&tr, eye, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID);
+		sum += tr.fraction * BOT_SIGHT_RANGE;
+	}
+	return sum / 16;
+}
+
+static void BotFindSniperSpots(void) {
+	std::vector<sniperspot_t> candidates;
+	aas_areainfo_t info;
+	sniperspot_t spot;
+	vec3_t down;
+	trace_t tr;
+
+	numsniperspots = 0;
+	for (int area = 1; area < bx.aas.AAS_NumAreas(); area++) {
+		if (!bx.aas.AAS_AreaInfo(area, &info)) continue;
+		if (!(info.flags & AREA_GROUNDED) || !(info.presencetype & PRESENCE_NORMAL)) continue;
+		if (info.contents & (AREACONTENTS_WATER | AREACONTENTS_LAVA | AREACONTENTS_SLIME |
+				AREACONTENTS_DONOTENTER | AREACONTENTS_MOVER)) continue;
+		if (!bx.aas.AAS_AreaReachability(area)) continue;
+		// stand on the floor below the middle of the area
+		VectorCopy(info.center, down);
+		down[2] -= 512;
+		trap_Trace(&tr, info.center, nullptr, nullptr, down, ENTITYNUM_NONE, CONTENTS_SOLID);
+		if (tr.fraction == 1.0f || tr.startsolid) continue;
+		VectorCopy(tr.endpos, spot.origin);
+		spot.origin[2] -= MINS_Z - 1;
+		spot.areanum = bx.aas.AAS_PointAreaNum(spot.origin);
+		if (!spot.areanum) continue;
+		spot.view = BotSpotView(spot.origin);
+		if (spot.view >= SNIPER_MIN_VIEW) candidates.push_back(spot);
+	}
+	std::sort(candidates.begin(), candidates.end(),
+		[](const sniperspot_t &a, const sniperspot_t &b) { return a.view > b.view; });
+	for (const sniperspot_t &candidate : candidates) {
+		int i;
+		for (i = 0; i < numsniperspots; i++) {
+			if (DistanceSquared(candidate.origin, sniperspots[i].origin) < Square(SNIPER_SPOT_GAP)) break;
+		}
+		if (i < numsniperspots) continue;
+		sniperspots[numsniperspots++] = candidate;
+		if (numsniperspots == MAX_SNIPERSPOTS) break;
+	}
+	G_Printf("%d sniper spots, mean view %.0f to %.0f units\n", numsniperspots,
+		numsniperspots ? sniperspots[numsniperspots - 1].view : 0.0f, numsniperspots ? sniperspots[0].view : 0.0f);
+}
+
+// the best spot, 1 + index, that no other bot holds: a long view, and not too far to walk
+static int BotChooseSniperSpot(bot_state_t *bs) {
+	int best = 0;
+	float bestscore = 0;
+
+	if (numsniperspots < 0) BotFindSniperSpots();
+	for (int i = 0; i < numsniperspots; i++) {
+		int j, traveltime;
+		float score;
+
+		if (i + 1 == bs->sniper_lastspot) continue;
+		for (j = 0; j < MAX_CLIENTS; j++) {
+			if (botstates[j] && botstates[j]->inuse && botstates[j] != bs &&
+					botstates[j]->sniper_spot == i + 1) break;
+		}
+		if (j < MAX_CLIENTS) continue;
+		traveltime = bx.aas.AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin, sniperspots[i].areanum, bs->tfl);
+		if (!traveltime) continue;
+		// travel times are in hundredths of a second: a spot 10 s away counts half
+		score = sniperspots[i].view / (1 + traveltime / 1000.0f);
+		if (score > bestscore) {
+			bestscore = score;
+			best = i + 1;
+		}
+	}
+	return best;
+}
+
+static int BotWantsToSnipe(bot_state_t *bs) {
+	bot_goal_t goal = {};
+	int spot;
+
+	if (bs->ltgtype) return qfalse;
+	spot = BotChooseSniperSpot(bs);
+	if (!spot) return qfalse;
+	VectorCopy(sniperspots[spot - 1].origin, goal.origin);
+	goal.areanum = sniperspots[spot - 1].areanum;
+	VectorSet(goal.mins, -8, -8, -8);
+	VectorSet(goal.maxs, 8, 8, 8);
+	BotGoCamp(bs, &goal);
+	bs->ordered = qfalse;
+	bs->teamgoal_time = FloatTime() + SNIPER_TRAVEL_TIME;
+	bs->sniper_spot = spot;
+	bs->sniper_arrive_time = 0;
+	return qtrue;
+}
+
+/*
+==================
+BotSniperUpdate
+
+Every frame: a sniper holds its spot until it has seen no enemy for SNIPER_HOLD_TIME seconds
+since it arrived, and gives the spot up when it dies or changes to another weapon.
+==================
+*/
+static void BotSniperUpdate(bot_state_t *bs) {
+	if (!bs->sniper_spot) return;
+	if (bs->ltgtype != LTG_CAMP || !BotIsSniper(bs) || BotIsDead(bs)) {
+		if (bs->ltgtype == LTG_CAMP) bs->ltgtype = 0;
+		bs->sniper_lastspot = bs->sniper_spot;
+		bs->sniper_spot = 0;
+		return;
+	}
+	if (bs->enemy >= 0 && bs->enemyvisible_time > FloatTime() - 1) {
+		bs->sniper_contact_time = FloatTime();
+	}
+	if (!bs->sniper_arrive_time) {
+		if (DistanceSquared(bs->origin, sniperspots[bs->sniper_spot - 1].origin) < Square(60)) {
+			bs->sniper_arrive_time = FloatTime();
+		}
+		return;
+	}
+	bs->teamgoal_time = std::max(bs->sniper_arrive_time, bs->sniper_contact_time) + SNIPER_HOLD_TIME;
+}
+
+/*
+==================
 BotWantsToCamp
 ==================
 */
@@ -1034,6 +1207,8 @@ int BotWantsToCamp(bot_state_t *bs) {
 	float camper;
 	int cs, traveltime, besttraveltime;
 	bot_goal_t goal, bestgoal;
+
+	if (BotIsSniper(bs)) return BotWantsToSnipe(bs);
 
 	camper = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_CAMPER, 0, 1);
 	if (camper < 0.1) return qfalse;
@@ -4063,6 +4238,7 @@ void BotDeathmatchAI(bot_state_t *bs, float thinktime) {
 		BotUpdateInventory(bs);
 		//check out the snapshot
 		BotCheckSnapshot(bs);
+		BotSniperUpdate(bs);
 		//check for air
 		BotCheckAir(bs);
 		// check if bot should reload

@@ -1360,6 +1360,16 @@ int AAS_BBoxAreas(vec3_t absmins, vec3_t absmaxs, int *areas, int maxareas)
 // Returns:					-
 // Changes Globals:		-
 //===========================================================================
+int AAS_NumAreas(void)
+{
+	return aasworld.numareas;
+} //end of the function AAS_NumAreas
+//===========================================================================
+//
+// Parameter:				-
+// Returns:					-
+// Changes Globals:		-
+//===========================================================================
 int AAS_AreaInfo( int areanum, aas_areainfo_t *info )
 {
 	aas_areasettings_t *settings;

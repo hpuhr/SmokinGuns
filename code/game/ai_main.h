@@ -223,6 +223,10 @@ typedef struct bot_state_s
 	float lastair_time;								//last time the bot had air
 	float teleport_time;							//last time the bot teleported
 	float camp_time;								//last time camped
+	int sniper_spot;								//sniper spot held, 1 + index, 0 for none
+	int sniper_lastspot;							//sniper spot held before, 1 + index
+	float sniper_arrive_time;						//when the bot reached its sniper spot
+	float sniper_contact_time;						//when the bot last saw an enemy
 	float weaponchange_time;						//time the bot started changing weapons
 	float firethrottlewait_time;					//amount of time to wait
 	float firethrottleshoot_time;					//amount of time to shoot
