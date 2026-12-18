@@ -176,6 +176,7 @@ vmCvar_t	br_teamrole;
 // experimental cvars
 vmCvar_t	g_newShotgunPattern;
 vmCvar_t	g_weaponConfig;
+vmCvar_t	g_balanceTest;
 vmCvar_t	g_roundNoMoveTime;
 
 vmCvar_t	g_startingWeapon;
@@ -221,6 +222,7 @@ static cvarTable_t		gameCvarTable[] = {
 	// a weapons file in the home folder that changes the values of configs/weapons.cfg; it is
 	// read at map start and shows in the server list
 	{ &g_weaponConfig, "g_weaponConfig", "", CVAR_SERVERINFO | CVAR_ARCHIVE, 0, qfalse },
+	{ &g_balanceTest, "g_balanceTest", "0", 0, 0, qfalse },
 	{ &g_roundNoMoveTime, "g_roundNoMoveTime", "3", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, 0, qtrue },
 
 	{ &g_synchronousClients, "g_synchronousClients", "0", CVAR_SYSTEMINFO | GAMELOGIC_CVAR_SHARED, 0, qfalse  },

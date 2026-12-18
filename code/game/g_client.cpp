@@ -1716,6 +1716,36 @@ static int AddDefaultWeapons( playerState_t *ps ) {
 }
 
 /*
+============
+BalanceTestLoadout
+
+g_balanceTest: instead of the default weapons, one random weapon with a full reserve. Returns
+the weapon to raise.
+============
+*/
+static int BalanceTestLoadout( playerState_t *ps ) {
+	static const struct { weapon_t weapon; qboolean dual; } loadouts[] = {
+		{ WP_REM58, qfalse }, { WP_SCHOFIELD, qfalse }, { WP_PEACEMAKER, qfalse },
+		{ WP_PEACEMAKER, qtrue }, { WP_WINCHESTER66, qfalse }, { WP_LIGHTNING, qfalse },
+		{ WP_SHARPS, qfalse }, { WP_REMINGTON_GAUGE, qfalse }, { WP_SAWEDOFF, qfalse },
+		{ WP_WINCH97, qfalse },
+	};
+	int pick = rand() % ARRAY_LEN( loadouts );
+	weapon_t weapon = loadouts[pick].weapon;
+
+	ps->stats[STAT_WEAPONS] = 1 << weapon;
+	ps->stats[STAT_FLAGS] &= ~SF_SEC_PISTOL;
+	memset( ps->ammo, 0, sizeof( ps->ammo ) );
+	ps->ammo[weapon] = bg_weaponlist[weapon].clipAmmo;
+	ps->ammo[bg_weaponlist[weapon].clip] = 2 * bg_weaponlist[weapon].maxAmmo;
+	if ( loadouts[pick].dual ) {
+		ps->stats[STAT_FLAGS] |= SF_SEC_PISTOL;
+		ps->ammo[WP_AKIMBO] = BG_PistolMagazine( ps );
+	}
+	return weapon;
+}
+
+/*
 ===========
 ClientSpawn
 
@@ -1874,6 +1904,9 @@ void ClientSpawn(gentity_t *ent) {
 	//weapons
 	if((g_gametype.integer < GT_RTP && g_gametype.integer != GT_DUEL) || player_died){
 		defaultWeapon = AddDefaultWeapons( &client->ps );
+		if ( g_balanceTest.integer && ( ent->r.svFlags & SVF_BOT ) ) {
+			defaultWeapon = BalanceTestLoadout( &client->ps );
+		}
 	} else {
 		int i;
 

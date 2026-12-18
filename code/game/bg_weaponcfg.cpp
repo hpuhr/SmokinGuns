@@ -276,6 +276,22 @@ std::string FormatFloat( float f ) {
 
 /*
 ================
+BG_WeaponConfigName
+
+The section name of a weapon in the weapons file, or nullptr
+================
+*/
+const char *BG_WeaponConfigName( int weapon ) {
+	for ( const WeaponSection &ws : weaponSections ) {
+		if ( ws.weapon == weapon ) {
+			return ws.name;
+		}
+	}
+	return nullptr;
+}
+
+/*
+================
 BG_InitWeaponConfig
 
 Remembers the compiled-in values, once

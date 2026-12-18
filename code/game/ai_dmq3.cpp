@@ -2109,6 +2109,10 @@ void BotCheckBuy(bot_state_t *bs){
 	qboolean bought = qfalse;
 	
 
+	// the balance test hands out the weapons
+	if(g_balanceTest.integer)
+		return;
+
 	if(g_gametype.integer >= GT_RTP){
 		if(!(bs->cur_ps.stats[STAT_FLAGS] & SF_CANBUY))
 			return;

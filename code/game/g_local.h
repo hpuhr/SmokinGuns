@@ -947,6 +947,7 @@ extern	vmCvar_t	g_deathcam;
 
 extern	vmCvar_t	g_startingWeapon;
 extern	vmCvar_t	g_bulletDamageAlert;
+extern	vmCvar_t	g_balanceTest;
 
 // shows current version (make sure the game was updated correctly)
 extern	vmCvar_t	g_version;

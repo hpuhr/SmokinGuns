@@ -316,6 +316,48 @@ CheckAlmostScored
 player_die
 ==================
 */
+/*
+==================
+BalanceTestWeapon, BalanceTestIndoors, BalanceTestKill
+
+g_balanceTest: a log line per kill of one player by another, for tools/balance_stats.py:
+BalanceKill: <killer weapon> <victim weapon> <distance> <killer in|out> <victim in|out> <map>
+A weapon is its weapons file name, "2x" first for two pistols. Indoors means the sky is not
+straight above the eyes.
+==================
+*/
+static std::string BalanceTestWeapon( const playerState_t *ps ) {
+	const char *name = BG_WeaponConfigName( ps->weapon );
+	std::string label = name ? name : "none";
+	return ps->weapon2 ? "2x" + label : label;
+}
+
+static const char *BalanceTestIndoors( gentity_t *ent ) {
+	vec3_t start, end;
+	trace_t tr;
+
+	VectorCopy( ent->r.currentOrigin, start );
+	start[2] += ent->client->ps.viewheight;
+	VectorCopy( start, end );
+	end[2] += 16384;
+	trap_Trace( &tr, start, nullptr, nullptr, end, ent->s.number, MASK_SOLID );
+	return ( tr.fraction == 1.0f || ( tr.surfaceFlags & SURF_SKY ) ) ? "out" : "in";
+}
+
+static void BalanceTestKill( gentity_t *self, gentity_t *attacker ) {
+	char mapname[MAX_QPATH];
+
+	if ( !g_balanceTest.integer || !attacker || !attacker->client || attacker == self ) {
+		return;
+	}
+	trap_Cvar_VariableStringBuffer( "mapname", mapname, sizeof( mapname ) );
+	G_LogPrintf( "BalanceKill: %s %s %.0f %s %s %s\n",
+		BalanceTestWeapon( &attacker->client->ps ).c_str(),
+		BalanceTestWeapon( &self->client->ps ).c_str(),
+		Distance( attacker->r.currentOrigin, self->r.currentOrigin ),
+		BalanceTestIndoors( attacker ), BalanceTestIndoors( self ), mapname );
+}
+
 void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int meansOfDeath ) {
 	gentity_t	*ent;
 	int			anim;
@@ -368,6 +410,7 @@ void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 	G_LogPrintf("Kill: %i %i %i: %s killed %s by %s\n",
 		killer, self->s.number, meansOfDeath, killerName,
 		self->client->pers.netname, obit );
+	BalanceTestKill( self, attacker );
 
 	// broadcast the death event to everyone
 	ent = G_TempEntity( self->r.currentOrigin, EV_OBITUARY );
