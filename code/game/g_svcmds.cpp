@@ -1092,11 +1092,15 @@ void G_LoadWeaponConfig( void ) {
 			WEAPONS_FILE );
 	}
 	if ( g_weaponConfig.string[0] ) {
+		// a file of the server's own, else one that comes with the game
+		std::string shipped = std::string( "configs/" ) + g_weaponConfig.string;
 		if ( G_ReadWeaponFile( g_weaponConfig.string, qfalse ) ) {
 			Log::Notice( "Weapon values changed by %s", g_weaponConfig.string );
+		} else if ( G_ReadWeaponFile( shipped.c_str(), qtrue ) ) {
+			Log::Notice( "Weapon values changed by %s", shipped );
 		} else {
-			Log::Warn( "g_weaponConfig: can't read %s in the game folder of the home path",
-				g_weaponConfig.string );
+			Log::Warn( "g_weaponConfig: can't read %s in the game folder of the home path, "
+				"nor %s in the game package", g_weaponConfig.string, shipped );
 		}
 	}
 
