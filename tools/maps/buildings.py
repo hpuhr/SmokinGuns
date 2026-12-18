@@ -220,6 +220,7 @@ def build_solid_mesh(bm_mod, solid, seen, occ, min_edge, width):
     bm.edges.ensure_lookup_table()
     seen_set = set(seen)
     edges = []
+    w = min(width, 0.45 * min_edge)
     for e in bm.edges:
         if len(e.link_faces) != 2 or e.calc_length() < min_edge:
             continue
@@ -232,8 +233,15 @@ def build_solid_mesh(bm_mod, solid, seen, occ, min_edge, width):
         length = np.linalg.norm(b - a)
         along = (b - a) / length
         # another brush touches the edge anywhere along it: the bevel would open a sliver beside it
-        if any(occ.inside(a + t * along + 0.5 * n, exclude=solid)
-               for t in np.linspace(0, length, max(3, int(length / 4) + 1))):
+        # ... or stands on either face beside it (a chimney on its flared base): the bevel would cut a
+        # groove under it. Probes: on each face, most of a bevel's width in from the edge, just above it.
+        beside = []
+        for nf, no in ((ni, nj), (nj, ni)):
+            m = -(no - (no @ nf) * nf)
+            if np.linalg.norm(m) > 1e-6:
+                beside.append(0.8 * w * m / np.linalg.norm(m) + 0.3 * nf)
+        ts = np.linspace(0, length, max(3, int(length / 4) + 1))
+        if any(occ.inside(a + t * along + off, exclude=solid) for t in ts for off in [0.5 * n] + beside):
             SKIPPED["touched"] += 1
             continue
         # the edge runs on into a neighbour (a wall, roof or beam built of several brushes in a row): each
@@ -242,7 +250,6 @@ def build_solid_mesh(bm_mod, solid, seen, occ, min_edge, width):
             SKIPPED["seam"] += 1
             continue
         edges.append(e)
-    w = min(width, 0.45 * min_edge)
     if edges and w > 0.15:
         bmesh.ops.bevel(bm, geom=edges + list({v for e in edges for v in e.verts}), offset=w,
                         offset_type="OFFSET", segments=1, profile=0.5, affect="EDGES", clamp_overlap=True)

@@ -168,7 +168,9 @@ For the opaque brushwork of buildings, crates, steps, wagons and the like.
   "Covered" is tested on points every 4 units over the face: testing only a few points dropped faces
   that were partly visible, which left holes.
 - **Bevels:** an edge between two seen faces gets a bevel unless another brush touches it anywhere along
-  its length, or the edge runs on into a neighbouring brush. Walls, roofs and beams are often built of
+  its length, stands on either face right beside it (probes most of a bevel's width in from the edge, just
+  above each face: a chimney on its flared base, with the base's top partly seen inside the flue, got a
+  dark groove all round), or the edge runs on into a neighbouring brush. Walls, roofs and beams are often built of
   several brushes in a row; bevelling each piece cut a notch at every seam (the dashed roof edges), and a
   bevel beside a touching brush opened a sliver of light. Edges shorter than `bevel_min_edge` aren't
   bevelled either, and that is the triangle budget's knob. Posts and beams (thin boxes) get a wide bevel,
