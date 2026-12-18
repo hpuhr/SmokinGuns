@@ -6,7 +6,7 @@ Run with Blender's Python (bpy, numpy, scipy):
 
 SETTINGS.json (written by tools/maps/<map>/map.py):
     map          decompiled .map
-    out          folder for terrain.obj (seen), terrain_clip.obj (collision) and terrain.json (report)
+    out          folder for terrain.obj or .ply (seen), terrain_clip.obj (collision) and terrain.json (report)
     shader       top shader of the prisms, e.g. sg_sand/sand_desert2
     texsize      [w, h] of its image in texels (1 texel = 1 unit at scale 1)
     step         grid of the height field (units)
@@ -14,6 +14,11 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     limit        largest change where players walk, limit_out in clipped (unreachable) parts
     noise        [[wavelength, amplitude on flat ground, amplitude on slopes], ...]
     noise_out    factor on the noise in clipped parts
+    blend        optional: write terrain.ply with a vertex alpha, the weight of a second ground texture
+                 for a blending shader: {"noise": [[wavelength, weight], ...], "slope": weight at a
+                 30% slope, "outside": weight in the clipped parts, "bias", "softness",
+                 "max_edge", "tol": longer edges are split where the weight along them is not linear
+                 within tol, so it has vertices to vary on}
     tris, clip_tris   triangle budgets of the visual and the collision mesh
 
 Where a brush that is not terrain stands on the ground (buildings, fences, walls, the sky box) the
@@ -75,6 +80,14 @@ def footprint(b, X, Y):
     for a, c, off in hull.equations:  # a x + c y + off <= 0 inside
         m &= a * X + c * Y + off <= 1e-6
     return m, v
+
+
+def soft_limit(x, lim, k=0.6):
+    """x where |x| < k * lim, easing smoothly towards (never past) lim beyond: a hard clip would bend the
+    ground sharply along the contour where the change reaches the limit"""
+    a, knee = np.abs(x), k * lim
+    eased = knee + (1 - k) * lim * np.tanh((a - knee) / ((1 - k) * lim))
+    return np.sign(x) * np.where(a < knee, a, eased)
 
 
 def fbm_field(shape, step, wavelength, seed):
@@ -146,7 +159,7 @@ def build(cfg):
         amp *= 1 + (cfg["noise_out"] - 1) * gentle
         N += amp * fbm_field(X.shape, step, wl, 1000 + k)
     lim = cfg["limit"] + (cfg["limit_out"] - cfg["limit"]) * gentle
-    H = C + w * np.clip(S - C + N, -lim, lim)
+    H = C + w * soft_limit(S - C + N, lim)
 
     walk = ~clipped & (w > 0)
     report = {
@@ -191,12 +204,57 @@ def decimate(verts, faces, target, name):
     return v, f
 
 
+def limit_edges(v, f, max_edge, H, X, Y, field, tol):
+    """split edges longer than max_edge (and their triangles) where field, interpolated linearly along
+    the edge, would miss its value at the middle or quarters by more than tol: large flat triangles
+    that the decimation left get vertices for a vertex-alpha blend to vary on, only where it varies.
+    New vertices take the height field's height."""
+    import bmesh
+    bm = bmesh.new()
+    vs = [bm.verts.new(p) for p in v]
+    for a, b, c in f:
+        bm.faces.new((vs[a], vs[b], vs[c]))
+    for _ in range(12):
+        long = [e for e in bm.edges if e.calc_length() > max_edge]
+        if long:
+            a = np.array([e.verts[0].co[:] for e in long])
+            b = np.array([e.verts[1].co[:] for e in long])
+            fa, fb = sample(field, X, Y, a), sample(field, X, Y, b)
+            miss = np.max([np.abs(sample(field, X, Y, a + t * (b - a)) - (fa + t * (fb - fa)))
+                           for t in (0.25, 0.5, 0.75)], axis=0)
+            long = [e for e, m in zip(long, miss) if m > tol]
+        if not long:
+            break
+        bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=False)
+        bmesh.ops.triangulate(bm, faces=[fc for fc in bm.faces if len(fc.verts) > 3])
+    bm.verts.ensure_lookup_table()
+    nv = np.array([p.co[:] for p in bm.verts])
+    nf = np.array([[p.index for p in fc.verts] for fc in bm.faces])
+    bm.free()
+    new = np.arange(len(nv)) >= len(v)
+    nv[new, 2] = sample(H, X, Y, nv[new])
+    return nv, nf
+
+
 def normals(v, f):
     n = np.zeros_like(v)
     fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
     for k in range(3):
         np.add.at(n, f[:, k], fn)
-    return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    length = np.linalg.norm(n, axis=1, keepdims=True)
+    n = np.where(length > 1e-9, n / np.maximum(length, 1e-9), [0.0, 0.0, 1.0])  # unused vertices: up
+    return n
+
+
+def drop_degenerate(v, f, min_area=0.01):
+    """without triangles of (almost) no area and the vertices no triangle uses (assimp refuses their
+    zero normals)"""
+    area = 0.5 * np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1)
+    f = f[area >= min_area]
+    used = np.unique(f)
+    remap = np.full(len(v), -1)
+    remap[used] = np.arange(len(used))
+    return v[used], remap[f]
 
 
 def face_up(v, f):
@@ -231,6 +289,44 @@ def write_obj(path, v, f, material, uv=None, n=None):
     return len(f)
 
 
+def write_ply(path, v, f, uv, alpha, n=None):
+    """like write_obj, with a vertex alpha (0..1) for blending shaders (alphaGen vertex). q3map2 reads PLY
+    through assimp with OBJ's conventions (y up, v -> 1 - t, face order reversed) and keeps the alpha."""
+    n = normals(v, f) if n is None else n
+    to_y_up = lambda a: np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1)
+    ov, on = to_y_up(v), to_y_up(n)
+    a8 = np.clip(np.round(np.asarray(alpha) * 255), 0, 255).astype(int)
+    with open(path, "w") as o:
+        o.write("ply\nformat ascii 1.0\ncomment generated by tools/maps\n"
+                f"element vertex {len(v)}\n" + "".join(f"property float {k}\n" for k in
+                                                       ("x", "y", "z", "nx", "ny", "nz", "s", "t")) +
+                "".join(f"property uchar {k}\n" for k in ("red", "green", "blue", "alpha")) +
+                f"element face {len(f)}\nproperty list uchar int vertex_indices\nend_header\n")
+        o.write("".join(f"{p[0]:.3f} {p[1]:.3f} {p[2]:.3f} {q[0]:.4f} {q[1]:.4f} {q[2]:.4f} "
+                        f"{st[0]:.5f} {1 - st[1]:.5f} 255 255 255 {a}\n" for p, q, st, a in zip(ov, on, uv, a8)))
+        o.write("".join(f"3 {a} {b} {c}\n" for a, b, c in f))
+    return len(f)
+
+
+def blend_field(X, Y, H, clipped, cfg):
+    """weight of the second ground texture on the grid (0..1): broad noise patches, more on slopes, more in
+    the clipped parts outside; soft edges"""
+    step = X[0, 1] - X[0, 0]
+    x = sum(a * fbm_field(X.shape, step, wl, 100 + k) for k, (wl, a) in enumerate(cfg["noise"]))
+    x += cfg.get("outside", 0) * ndimage.gaussian_filter(clipped.astype(float), 200 / step)
+    gy, gx = np.gradient(ndimage.gaussian_filter(H, 1), step)
+    x += cfg.get("slope", 0) * np.hypot(gx, gy) / 0.3
+    return 1 / (1 + np.exp(-(x - cfg.get("bias", 0)) / cfg.get("softness", 0.25)))
+
+
+def sample(field, X, Y, p):
+    """bilinear value of a grid field at points p (n, 2+)"""
+    from scipy.ndimage import map_coordinates
+    i = (p[:, 0] - X[0, 0]) / (X[0, 1] - X[0, 0])
+    j = (p[:, 1] - Y[0, 0]) / (Y[1, 0] - Y[0, 0])
+    return map_coordinates(field, [j, i], order=1, mode="nearest")
+
+
 def read_obj(path):
     """back to Quake coordinates: (v, f)"""
     v, f = [], []
@@ -252,15 +348,26 @@ def main():
 
     v, f = grid_mesh(X, Y, H)
     v, f = decimate(v, f, cfg["tris"], "terrain")
+    if cfg.get("blend"):
+        Wb = blend_field(X, Y, H, clipped, cfg["blend"])
+        v, f = limit_edges(v, f, cfg["blend"]["max_edge"], H, X, Y, Wb, cfg["blend"].get("tol", 0.1))
     f = face_up(v, f)
+    v, f = drop_degenerate(v, f)
     # Quake 3 projects floor textures along z: s = x / width, t = -y / height
     uv = np.stack([v[:, 0] / cfg["texsize"][0], -v[:, 1] / cfg["texsize"][1]], 1)
-    report["tris"] = write_obj(out / "terrain.obj", v, f, "terrain", uv)
+    if cfg.get("blend"):
+        # vertex alpha for a blending shader: the second ground texture in patches and on slopes
+        a = sample(Wb, X, Y, v)
+        report["tris"] = write_ply(out / "terrain.ply", v, f, uv, a)
+        report["blend_mean"] = float(a.mean())
+    else:
+        report["tris"] = write_obj(out / "terrain.obj", v, f, "terrain", uv)
 
     k = max(1, int(round(cfg.get("clip_step", 48) / cfg["step"])))
     cv, cf = grid_mesh(X[::k, ::k], Y[::k, ::k], H[::k, ::k])
     cv, cf = decimate(cv, cf, cfg["clip_tris"], "clip")
     cf = face_up(cv, cf)
+    cv, cf = drop_degenerate(cv, cf)
     report["clip_tris"] = write_obj(out / "terrain_clip.obj", cv, cf, "clip")
 
     # how far the collision lies from the seen surface, on the fine grid

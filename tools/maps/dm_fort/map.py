@@ -7,7 +7,7 @@ round pointed logs. The opaque brushwork of the buildings becomes bevelled model
 windows, doors and corners. Brushes a model replaces stay as unseen collision. The original authors stay
 credited in the map's message.
 """
-import json, os, subprocess
+import json, os, shutil, subprocess
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -27,16 +27,81 @@ TERRAIN = {
     # wavelength, amplitude on flat ground, on slopes (units)
     "noise": [[900, 3, 22], [360, 1.5, 10], [120, 0.8, 4], [40, 0.4, 1.5]],
     "noise_out": 2.0,
-    "tris": 20000, "clip_tris": 7000, "clip_step": 32,
+    "tris": 16000, "clip_tris": 7000, "clip_step": 32,
+    # weight of the smooth sand: [wavelength, weight] noise, slopes, the clipped outside
+    "blend": {"noise": [[1400, 1.0], [500, 0.6], [180, 0.3]], "slope": 0.8, "outside": 1.2,
+              "bias": 1.0, "softness": 0.25, "max_edge": 80, "tol": 0.12},
 }
 
+# the ground: 1.1's cracked earth, blended by vertex alpha into the smooth sand of the same set (both
+# with HD versions and normal maps) in broad drifts, on slopes and outside the fort
+GROUND = "textures/sg_sand/sgmaps_fort_ground"
+# 1.1's dry plant shaders as copies with q3map_forceSunlight: a two-sided plant has one lightmap, lit from
+# its front only, so plants facing away from the sun came out black
+PLANTS = {"sgmaps_dryplant1": "sg_plant/plant_dryplant1", "sgmaps_dryplant2": "sg_plant/plant_dryplant2",
+          "sgmaps_wheat": "sg_grass/grass_wheat"}
+
+
+def plant_shader(name, image):
+    return f"""
+textures/sg_plant/{name}
+{{
+	qer_editorimage textures/{image}.tga
+	surfaceparm trans
+	surfaceparm alphashadow
+	surfaceparm nonsolid
+	surfaceparm nomarks
+	cull none
+	q3map_forceSunlight
+	{{
+		diffuseMap textures/{image}
+		alphaFunc GE128
+	}}
+}}
+"""
+
+
+GAME_SHADERS = f"""// tools/maps/dm_fort/map.py: shaders of the rebuilt dm_fort
+{GROUND}
+{{
+	qer_editorimage textures/{SHADER}.jpg
+	q3map_shadeAngle 75
+	{{
+		diffuseMap textures/{SHADER}
+		normalMap textures/{SHADER}_norm
+	}}
+	{{
+		diffuseMap textures/sg_sand/sand_desert1
+		normalMap textures/sg_sand/sand_desert1_norm
+		blendFunc blend
+		alphaGen vertex
+	}}
+}}
+""" + "".join(plant_shader(n, i) for n, i in PLANTS.items())
+
 # shaders of new surfaces that take another shader's line in maps/dm_fort.tex (material, colour)
-TEX_ALIASES = {CLIP_SHADER: "textures/" + SHADER}
+TEX_ALIASES = {CLIP_SHADER: "textures/" + SHADER, GROUND: "textures/" + SHADER}
 
 PALISADE = {
-    "wall": WALL, "texsize": [200, 137], "texscale": 0.25,
-    "gaps": [1, 19, 41, 63, 85, 107, 126, 142, 161, 182],
+    "wall": WALL, "spikes": SPIKES,
+    # 1.1's bark (HD version with a normal map) around the logs, the trim's pale planks on the axe-cut points
+    "bark": {"shader": "sg_wood1/wood_treebark2", "repeat": 48},
+    "cut": {"shader": "sg_wood2/wood_wood28c", "repeat": 62},
     "diameter": 12, "sides": 6, "top": 70, "tip": 16,
+}
+
+# 1.1's textures: sandstone rocks on the dunes players cannot reach; dry plants and grass (PLANTS: 1.1's
+# shaders with forced sunlight). (joekari's vertex-lit desert shrubs came out black: q3map2 gives a
+# misc_model's vertices no light colour for rgbGen vertex.)
+SCATTER = {
+    "keep_off": 40,
+    "rocks": {"shaders": ["sg_stone/stone_rock4e", "sg_stone/stone_Rockwall8d"], "count": 40,
+              "size": [24, 72], "repeat": 96},
+    "plants": [
+        {"shader": "sg_plant/sgmaps_dryplant2", "inside": 30, "outside": 150, "size": [28, 34]},
+        {"shader": "sg_plant/sgmaps_dryplant1", "inside": 12, "outside": 80, "size": [40, 48]},
+        {"shader": "sg_plant/sgmaps_wheat", "inside": 0, "outside": 50, "size": [64, 24]},
+    ],
 }
 
 BUILDINGS = {
@@ -80,7 +145,7 @@ def replace_brushes(text, remove, replace):
 def base_edit(text):
     """the decompiled map without the terrain prisms and the spike strips, with the walls hidden"""
     import mapfile
-    from palisade import is_wall
+    from palisade import is_wall, on_walls
     brushes = mapfile.world_brushes(text)
     prisms = [b for b in brushes
               if len(b.faces) == 5 and any(s == SHADER and n[2] > 0.05 for n, _, s in b.faces)]
@@ -89,7 +154,11 @@ def base_edit(text):
     assert len(spikes) == 7, len(spikes)
     walls = [b for b in brushes if is_wall(b, WALL)]
     assert len(walls) == 10, len(walls)
-    text = replace_brushes(text, [b.span for b in prisms + spikes], {b.span: hide(b.text, [WALL]) for b in walls})
+    caps = [b for b in on_walls(brushes, WALL) if b not in spikes]  # rails on the walls' tops, now in the logs
+    assert len(caps) == 7, len(caps)
+    hidden = {b.span: hide(b.text, [WALL]) for b in walls}
+    hidden.update({b.span: hide(b.text, {x for x in b.shaders if not x.startswith("common/")}) for b in caps})
+    text = replace_brushes(text, [b.span for b in prisms + spikes], hidden)
     return text.replace('"message" "Fort - by Lt.Frag"', f'"message" "{MESSAGE}"', 1)
 
 
@@ -98,6 +167,8 @@ def models(work):
     src = work / "dm_fort_decompiled.map"
     blender(work, "terrain", dict(TERRAIN, map=str(src), out=str(out)))
     blender(work, "palisade", dict(PALISADE, map=str(src), out=str(out), fields=str(out / "terrain_fields.npz")))
+    blender(work, "scatter", dict(SCATTER, fields=str(out / "terrain_fields.npz"), ground=str(out / "terrain.ply"),
+                                  out=str(out)))
     base = work / "dm_fort_base.map"
     base.write_text(base_edit(src.read_text()))
     paks = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fanpak0.pk3")]
@@ -120,20 +191,29 @@ def edit(text, work):
     used = sorted({l.split()[15] for l in text.splitlines() if f" {HIDDEN}" in l and l.strip().startswith("(")})
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
+    (scripts / "sgmaps_dm_fort.shader").write_text(GAME_SHADERS)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n}}\n" for s in used))
     ents = [
-        {"classname": "misc_model", "origin": "0 0 0", "model": "models/sgmaps/dm_fort/terrain.obj",
-         "_remap": f"*;textures/{SHADER}", "spawnflags": "4", "_castshadows": "1", "_receiveshadows": "1"},
-        {"classname": "misc_model", "origin": "0 0 0", "model": "models/sgmaps/dm_fort/palisade.obj",
-         "_remap": f"*;textures/{WALL}", "spawnflags": "4", "_castshadows": "1"},
+        {"classname": "misc_model", "origin": "0 0 0", "model": "models/sgmaps/dm_fort/terrain.ply",
+         "_remap": f"*;{GROUND}", "spawnflags": "4", "_castshadows": "1", "_receiveshadows": "1"},
         # collision: brushes extruded down from each triangle (CLIPMODEL + EXTRUDE_DOWNWARDS)
         {"classname": "misc_model", "origin": "0 0 0", "model": "models/sgmaps/dm_fort/terrain_clip.obj",
          "_remap": f"*;{CLIP_SHADER}", "spawnflags": str(2 | 512), "_clipdepth": "32"},
     ]
-    for m in bld["models"]:
+    for m in json.loads((out / "palisade.json").read_text())["models"] + bld["models"]:
+        ents.append({"classname": "misc_model", "origin": "0 0 0", "model": f"models/sgmaps/dm_fort/{m['model']}",
+                     "_remap": f"*;textures/{m['shader']}", "spawnflags": "4", "_castshadows": "1"})
+    for m in json.loads((out / "scatter.json").read_text())["models"]:
+        # the plants' alpha casts their shadows (alphashadow)
         ents.append({"classname": "misc_model", "origin": "0 0 0", "model": f"models/sgmaps/dm_fort/{m['model']}",
                      "_remap": f"*;textures/{m['shader']}", "spawnflags": "4", "_castshadows": "1"})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return text
+
+
+def package(work, out):
+    """the game shaders go into the package with the map"""
+    (out / "scripts").mkdir(exist_ok=True)
+    shutil.copy(work / "base/smokinguns/scripts/sgmaps_dm_fort.shader", out / "scripts")

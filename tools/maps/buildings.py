@@ -32,6 +32,7 @@ import mapfile  # noqa: E402
 from terrain import write_obj  # noqa: E402
 
 TOOL = ("common/",)
+HIDDEN = "sgmaps_hidden/"  # brushes another generator replaced: solid and unseen (tools/maps/sgbsp.py)
 UNSUITABLE = re.compile(r"surfaceparm\s+(trans|nonsolid|nodraw|sky|fog|water|lava|slime)|alphaFunc|"
                         r"blendFunc\s+(blend|add|gl_src_alpha|gl_one\s+gl_one)|q3map_surfacelight|"
                         r"q3map_sun|deformVertexes|tcMod|tcGen\s+environment|animMap|cull\s+(none|disable|twosided)|"
@@ -362,7 +363,8 @@ def main():
 
     def convertible(b):
         seen = [s for s in b.shaders if not s.startswith(TOOL)]
-        return seen and not (set(seen) & skip) and all(shaders.suitable(s) for s in seen)
+        return seen and not (set(seen) & skip) and all(shaders.suitable(s) for s in seen) \
+            and not any(s.startswith(HIDDEN) for s in seen)  # another generator's (palisade walls)
 
     occ = Occluders([b for b in brushes if opaque(b) and not (set(b.shaders) & skip)] +
                     [b for b in brushes if set(b.shaders) & skip and opaque(b)])

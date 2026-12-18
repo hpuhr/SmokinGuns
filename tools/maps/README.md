@@ -44,9 +44,12 @@ dm_fort is the worked example. Its settings are in `dm_fort/map.py`.
 
 The stages are `decompile, models, edit, bsp, vis, light, tex, aas, package`. Work files go to
 `build/maps/<map>/`, the package to `build/hdpkg/smokinguns/sgmap<name>_src.dpkdir/`.
-`run-sgpx.sh client` and `tools/render_views.py` load that package like the HD texture packages.
-After a `--fast` build without `package`, copy `maps/<map>.bsp`, `<map>.tex` and the lightmap folder
-`maps/<map>/` into the package by hand to look at it.
+`run-sgpx.sh client`, `run-sgpx.sh server` and `tools/render_views.py` load that package like the HD
+texture packages (the bundle's `smokinguns.sh` and `server.sh` too). The server needs it as much as
+the clients: it runs the map's BSP, and players must have the same one.
+After a `--fast` build without `package`, copy `maps/<map>.bsp`, `<map>.tex`, the lightmap folder
+`maps/<map>/` and the map's game shaders (`base/smokinguns/scripts/sgmaps_<map>.shader` of the work
+folder, to `scripts/`) into the package by hand to look at it. Bots need the full build's `.aas`.
 
 A full dm_fort build has two slow parts: lighting and the bot file (mbspc builds single-threaded). The
 Blender steps and the BSP stage are quick.
@@ -67,6 +70,28 @@ Blender steps and the BSP stage are quick.
 - **Credits.** Keep the original author in the map's `message` and add yours after it, as dm_fort does
   ("Fort - by Lt.Frag, remastered by hpuhr").
 
+## Textures: 1.1's own first
+
+New surfaces use 1.1's textures, whose HD versions (and normal maps, `<name>_norm.png`) the texture
+packages already have. 1.1 has far more than one map uses: bark, sands, dirts, planks. Look through the
+pk3 files for the material you need and check which have HD versions and normal maps in
+`build/hdpkg/smokinguns/sghd*_src.dpkdir` before thinking of a new texture. dm_fort's logs use
+`sg_wood1/wood_treebark2`, their points and the trim boards `sg_wood2/wood_wood28c`, the ground
+`sg_sand/sand_desert2` blended with `sg_sand/sand_desert1`.
+
+## Game shaders of a map
+
+A map module can define shaders the game needs, such as dm_fort's ground blend (`GAME_SHADERS` in
+`dm_fort/map.py`). The `edit` stage writes them to `base/smokinguns/scripts/sgmaps_<map>.shader`, where
+q3map2 reads them, and the map's `package()` copies them into the package. Daemon reads its own stage
+keywords (`diffuseMap`, `normalMap`); q3map2 ignores those and reads the `q3map_` ones. Name new shaders
+in a texture folder of the right material (`textures/sg_sand/...` is sand) or alias them in
+`TEX_ALIASES`.
+
+The ground blend: two lit stages, the second `blendFunc blend` with `alphaGen vertex`. The vertex alpha
+comes from the terrain model: q3map2 reads PLY files through assimp with their vertex colours and keeps
+the alpha through `-light` (OBJ has no alpha).
+
 ## Shaders that only q3map2 sees
 
 `compile/smokinguns/scripts/` holds shaders that only exist while compiling. They are never shipped, so the
@@ -81,11 +106,12 @@ game draws these surfaces with 1.1's shaders.
 
 ## The generators
 
-All three are run by a map's `models()` step with a settings dict, and write OBJ files plus a JSON report.
+All four are run by a map's `models()` step with a settings dict, and write OBJ (or PLY) files plus a JSON
+report.
 
-**About the OBJ files:** q3map2 reads OBJ as y-up: OBJ `(x, y, z)` becomes Quake `(x, -z, y)`, texture v
-becomes `1 - t`, and the face order is reversed. `terrain.write_obj` handles that. Write faces
-counter-clockwise seen from the front, in Quake coordinates. Use one `misc_model` per shader
+**About the OBJ and PLY files:** q3map2 reads both as y-up: `(x, y, z)` becomes Quake `(x, -z, y)`,
+texture v becomes `1 - t`, and the face order is reversed. `terrain.write_obj` and `terrain.write_ply`
+handle that. Write faces counter-clockwise seen from the front, in Quake coordinates. Use one `misc_model` per shader
 (`"_remap" "*;textures/<shader>"`) with `"spawnflags" "4"` (lightmapped like brushes) and
 `"_castshadows" "1"`.
 
@@ -106,16 +132,26 @@ For maps whose ground is a height field of triangular prism brushes with one top
 - The report gives the largest change where players walk and how far the collision lies from the
   visible surface. On dm_fort that is at most 24 units, and within 3 units for 99% of the ground.
 - The terrain's triangles make many small bot areas: dm_fort went from 2,154 to about 21,900.
+- With `blend` it writes `terrain.ply` with a vertex alpha: the weight of a second ground texture for a
+  blending game shader. The weight is broad noise (`noise`: wavelength, weight), more on slopes
+  (`slope`), more in the clipped outside (`outside`), shifted by `bias` and soft-edged by `softness`.
+  Decimation leaves flat ground as large fans, across which a vertex alpha could only change linearly:
+  edges longer than `max_edge` are split where the weight along them is not linear within `tol`.
 
 ### palisade.py: flat log walls become round logs
 
 For walls drawn as a flat brush with a log texture, plus a strip of alpha-tested spikes on top.
 
 - Logs (`diameter`, `sides`) stand on each wall brush's centre line, from below the ground to `top`,
-  with a cone (`tip`). Size, height and lean vary a little.
-- Each log's front half shows one painted stake of the texture and its back half the next (`gaps`: the
-  texel columns of the dark gaps between stakes). So the gaps fall on the sides where logs touch.
-- The wall brushes stay as unseen collision; the spike strips (non-solid) are deleted.
+  with a cone (`tip`). Size and height vary a little; they lean in and out of the wall, hardly along it.
+- The logs are at least 1.16 times the spacing wide. The report's `max_gap` is the widest opening between
+  neighbours over their height (negative: they overlap everywhere; dm_fort: by 0.99 units or more).
+- Bark (`bark`: a tiling 1.1 texture, `repeat` units) runs around each log at its true size from a random
+  place; its wrap seam lies along the wall, where the neighbours cover it. The points have their own
+  texture (`cut`), so they look axe-cut.
+- The wall brushes stay as unseen collision; the spike strips (non-solid) are deleted. Rails on the walls'
+  tops (`on_walls`) are hidden too, as the points cover them; where one ran over a gate, a horizontal log
+  (`lintels`) holds what hangs from it.
 
 ### buildings.py: brushwork with bevels and trim
 
@@ -123,7 +159,7 @@ For the opaque brushwork of buildings, crates, steps, wagons and the like.
 
 - **Which brushes:** a world brush is converted when all its seen faces have plain opaque shaders. Alpha,
   blending, light-emitting, sky, deformed and animated shaders stay brushes: fences, plants, lamps,
-  ladders, wheels. Entity brushes (`func_breakable`) stay too.
+  ladders, wheels. Entity brushes (`func_breakable`) stay too, and so do brushes another generator hid.
 - **Faces:** a face is dropped when it is caulked, covered by other brushes, or faces down onto the ground.
 - **Bevels:** an edge between two seen faces gets a bevel unless another brush touches it. Edges shorter
   than `bevel_min_edge` don't, and that is the triangle budget's knob. Posts and beams (thin boxes) get a
@@ -132,7 +168,30 @@ For the opaque brushwork of buildings, crates, steps, wagons and the like.
   around faces whose shader matches `window` (sides, header, sill) or `door` (sides, header). Corner boards
   go on the convex outer corners of walls (`wall`, minus `not_wall`). Walls stacked from several brushes
   count as one. A board's grain runs along it, and it is only placed where the wall is behind it.
+- **Texture of a bevel:** the projection of the seen original face nearest in direction. (bmesh gives a
+  bevel face the material of any face at the corner, often an end face whose projection runs along the
+  bevel: one texel column smeared over it.) To check, measure the texture stretch per triangle in the
+  OBJ files: the largest ratio of the two singular values of the 3D-to-texel map should stay near 1.1's
+  own uneven scales (up to about 5).
 - Trim boards are visual only: players and bullets pass their 1–2 units.
+
+### scatter.py: rocks and plants
+
+For desert ground made by terrain.py. 1.1 has no rock or plant models, so they are built here and take
+1.1's textures.
+
+- Rocks: an icosphere cut by random planes, flattened, flat-shaded, a quarter in the ground, with the
+  texture projected per facet like a brush. Only deep in the clipped parts, where no one walks: they have
+  no collision.
+- Plants: crossed quads with 1.1's dry plant and grass textures, in broad patches; where players walk
+  only a few small ones, so they hide no one. Their shaders are copies of 1.1's with
+  `q3map_forceSunlight` (`PLANTS` in `dm_fort/map.py`): a two-sided quad has one lightmap, lit from its
+  front, so plants facing away from the sun came out black. Vertex-lit plant shaders (`rgbGen vertex`)
+  come out black on a misc_model.
+- Nothing stands within `keep_off` units of a brush, and everything stands on the seen ground mesh.
+
+The terrain's change is capped with a soft knee (`soft_limit`): a hard clip bent the ground sharply along
+the contour where the change reached the cap.
 
 ## Triangle budget
 
@@ -143,10 +202,11 @@ lightmap memory. We agreed on about 5–7 times 1.1's count per map, spent where
 | dm_fort | triangles |
 |---|---|
 | 1.1 total | 8,300 |
-| terrain (seen) | 20,000 |
-| palisade logs | 14,200 |
-| buildings with bevels and trim | ~25,000 |
-| new total | ~60,000 (about 7x) |
+| terrain (seen, split for the blend) | 18,300 |
+| palisade logs and lintels | 14,300 |
+| buildings with bevels and trim | 25,000 |
+| rocks and plants | 4,500 |
+| new total | ~62,000 (about 7.5x) |
 
 ## Doing another map
 
@@ -166,11 +226,5 @@ lightmap memory. We agreed on about 5–7 times 1.1's count per map, spent where
 
 ## Open points
 
-- The palisade logs stretch 1.1's flat-stake texture around round logs; up close it looks smeary. They
-  need a bark texture drawn for them (a real redraw, not an upscale).
-- One gap of light is left between two palisade logs near a wall end.
-- Ground variety: blending a second and third ground texture by noise and slope (vertex alpha), a
-  large-scale colour variation layer, and scattered rocks and grass tufts are not done yet.
-- `run-sgpx.sh server` does not load the packages of `build/hdpkg`, so a dedicated server still runs
-  1.1's map. A client-hosted game (devmap from the client) loads them.
+- A third ground texture would need a second blend weight.
 - Roofs keep their flat slabs: shingle rows and fascia boards would be the next building step.
