@@ -75,6 +75,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define BOT_SIGHT_RANGE				2900
 // a single pistol is fanned (alt fire) only nearer than this, about 8 m; beyond it is aimed
 #define BOT_FAN_RANGE				230
+// ms a fanning bot of attack skill 0 waits after the pistol is ready; less the higher the skill
+// (skill 1 bots 200 ms, skill 4 100 ms, skill 5 50 ms)
+#define BOT_FAN_DELAY				250
 
 #define MAX_WAYPOINTS		128
 //
@@ -2680,6 +2683,15 @@ void BotCheckAttack(bot_state_t *bs) {
 
 		if (g_balanceTest.integer && !g_entities[bs->client].client->balanceFan)
 			fan = qfalse;
+		// pistols fire once per press: BotPistolTrigger presses and releases frame by frame
+		if (bg_weaponlist[bs->cur_ps.weapon].wp_sort == WPS_PISTOL) {
+			const float attack_skill = bx.ai.Characteristic_BFloat(bs->character,
+				CHARACTERISTIC_ATTACK_SKILL, 0, 1);
+
+			bs->pistol_trigger = (fan && !bs->cur_ps.weapon2) ? 2 : 1;
+			bs->pistol_fan_delay = (int) (BOT_FAN_DELAY * (1 - attack_skill));
+			return;
+		}
 		if((bg_weaponlist[bs->cur_ps.weapon].wp_sort == WPS_PISTOL &&
 			!bs->cur_ps.weapon2 && fan)
 			|| (bs->cur_ps.weapon2 && bs->cur_ps.weaponTime > 0)
@@ -4097,6 +4109,7 @@ void BotCheckSnapshot(bot_state_t *bs) {
 	bs->kamikazebody = 0;
 	bs->flags &= ~BFL_ATTACK;
 	bs->flags &= ~BFL_ATTACK2;
+	bs->pistol_trigger = 0;
 	ent = 0;
 	while( ( ent = BotAI_GetSnapshotEntity( bs->client, ent, &state ) ) != -1 ) {
 		//check the entity state for events

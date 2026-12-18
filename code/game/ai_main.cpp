@@ -885,6 +885,46 @@ void BotChangeViewAngles(bot_state_t *bs, float thinktime) {
 
 /*
 ==============
+BotPistolTrigger
+
+A pistol fires once per press of its button. Bots think every bot_thinktime (100 ms) but send a
+command every server frame: press on the first frame the pistol is ready, release on the next.
+A fanning bot waits pistol_fan_delay longer, so weak bots fan slower.
+oldbuttons and msec: the buttons of the previous command and the time since it.
+==============
+*/
+static void BotPistolTrigger(bot_state_t *bs, usercmd_t *ucmd, const byte *oldbuttons, int msec, int time) {
+	const playerState_t *ps = &g_entities[bs->client].client->ps;
+	int button = BTN_ATTACK;
+	int timer = ps->weaponTime;
+
+	if (ps->weapon2) {
+		// two pistols: the left one fires while the right one is busy or empty
+		if (ps->weaponTime > msec || !ps->ammo[ps->weapon]) {
+			button = BTN_ALT_ATTACK;
+			timer = ps->weapon2Time;
+		}
+	} else if (bs->pistol_trigger == 2) {
+		button = BTN_ALT_ATTACK;
+	}
+	if (usercmdButtonPressed(oldbuttons, button))
+		return;						// released for one frame
+	if (timer > msec) {
+		bs->pistol_ready_time = 0;
+		return;
+	}
+	if (bs->pistol_trigger == 2) {
+		if (!bs->pistol_ready_time)
+			bs->pistol_ready_time = time;
+		if (time - bs->pistol_ready_time < bs->pistol_fan_delay)
+			return;
+	}
+	bs->pistol_ready_time = 0;
+	usercmdPressButton(ucmd->buttons, button);
+}
+
+/*
+==============
 BotInputToUserCommand
 ==============
 */
@@ -893,6 +933,7 @@ void BotInputToUserCommand(bot_state_t *bs, bot_input_t *bi, usercmd_t *ucmd, in
 	short temp;
 	int j;
 	float f, r, u, m;
+	usercmd_t old = *ucmd;
 
 	//clear the whole structure
 	memset(ucmd, 0, sizeof(usercmd_t));
@@ -908,6 +949,8 @@ void BotInputToUserCommand(bot_state_t *bs, bot_input_t *bi, usercmd_t *ucmd, in
 	if (bi->actionflags & ACTION_ATTACK) usercmdPressButton(ucmd->buttons, BTN_ATTACK);
 	if (bs->flags & BFL_ATTACK) usercmdPressButton(ucmd->buttons, BTN_ATTACK);
 	if (bs->flags & BFL_ATTACK2) usercmdPressButton(ucmd->buttons, BTN_ALT_ATTACK);
+	if (bs->pistol_trigger)
+		BotPistolTrigger(bs, ucmd, old.buttons, Math::Clamp(time - old.serverTime, 1, 200), time);
 
 	if (bi->actionflags & ACTION_TALK) usercmdPressButton(ucmd->buttons, BTN_TALK);
 	if (bi->actionflags & ACTION_GESTURE) usercmdPressButton(ucmd->buttons, BTN_GESTURE);

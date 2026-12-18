@@ -227,6 +227,9 @@ typedef struct bot_state_s
 	int sniper_lastspot;							//sniper spot held before, 1 + index
 	float sniper_arrive_time;						//when the bot reached its sniper spot
 	float sniper_contact_time;						//when the bot last saw an enemy
+	int pistol_trigger;								//pistol fire wanted this think: 0 none, 1 aimed, 2 fanned
+	int pistol_fan_delay;							//ms a fanning bot waits after the pistol is ready
+	int pistol_ready_time;							//server time the fanned pistol was first ready, 0 if not
 	float weaponchange_time;						//time the bot started changing weapons
 	float firethrottlewait_time;					//amount of time to wait
 	float firethrottleshoot_time;					//amount of time to shoot
