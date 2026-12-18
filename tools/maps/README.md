@@ -189,6 +189,17 @@ For the opaque brushwork of buildings, crates, steps, wagons and the like.
   OBJ files: the largest ratio of the two singular values of the 3D-to-texel map should stay near 1.1's
   own uneven scales (up to about 5).
 - Trim boards are visual only: players and bullets pass their 1–2 units.
+- **Crates** (`crates`): 1.1's crate textures paint a frame and a diagonal brace on each face, and 1.1
+  cut the texture off at any edge (a 48-unit face showed 1.5 tiles). Each crate face is refitted to
+  whole tiles, as many as keep a tile near square, with 1.1's rotation and flips (`fit_crate`). Sides are
+  fitted from the brush's bottom before `sink_grounded` (`old_bottom`). Then the painted parts stand out
+  as boards (`crate_boards`, about 0.04 of the tile): posts, rails, and a slightly lower brace whose ends
+  tuck under the frame. `layout` gives the parts in tile units, measured on the texture: the posts' and
+  rails' widths, the brace's centre line and width. If the brace is off by a few hundredths, its painted
+  shadow lands on the board as a dark stripe. Board tops carry the face's texture. Their sides carry it
+  too, projected along the face normal (`Solid.proj`), so an edge shows its own board's wood. A crate
+  with boards isn't bevelled itself; the boards are, as if apart. dm_fort: 278 faces, 1,650 boards,
+  about 17,600 triangles.
 
 ### scatter.py: rocks and plants
 
@@ -210,18 +221,22 @@ the contour where the change reached the cap.
 
 ## Triangle budget
 
-1.1's maps are tiny for current hardware: dm_fort had 8,300 triangles. Any GPU of the last ten years
-draws a few hundred thousand per frame at no cost. What costs in Daemon is the number of surfaces and the
-lightmap memory. We agreed on about 5–7 times 1.1's count per map, spent where it shows.
+1.1's maps are tiny for current hardware: dm_fort had 8,300 triangles. Integrated graphics of the last
+few years draws 1–3 million triangles per frame at 60 fps, a mid-range card several times that. A frame of
+about 1 million is the budget: players are 7,800–9,500 triangles each, the HD first-person guns up to
+18,400. So a map may have up to about 500,000, spent where players look and take cover: buildings,
+crates, wagons, fences. The engine draws only what the view can see, typically a third to half of it.
+What limits a map first is the number of surfaces (draw calls), the lightmap pages and the light
+compile time; watch those in each build.
 
 | dm_fort | triangles |
 |---|---|
 | 1.1 total | 8,300 |
 | terrain (seen, split for the blend) | 18,300 |
 | palisade logs and lintels | 14,300 |
-| buildings with bevels and trim | 23,900 |
+| buildings with bevels, trim and crate boards | 40,500 |
 | rocks and plants | 4,500 |
-| new total | ~61,000 (about 7.3x) |
+| new total | ~77,600 (about 9.3x) |
 
 ## Doing another map
 

@@ -469,6 +469,126 @@ def corner_trims(faces, trim, occ):
     return out
 
 
+def old_bottom(solid, fields, depth=16, tol=3):
+    """the bottom height a brush had before terrain.sink_grounded lowered it by depth"""
+    v = solid.verts()
+    z = v[:, 2].min()
+    if fields is None:
+        return z
+    bot = v[v[:, 2] < z + 1]
+    c = np.median([ground_at({"X": fields["X"], "Y": fields["Y"], "H": fields["C"]}, p) for p in bot])
+    return z + depth if abs(c - (z + depth)) <= tol else z
+
+
+def tex_frame(n, tex):
+    """(3, 3) matrix M and offset o with M @ p - o = (s, t, plane distance) on a face with normal n"""
+    vecs = mapfile.texture_vecs(n, tex)
+    return np.array([vecs[0, :3], vecs[1, :3], n]), np.array([-vecs[0, 3], -vecs[1, 3], 0.0])
+
+
+def fit_crate(solid, i, size, zcut):
+    """1.1 drew crate faces with the texture cut off at any edge (1.33 or 1.5 tiles). Refit face i so it
+    shows whole tiles, as many as keep a tile near square, with 1.1's rotation and flips.
+    Returns (tile counts, the face polygon above zcut) or None for a face that isn't axial."""
+    n = solid.faces[i][0]
+    if np.max(np.abs(n)) < 0.99:
+        return None
+    poly = mapfile.face_polygon(solid, i)
+    if len(poly) < 3:
+        return None
+    if abs(n[2]) < 0.5:  # a side: the part above the old ground
+        poly = np.array(clip_half_3d(poly, np.array([0.0, 0.0, 1.0]), zcut))
+        if len(poly) < 3:
+            return None
+    _, _, rot, ss, st = solid.tex[i]
+    vecs = mapfile.texture_vecs(n, (0, 0, rot, np.sign(ss) or 1.0, np.sign(st) or 1.0))
+    raw = poly @ vecs[:, :3].T  # texels at scale 1, i.e. units
+    L = np.ptp(raw, 0)
+    if min(L) < 4:
+        return None
+    counts = [max(1, int(np.floor(L[0] / L[1] + 0.4))), max(1, int(np.floor(L[1] / L[0] + 0.4)))]
+    scale = [(np.sign(ss) or 1.0) * L[0] / (counts[0] * size[0]), (np.sign(st) or 1.0) * L[1] / (counts[1] * size[1])]
+    vecs = mapfile.texture_vecs(n, (0, 0, rot, scale[0], scale[1]))
+    st0 = (poly @ vecs[:, :3].T).min(0)
+    solid.tex[i] = (float(-st0[0]), float(-st0[1]), rot, scale[0], scale[1])
+    return counts, poly
+
+
+def clip_half_3d(poly, m, z):
+    """the part of a convex polygon where m . p >= z"""
+    out = []
+    for k in range(len(poly)):
+        p, q = poly[k], poly[(k + 1) % len(poly)]
+        sp, sq = m @ p - z, m @ q - z
+        if sp >= 0:
+            out.append(p)
+        if (sp >= 0) != (sq >= 0):
+            out.append(p + sp / (sp - sq) * (q - p))
+    return out
+
+
+def prism_solid(poly, n, z0, z1, shader, tex, side_tex):
+    """a solid standing on the convex polygon poly (in a plane with normal n) from z0 to z1 along n;
+    side_tex(normal) gives (shader, tex) of a side"""
+    d = float(n @ poly[0])
+    faces, texes = [(n, d + z1, shader), (-n, -(d + z0), shader)], [tex, tex]
+    c = poly.mean(0)
+    for k in range(len(poly)):
+        e = poly[(k + 1) % len(poly)] - poly[k]
+        if np.linalg.norm(e) < 1e-3:
+            continue
+        m = np.cross(e, n)
+        m /= np.linalg.norm(m)
+        if m @ (poly[k] - c) < 0:
+            m = -m
+        sh, tx = side_tex(m)
+        faces.append((m, float(m @ poly[k]), sh))
+        texes.append(tx)
+    return Solid(faces, texes)
+
+
+def crate_boards(solid, i, counts, size, layout):
+    """the frame and brace of each tile of crate face i as boards standing out of it: the parts the
+    texture paints, raised, with the same texture on top"""
+    n, _, shader = solid.faces[i]
+    M, o = tex_frame(n, solid.tex[i])
+    d = n @ mapfile.face_polygon(solid, i)[0]
+    Minv = np.linalg.inv(M)
+    tile_units = np.array([np.linalg.norm(Minv[:, 0]) * size[0], np.linalg.norm(Minv[:, 1]) * size[1]])
+    depth = float(np.clip(layout["depth"] * min(tile_units), 0.8, 2.2))
+
+    def side_tex(m):  # a board's sides carry its top's texture, projected along the face normal (proj)
+        return shader, solid.tex[i]
+
+    P, R, B = layout["post"], layout["rail"], layout["brace_width"]
+    (a0, b0), (a1, b1) = layout["brace"]
+    rect = lambda u0, v0, u1, v1: [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
+    parts = [(rect(0, 0, P, 1), 1.0), (rect(1 - P, 0, 1, 1), 1.0),
+             (rect(P, 0, 1 - P, R), 1.0), (rect(P, 1 - R, 1 - P, 1), 1.0)]
+    # the brace: a band along its line, its ends tucked under the frame (it stands out a little less)
+    t = np.array([a1 - a0, b1 - b0]) / np.hypot(a1 - a0, b1 - b0)
+    q = np.array([-t[1], t[0]]) * B / 2
+    band = [np.array([a0, b0]) - 0.2 * t + q, np.array([a1, b1]) + 0.2 * t + q,
+            np.array([a1, b1]) + 0.2 * t - q, np.array([a0, b0]) - 0.2 * t - q]
+    # (clip_half keeps the left of a -> b): u > P/2, u < 1 - P/2, v > R/2, v < 1 - R/2
+    for a, b in (((P / 2, 1), (P / 2, 0)), ((1 - P / 2, 0), (1 - P / 2, 1)),
+                 ((0, R / 2), (1, R / 2)), ((1, 1 - R / 2), (0, 1 - R / 2))):
+        if len(band) >= 3:
+            band = clip_half(band, np.array(a, float), np.array(b, float))
+    parts.append(([tuple(p) for p in band], 0.75))
+    out = []
+    for ts in range(counts[0]):
+        for tt in range(counts[1]):
+            for uv, rel in parts:
+                if len(uv) < 3:
+                    continue
+                pts = np.array([Minv @ (np.array([(ts + u) * size[0], (tt + v) * size[1], d]) + o) for u, v in uv])
+                board = prism_solid(pts, n, -0.5, depth * rel, shader, solid.tex[i], side_tex)
+                board.proj = n
+                out.append(board)
+    return out
+
+
 def main():
     cfg = json.load(open(sys.argv[1]))
     np.random.seed(11)
@@ -490,9 +610,20 @@ def main():
         return seen and not (set(seen) & skip) and all(shaders.suitable(s) for s in seen) \
             and not any(s.startswith(HIDDEN) for s in seen)  # another generator's (palisade walls)
 
-    occ = Occluders([b for b in brushes if opaque(b) and not (set(b.shaders) & skip)] +
-                    [b for b in brushes if set(b.shaders) & skip and opaque(b)])
+    occ_solids = [b for b in brushes if opaque(b) and not (set(b.shaders) & skip)] + \
+                 [b for b in brushes if set(b.shaders) & skip and opaque(b)]
+    occ = Occluders(occ_solids)
     todo = [b for b in brushes if convertible(b)]
+
+    # crates: whole texture tiles on each face, then the painted frame and brace raised as boards
+    crates = cfg.get("crates", {"shaders": []})
+    fits = {}
+    for b in todo:
+        if not set(b.shaders) & set(crates["shaders"]):
+            continue
+        zc = old_bottom(b, fields)
+        fits[id(b)] = {i: fit_crate(b, i, shaders.size(sh), zc) for i, (n, _, sh) in enumerate(b.faces)
+                       if sh in crates["shaders"] and n[2] > -0.5}
 
     # trims
     trims = []
@@ -509,12 +640,20 @@ def main():
     by_shader = {}
     report = {"brushes": len(todo), "bevelled_edges": 0}
     wall_faces = []
+    boards = []
     for group, solids in (("brush", todo), ("trim", trims)):
         for s in solids:
             seen = seen_faces(s, occ, fields)
             if not seen:
                 continue
-            parts, ne = build_solid_mesh(None, s, seen, occ, cfg["bevel_min_edge"], bevel_width(s))
+            min_edge = cfg["bevel_min_edge"]
+            if id(s) in fits:
+                for i in seen:
+                    if fits[id(s)].get(i):
+                        boards += crate_boards(s, i, fits[id(s)][i][0], shaders.size(s.faces[i][2]),
+                                               crates["layout"])
+                        min_edge = 1e9  # the boards cover its edges
+            parts, ne = build_solid_mesh(None, s, seen, occ, min_edge, bevel_width(s))
             report["bevelled_edges"] += ne
             for poly, k, fn, _ in parts:
                 sh = s.faces[k][2]
@@ -530,6 +669,15 @@ def main():
         parts, _ = build_solid_mesh(None, s, seen, occ, cfg["bevel_min_edge"], bevel_width(s))
         for poly, k, fn, _ in parts:
             by_shader.setdefault(s.faces[k][2], []).append((poly, s.faces[k][0], s.tex[k], fn, id(s)))
+    # crate boards: the other boards cover a rail's ends; edges are bevelled as if the boards were apart
+    occ_boards = Occluders(occ_solids + boards)
+    for s in boards:
+        seen = seen_faces(s, occ_boards, fields)
+        parts, _ = build_solid_mesh(None, s, seen, occ, cfg["bevel_min_edge"], bevel_width(s))
+        for poly, k, fn, _ in parts:
+            by_shader.setdefault(s.faces[k][2], []).append((poly, s.proj, s.tex[k], fn, id(s)))
+    report["crate_faces"] = sum(1 for f in fits.values() for v in f.values() if v)
+    report["crate_boards"] = len(boards)
     report["bevel_skipped"] = dict(SKIPPED)
     report["covered_faces"] = COVERED["faces"]
     report["trims"] = len(trims)

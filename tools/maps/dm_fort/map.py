@@ -112,6 +112,12 @@ BUILDINGS = {
     "trim": {"shader": "sg_wood2/wood_wood28c", "scale": 0.25, "plank": 117},
     "window": r"window", "door": r"door",
     "wall": r"^sg_wood", "not_wall": r"crate|door|window|roof|furniture|coach|cartwheel|ladder|gib|fence|spikes",
+    # crate1 and crate1b paint a frame (posts and rails 0.112 of the tile wide) and a brace from the
+    # bottom left to the top right (0.085 wide, its painted shadow below it); depth: how far the boards
+    # stand out, per unit of tile
+    "crates": {"shaders": ["sg_wood1/wood_crate1", "sg_wood1/wood_crate1b"],
+               "layout": {"post": 0.112, "rail": 0.112, "brace": [[0.182, 0.89], [0.893, 0.12]],
+                          "brace_width": 0.085, "depth": 0.04}},
 }
 
 
