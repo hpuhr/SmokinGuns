@@ -1,7 +1,8 @@
 #!/bin/sh
 # Build a Smokin' Guns bundle that runs on other Linux PCs without installing anything:
 #   tools/bundle/make-bundle.sh [version]     (default 0.1)
-# NO_HD=1 leaves out the HD packages of build/hdpkg (about 1.7 GB).
+# NO_HD=1 leaves out the HD packages of build/hdpkg (about 1.7 GB). Every player needs the same
+# bundle: the server checks that its players have its packages.
 #
 # The engine is built in a Debian 11 container (tools/bundle/Dockerfile, needs docker), so that it
 # needs only glibc 2.30; the libraries it uses that a desktop may lack go along in lib/. The game
@@ -50,8 +51,11 @@ for f in sg-pak0.pk3 included-fanpak0.pk3 baseq3.pak0.pk3; do
 	cp -L "$REPO/build/sgpx/pkg/smokinguns/$f" "$OUT/pkg/smokinguns/"
 done
 if [ "${NO_HD:-0}" != 1 ] && [ -d "$REPO/build/hdpkg/smokinguns" ]; then
+	# as package files: a server with game data from a folder turns remote players away
 	mkdir -p "$OUT/hd/smokinguns"
-	for d in "$REPO"/build/hdpkg/smokinguns/*_src.dpkdir; do cp -rL "$d" "$OUT/hd/smokinguns/"; done
+	for d in "$REPO"/build/hdpkg/smokinguns/*_src.dpkdir; do
+		(cd "$d" && zip -q -r -0 -X "$OUT/hd/smokinguns/$(basename "$d" _src.dpkdir)_$VERSION.dpk" .)
+	done
 fi
 cp "$REPO/tools/bundle/smokinguns.sh" "$REPO/tools/bundle/server.sh" "$REPO/tools/bundle/README.txt" "$OUT/"
 chmod +x "$OUT/smokinguns.sh" "$OUT/server.sh"

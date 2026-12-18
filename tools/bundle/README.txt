@@ -7,6 +7,9 @@ needs to be installed: unpack the folder anywhere and start the game from it.
 Play
     ./smokinguns.sh
 
+Every player needs this same archive: the server lets only players in whose game data matches
+its own.
+
 Join a game on another PC: open the console with the key left of 1 and type
     /connect 192.168.1.10
 (the IP address of the server PC), or find it in the server list on the LAN tab. Or start

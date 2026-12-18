@@ -6,7 +6,7 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 export SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-x11}"
 # The HD packages load before the 1.1 data, so their files replace those of 1.1
 if [ -d "$DIR/hd/smokinguns" ]; then
-	HD=$(for d in "$DIR"/hd/smokinguns/*_src.dpkdir; do printf 'smokinguns/%s ' "$(basename "$d" _src.dpkdir)"; done)
+	HD=$(for d in "$DIR"/hd/smokinguns/*.dpk; do n=$(basename "$d" .dpk); printf 'smokinguns/%s ' "${n%_*}"; done)
 	set -- -pakpath "$DIR/hd" -set fs_extrapaks "${HD% }" "$@"
 fi
 exec "$DIR/daemon" -libpath "$DIR" -homepath "$DIR/home" \
