@@ -58,6 +58,16 @@ void G_SetItemBox (gentity_t *ent){
 			VectorSet(ent->r.maxs, 7.06f, -0.67f, 1.17f);
 			ent->r.currentAngles[2] = 90;
 			break;
+		case WP_VANCLEEF:		// the bounds of e_vancleef.md3
+			VectorSet(ent->r.mins, -11.50f, -4.08f, -3.97f);
+			VectorSet(ent->r.maxs, 11.91f, -0.20f, 1.48f);
+			ent->r.currentAngles[2] = 90;
+			break;
+		case WP_SPENCER:		// the bounds of e_spencer.md3
+			VectorSet(ent->r.mins, -13.22f, -2.03f, -5.14f);
+			VectorSet(ent->r.maxs, 23.25f, -0.28f, 3.09f);
+			ent->r.currentAngles[2] = 90;
+			break;
 		case WP_REMINGTON_GAUGE:
 			VectorSet(ent->r.mins, -13.77f, -0.73f, -7.58f);
 			VectorSet(ent->r.maxs, 24.31f, 0.98f, -1.34f);

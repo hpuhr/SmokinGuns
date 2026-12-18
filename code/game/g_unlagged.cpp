@@ -341,8 +341,17 @@ Decide what time to shift everyone back to, and do it
 ================
 */
 void G_DoTimeShiftFor( gentity_t *ent ) {
-	int wpflags[WP_NUM_WEAPONS] = { 0, 0, 2, 4, 0, 0, 8, 16, 0, 0, 0, 32, 0, 64 };
-	int wpflag = wpflags[ent->client->ps.weapon];
+	// the bit of the client's delag value that asks for it with this weapon; set by weapon so
+	// that the bits stay with their weapons when weapons are added
+	int wpflag = 0;
+	switch ( ent->client->ps.weapon ) {
+	case WP_REM58:		wpflag = 2; break;
+	case WP_SCHOFIELD:	wpflag = 4; break;
+	case WP_LIGHTNING:	wpflag = 8; break;
+	case WP_SHARPS:		wpflag = 16; break;
+	case WP_GATLING:	wpflag = 32; break;
+	case WP_MOLOTOV:	wpflag = 64; break;
+	}
 	int time;
 
 	// don't time shift for mistakes or bots

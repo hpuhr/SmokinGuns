@@ -1566,12 +1566,16 @@ int BotSelectActivateWeapon(bot_state_t *bs) {
 	//
 	if (bs->inventory[INVENTORY_SHARPS] > 0)
 		return WP_SHARPS;
+	if (bs->inventory[INVENTORY_SPENCER] > 0)
+		return WP_SPENCER;
 	if (bs->inventory[INVENTORY_GATLING] > 0)
 		return WP_GATLING;
 	else if (bs->inventory[INVENTORY_LIGHTNING] > 0)
 		return WP_LIGHTNING;
 	else if (bs->inventory[INVENTORY_WINCH97] > 0)
 		return WP_WINCH97;
+	if (bs->inventory[INVENTORY_VANCLEEF] > 0)
+		return WP_VANCLEEF;
 	if (bs->inventory[INVENTORY_PEACEMAKER] > 0)
 		return WP_PEACEMAKER;
 	else if (bs->inventory[INVENTORY_WINCHESTER66] > 0)

@@ -53,6 +53,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define INVENTORY_MONEY				22
 #define	INVENTORY_SCOPE				23
 
+//weapons added after 1.1
+#define INVENTORY_VANCLEEF			24
+#define INVENTORY_SPENCER			25
+
 //enemy stuff
 #define ENEMY_HORIZONTAL_DIST		200
 #define ENEMY_HEIGHT				201

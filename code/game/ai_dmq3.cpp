@@ -691,6 +691,8 @@ void BotUpdateInventory(bot_state_t *bs) {
 	bs->inventory[INVENTORY_SCHOFIELD] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_SCHOFIELD))*bs->cur_ps.ammo[WP_SCHOFIELD];
 	bs->inventory[INVENTORY_WINCHESTER66] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_WINCHESTER66))*bs->cur_ps.ammo[WP_WINCHESTER66];
 	bs->inventory[INVENTORY_LIGHTNING] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_LIGHTNING))*bs->cur_ps.ammo[WP_LIGHTNING];
+	bs->inventory[INVENTORY_VANCLEEF] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_VANCLEEF))*bs->cur_ps.ammo[WP_VANCLEEF];
+	bs->inventory[INVENTORY_SPENCER] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_SPENCER))*bs->cur_ps.ammo[WP_SPENCER];
 	bs->inventory[INVENTORY_WINCH97] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_WINCH97))*bs->cur_ps.ammo[WP_LIGHTNING];
 	bs->inventory[INVENTORY_SHARPS] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_SHARPS))*bs->cur_ps.ammo[WP_SHARPS];
 	bs->inventory[INVENTORY_REMGAUGE] = (bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_REMINGTON_GAUGE))*bs->cur_ps.ammo[WP_REMINGTON_GAUGE];
@@ -1067,7 +1069,8 @@ extern bot_state_t *botstates[MAX_CLIENTS];
 
 static qboolean BotIsSniper(bot_state_t *bs) {
 	int weapon = bs->cur_ps.weapon;
-	return (weapon == WP_WINCHESTER66 || weapon == WP_LIGHTNING || weapon == WP_SHARPS) ? qtrue : qfalse;
+	return (weapon == WP_WINCHESTER66 || weapon == WP_LIGHTNING || weapon == WP_SPENCER ||
+		weapon == WP_SHARPS) ? qtrue : qfalse;
 }
 
 // the mean distance a player standing at origin sees in 16 directions, up to BOT_SIGHT_RANGE
@@ -1397,11 +1400,13 @@ static void BotFightingBand(bot_state_t *bs, float *mindist, float *maxdist) {
 	case WP_REM58:				// 10 to 25 m, one pistol or two
 	case WP_SCHOFIELD:
 	case WP_PEACEMAKER:
+	case WP_VANCLEEF:
 		*mindist = 290;
 		*maxdist = 720;
 		break;
 	case WP_WINCHESTER66:		// back off below 30 m, never move in
 	case WP_LIGHTNING:
+	case WP_SPENCER:
 	case WP_GATLING:
 		*mindist = 870;
 		*maxdist = 1e9f;
@@ -2255,7 +2260,9 @@ void BotAimAtEnemy(bot_state_t *bs) {
 	if (wi.number == WP_SHARPS ||
 		wi.number == WP_WINCHESTER66 ||
 		wi.number == WP_LIGHTNING ||
-		wi.number == WP_PEACEMAKER) {
+		wi.number == WP_SPENCER ||
+		wi.number == WP_PEACEMAKER ||
+		wi.number == WP_VANCLEEF) {
 		//distance towards the enemy
 		dist = VectorLength(dir);
 		if (dist > 150) dist = 150;
@@ -2688,7 +2695,9 @@ void BotCheckAttack(bot_state_t *bs) {
 			const float attack_skill = bx.ai.Characteristic_BFloat(bs->character,
 				CHARACTERISTIC_ATTACK_SKILL, 0, 1);
 
-			bs->pistol_trigger = (fan && !bs->cur_ps.weapon2) ? 2 : 1;
+			// the Van Cleef Special has its stock on the shoulder and is never fanned
+			bs->pistol_trigger = (fan && !bs->cur_ps.weapon2 &&
+				bs->cur_ps.weapon != WP_VANCLEEF) ? 2 : 1;
 			bs->pistol_fan_delay = (int) (BOT_FAN_DELAY * (1 - attack_skill));
 			return;
 		}

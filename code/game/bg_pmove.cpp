@@ -1665,6 +1665,7 @@ static void PM_BeginWeaponChange( int weapon ) {
 		count_pistols += pm->ps->stats[STAT_WEAPONS] & ( 1 << WP_REM58 ) ? 1 : 0;
 		count_pistols += pm->ps->stats[STAT_WEAPONS] & ( 1 << WP_SCHOFIELD ) ? 1 : 0;
 		count_pistols += pm->ps->stats[STAT_WEAPONS] & ( 1 << WP_PEACEMAKER ) ? 1 : 0;
+		count_pistols += pm->ps->stats[STAT_WEAPONS] & ( 1 << WP_VANCLEEF ) ? 1 : 0;
 
 		if (count_pistols < 2)
 			return;
@@ -1906,6 +1907,7 @@ static void PM_TorsoAnimation( void ) {
 			PM_ContinueTorsoAnim( TORSO_KNIFE_STAND);
 			break;
 		case WP_PEACEMAKER:
+		case WP_VANCLEEF:
 		case WP_REM58:
 		case WP_SCHOFIELD:
 			PM_ContinueTorsoAnim( TORSO_PISTOL_STAND);
@@ -1975,8 +1977,8 @@ static qboolean PM_ReloadStart( qboolean weapon2, int *weaponTime, int *weaponst
 
 	if(weapon == WP_NONE) return qfalse;
 
-	if(weapon != WP_WINCHESTER66 && weapon != WP_PEACEMAKER
-		&& weapon != WP_LIGHTNING && weapon != WP_WINCH97) {
+	if(weapon != WP_WINCHESTER66 && weapon != WP_PEACEMAKER && weapon != WP_VANCLEEF
+		&& weapon != WP_LIGHTNING && weapon != WP_SPENCER && weapon != WP_WINCH97) {
 
 		all_at_once = qtrue;
 		if (reloading) return qfalse;
@@ -2088,8 +2090,8 @@ static void PM_ReloadEnd( qboolean weapon2 ){
 		ammo = WP_AKIMBO;
 
 	// these weapons get their ammo now
-	if(weapon != WP_WINCHESTER66 && weapon != WP_PEACEMAKER
-		&& weapon != WP_LIGHTNING && weapon != WP_WINCH97){
+	if(weapon != WP_WINCHESTER66 && weapon != WP_PEACEMAKER && weapon != WP_VANCLEEF
+		&& weapon != WP_LIGHTNING && weapon != WP_SPENCER && weapon != WP_WINCH97){
 
 		// the weapon will not get full by this reload -> just add ammo, no checks
 		if(pm->ps->ammo[clip] < bg_weaponlist[weapon].clipAmmo && weapon != WP_GATLING) {
@@ -2287,12 +2289,14 @@ static void PM_WeaponAction( int *weapon, int *weaponTime, int *weaponstate, qbo
 		switch(*weapon){
 		case WP_WINCHESTER66:
 		case WP_LIGHTNING:
+		case WP_SPENCER:
 			delay = 6*bg_weaponlist[*weapon].animations[WP_ANIM_RELOAD].frameLerp;
 			break;
 		case WP_WINCH97:
 			delay = 7*bg_weaponlist[*weapon].animations[WP_ANIM_RELOAD].frameLerp;
 			break;
 		case WP_PEACEMAKER:
+		case WP_VANCLEEF:
 			delay = 16*bg_weaponlist[*weapon].animations[WP_ANIM_RELOAD].frameLerp;
 			break;
 		}
@@ -2417,6 +2421,7 @@ static void PM_WeaponAction( int *weapon, int *weaponTime, int *weaponstate, qbo
 					PM_StartTorsoAnim( TORSO_KNIFE_STAND);
 					break;
 				case WP_PEACEMAKER:
+				case WP_VANCLEEF:
 				case WP_REM58:
 				case WP_SCHOFIELD:
 					PM_StartTorsoAnim( TORSO_PISTOL_STAND);
@@ -2447,12 +2452,18 @@ static void PM_WeaponAction( int *weapon, int *weaponTime, int *weaponstate, qbo
 		case WP_KNIFE:
 		case WP_WINCHESTER66:
 		case WP_LIGHTNING:
+		case WP_SPENCER:
 		case WP_WINCH97:
 		case WP_SHARPS:
 		case WP_DYNAMITE:
 		case WP_MOLOTOV:
 		case WP_GATLING:
 			usercmdReleaseButton(pm->cmd.buttons, BTN_ALT_ATTACK);
+			break;
+		case WP_VANCLEEF:
+			// the stock is on the shoulder: no fanning; with two, alt fire is the left one
+			if(!pm->ps->weapon2)
+				usercmdReleaseButton(pm->cmd.buttons, BTN_ALT_ATTACK);
 			break;
 		}
 	}
@@ -2545,6 +2556,7 @@ static void PM_WeaponAction( int *weapon, int *weaponTime, int *weaponstate, qbo
 			PM_StartTorsoAnim(TORSO_THROW);
 			break;
 		case WP_PEACEMAKER:
+		case WP_VANCLEEF:
 		case WP_REM58:
 		case WP_SCHOFIELD:
 			PM_StartTorsoAnim(TORSO_PISTOL_ATTACK);
@@ -2848,7 +2860,7 @@ static void PM_Weapon( void ) {
 			if (left_pistol && weapon_pistol && ( pm->ps->stats[STAT_FLAGS] & SF_SEC_PISTOL )) {
 			// Detect a change to the pistol in the left holster
 			// Swap the ammo between WP_AKIMBO and
-			// WP_REM58, WP_SCHOFIELD or WP_PEACEMAKER.
+			// WP_REM58, WP_SCHOFIELD, WP_PEACEMAKER or WP_VANCLEEF.
 				int ammo = pm->ps->ammo[ WP_AKIMBO ];
 				pm->ps->ammo[ WP_AKIMBO ] = pm->ps->ammo[ weapon_pistol ];
 				pm->ps->ammo[ weapon_pistol ] = ammo;
@@ -2865,7 +2877,7 @@ static void PM_Weapon( void ) {
 		if(automatic){
 			int i, start;
 
-			start = pm->cmd.weapon == WP_AKIMBO ? WP_PEACEMAKER : WP_GATLING;
+			start = pm->cmd.weapon == WP_AKIMBO ? WP_VANCLEEF : WP_GATLING;
 
 			for ( i = start ; i > 0 ; i-- ) {
 				if ( pm->ps->stats[STAT_WEAPONS] & ( 1 << i ) ) {

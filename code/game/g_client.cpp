@@ -1720,7 +1720,8 @@ static int AddDefaultWeapons( playerState_t *ps ) {
 BalanceTestLoadout
 
 g_balanceTest: instead of the default weapons, one random weapon with a full reserve. A pistol
-comes three ways: aimed, fanned, or two of them. Returns the weapon to raise.
+comes three ways: aimed, fanned, or two of them; the Van Cleef Special is not fanned.
+Returns the weapon to raise.
 ============
 */
 static int BalanceTestLoadout( gclient_t *client ) {
@@ -1729,7 +1730,9 @@ static int BalanceTestLoadout( gclient_t *client ) {
 		{ WP_REM58, SINGLE }, { WP_REM58, FAN }, { WP_REM58, DUAL },
 		{ WP_SCHOFIELD, SINGLE }, { WP_SCHOFIELD, FAN }, { WP_SCHOFIELD, DUAL },
 		{ WP_PEACEMAKER, SINGLE }, { WP_PEACEMAKER, FAN }, { WP_PEACEMAKER, DUAL },
-		{ WP_WINCHESTER66, SINGLE }, { WP_LIGHTNING, SINGLE }, { WP_SHARPS, SINGLE },
+		{ WP_VANCLEEF, SINGLE }, { WP_VANCLEEF, DUAL },		// never fanned
+		{ WP_WINCHESTER66, SINGLE }, { WP_LIGHTNING, SINGLE }, { WP_SPENCER, SINGLE },
+		{ WP_SHARPS, SINGLE },
 		{ WP_REMINGTON_GAUGE, SINGLE }, { WP_SAWEDOFF, SINGLE }, { WP_WINCH97, SINGLE },
 	};
 	playerState_t *ps = &client->ps;

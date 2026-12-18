@@ -107,3 +107,7 @@ The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` ma
 ## License
 
 The code is under the GPL, version 2 or later. See `COPYING.txt`. The Smokin' Guns data files have their own licenses, and the port does not include them.
+
+Third-party assets in the port's package:
+
+- The Spencer carbine (`models/weapons2/spencer`): "1860 Spencer Carbine with engravings" by Ditmur, https://sketchfab.com/3d-models/94a99d051c6b42deb67e2607a83d2f11, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). The cloth, the leather straps and the carving are removed, the barrel is shortened, and the model is fitted to the Winchester 1866 animation of Smokin' Guns 1.1. See `CREDITS.txt` in its folder.

@@ -831,6 +831,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			else {
 				switch (es->eventParm) {
 				case WP_WINCHESTER66:
+				case WP_SPENCER:
 					trap_S_StartSound (NULL, es->number, soundChannel_t::CHAN_AUTO, cgs.media.snd_winch66_raise );
 					break;
 				case WP_LIGHTNING:

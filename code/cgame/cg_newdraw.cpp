@@ -1109,6 +1109,7 @@ static void CG_DrawAmmoWeapon1(int rectx, int recty){
 				break;
 			case WP_WINCHESTER66:
 			case WP_LIGHTNING:
+			case WP_SPENCER:
 				bullet = cgs.media.hud_ammo_cart;
 				width = 54;
 				break;
@@ -1185,6 +1186,7 @@ static void CG_DrawAmmoWeapon2(int rectx, int recty){
 					break;
 				case WP_WINCHESTER66:
 				case WP_LIGHTNING:
+				case WP_SPENCER:
 				case WP_WINCH97:
 					bullet = cgs.media.hud_ammo_cart;
 					width = 54;

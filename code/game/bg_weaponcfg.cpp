@@ -73,6 +73,7 @@ enum : unsigned {
 	K_MAGAZINE = 1 << 3,
 	K_ALT      = 1 << 4,	// altInterval
 	K_DUEL     = 1 << 5,	// duelSpread, duelDamage; shotguns ignore all spread factors
+	K_AKIMBO   = 1 << 6,	// akimboSpread
 };
 
 struct WeaponSection {
@@ -86,8 +87,10 @@ const WeaponSection weaponSections[] = {
 	{ WP_REM58,           "remington58",  K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ALT },
 	{ WP_SCHOFIELD,       "schofield",    K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ALT },
 	{ WP_PEACEMAKER,      "peacemaker",   K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ALT },
+	{ WP_VANCLEEF,        "vancleef",     K_DAMAGE | K_GUN | K_DUEL | K_AKIMBO | K_MAGAZINE },
 	{ WP_WINCHESTER66,    "winchester66", K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
 	{ WP_LIGHTNING,       "lightning",    K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
+	{ WP_SPENCER,         "spencer",      K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
 	{ WP_SHARPS,          "sharps",       K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
 	{ WP_REMINGTON_GAUGE, "remington12",  K_DAMAGE | K_GUN | K_PELLETS | K_MAGAZINE | K_ALT },
 	{ WP_SAWEDOFF,        "sawedoff",     K_DAMAGE | K_GUN | K_PELLETS | K_MAGAZINE | K_ALT },
@@ -195,6 +198,9 @@ std::vector<Section> Sections() {
 		if ( ws.keys & K_DUEL ) {
 			s.values.push_back( { "duelSpread", nullptr, &w.duelSpread } );
 			s.values.push_back( { "duelDamage", nullptr, &w.duelDamage } );
+		}
+		if ( ws.keys & K_AKIMBO ) {
+			s.values.push_back( { "akimboSpread", nullptr, &w.akimboSpread } );
 		}
 		if ( ws.keys & K_PELLETS ) {
 			s.values.push_back( { "pellets", &w.count, nullptr } );
@@ -319,6 +325,7 @@ void BG_InitWeaponConfig( void ) {
 	for ( int w = WP_NONE; w < WP_NUM_WEAPONS; w++ ) {
 		bg_weaponlist[w].duelSpread = 1.0f;
 		bg_weaponlist[w].duelDamage = 1.0f;
+		bg_weaponlist[w].akimboSpread = 1.0f;
 	}
 	for ( const WeaponSection &ws : weaponSections ) {
 		if ( ws.keys & K_DUEL ) {
@@ -327,6 +334,10 @@ void BG_InitWeaponConfig( void ) {
 	}
 	bg_weaponlist[WP_PEACEMAKER].duelSpread = 2.2727273f;	// 1 / ( 0.8 * 0.55 ) = 25 / 11
 	bg_weaponlist[WP_PEACEMAKER].duelDamage = 0.9f;
+	// the Van Cleef Special: as the Peacemaker in duel; with two, neither is on the shoulder
+	bg_weaponlist[WP_VANCLEEF].duelSpread = 2.2727273f;
+	bg_weaponlist[WP_VANCLEEF].duelDamage = 0.9f;
+	bg_weaponlist[WP_VANCLEEF].akimboSpread = 1.5f;
 
 	for ( const Section &s : Sections() ) {
 		for ( const Value &v : s.values ) {

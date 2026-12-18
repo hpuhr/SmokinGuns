@@ -266,6 +266,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 		break;
 
 	case WP_PEACEMAKER:
+	case WP_VANCLEEF:
 	case WP_REM58:
 	case WP_SCHOFIELD:
 		MAKERGB( weaponInfo->flashDlightColor, 1, 0.8f, 0.6f );
@@ -275,6 +276,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 
 	case WP_LIGHTNING:
 	case WP_WINCHESTER66:
+	case WP_SPENCER:
 	case WP_SHARPS:
 		MAKERGB( weaponInfo->flashDlightColor, 1, 0.8f, 0.6f );
 		break;
@@ -1301,16 +1303,12 @@ void CG_DrawWeaponSelect( void ) {
 		int leftweapon, rightweapon;
 
 		weapon1 = BG_SearchTypeWeapon(WPS_PISTOL, cg.snap->ps.stats[STAT_WEAPONS], 0);
-		if (weapon1 < WP_PEACEMAKER && cg.weaponSelect == WP_PEACEMAKER
-		                    && cg.snap->ps.stats[STAT_WEAPONS] & (1 << WP_PEACEMAKER))
-		// Player holds a Peacemaker and has a Remington58 or a Schofield.
-		// The Peacemaker will be the one in the right hand.
-			weapon2 = WP_PEACEMAKER;
-		else if (weapon1 < WP_SCHOFIELD && cg.weaponSelect == WP_SCHOFIELD
-		                     && cg.snap->ps.stats[STAT_WEAPONS] & (1 << WP_SCHOFIELD))
-		// Player holds a Schofield and has a Remington58.
-		// The Schofield will be the one in the right hand.
-			weapon2 = WP_SCHOFIELD;
+		if (weapon1 < cg.weaponSelect && cg.weaponSelect < WP_NUM_WEAPONS
+		    && bg_weaponlist[cg.weaponSelect].wp_sort == WPS_PISTOL
+		    && cg.snap->ps.stats[STAT_WEAPONS] & (1 << cg.weaponSelect))
+		// Player holds a pistol and has a lower one, e.g. a Peacemaker and a Remington58.
+		// The pistol held will be the one in the right hand.
+			weapon2 = cg.weaponSelect;
 		else
 			weapon2 = BG_SearchTypeWeapon(WPS_PISTOL, cg.snap->ps.stats[STAT_WEAPONS], weapon1);
 
@@ -1539,7 +1537,7 @@ void CG_NextWeapon_f( void ) {
 
 			} else if(!cg.markedweapon){
 				if(cg.weaponSelect == WP_AKIMBO)
-					weapon = WP_PEACEMAKER+i;
+					weapon = WP_VANCLEEF+i;	// after the last pistol
 				else
 					weapon = cg.weaponSelect+i;
 
@@ -2127,7 +2125,9 @@ void CG_MissileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir,
 	case WP_SHARPS:
 	case WP_WINCHESTER66:
 	case WP_LIGHTNING:
+	case WP_SPENCER:
 	case WP_PEACEMAKER:
+	case WP_VANCLEEF:
 	case WP_REM58:
 	case WP_SCHOFIELD:
 	case WP_GATLING:

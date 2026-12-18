@@ -505,10 +505,12 @@ typedef enum {
 	WP_REM58,
 	WP_SCHOFIELD,
 	WP_PEACEMAKER,
+	WP_VANCLEEF,		// Van Cleef Special: the Colt Buntline with a shoulder stock
 
 	//rifles
 	WP_WINCHESTER66,	// should always be the first weapon after pistols
 	WP_LIGHTNING,
+	WP_SPENCER,
 	WP_SHARPS,
 
 	//shotguns
@@ -531,7 +533,7 @@ typedef enum {
 	WP_SHELLS_CLIP,
 	WP_CART_CLIP,
 	WP_GATLING_CLIP,
-	WP_SHARPS_CLIP, // 21 !! no more place in weapons-storage !
+	WP_SHARPS_CLIP, // 22, the last index of playerState_t.ammo: MAX_WEAPONS is 23
 
 	// For representing the left side pistol when the player has two of the
 	// same kind.  This is NOT a valid index for playerState_t.ammo.
@@ -989,10 +991,12 @@ typedef enum {
 	MOD_REM58,
 	MOD_SCHOFIELD,
 	MOD_PEACEMAKER,
+	MOD_VANCLEEF,
 
 	//rifles
 	MOD_WINCHESTER66,
 	MOD_LIGHTNING,
+	MOD_SPENCER,
 	MOD_SHARPS,
 
 	//shotguns
@@ -1063,6 +1067,8 @@ typedef struct wpinfo_s {
 	// factors on spread and damage in duel
 	float	duelSpread;
 	float	duelDamage;
+	// spread factor of a pistol when the player holds two of them
+	float	akimboSpread;
 } wpinfo_t;
 
 // Balance values that are not per weapon, set by the weapons file

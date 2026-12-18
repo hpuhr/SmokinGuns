@@ -269,10 +269,12 @@ const char	*modNames[] = {
 	"MOD_REM58",
 	"MOD_SCHOFIELD",
 	"MOD_PEACEMAKER",
+	"MOD_VANCLEEF",
 
 	//rifles
 	"MOD_WINCHESTER66",
 	"MOD_LIGHTNING",
+	"MOD_SPENCER",
 	"MOD_SHARPS",
 
 	//shotguns

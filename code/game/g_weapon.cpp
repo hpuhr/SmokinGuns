@@ -1297,6 +1297,11 @@ void FireWeapon( gentity_t *ent, qboolean altfire, int weapon ) {
 		spread *= bg_balance.jumpSpread;
 	}
 
+	// a pistol held with a second one
+	if(ent->client->ps.weapon2 && bg_weaponlist[weapon].wp_sort == WPS_PISTOL){
+		spread *= bg_weaponlist[weapon].akimboSpread;
+	}
+
 	// the weapons file gives duel its own factors
 	if(g_gametype.integer == GT_DUEL){
 		spread *= bg_weaponlist[weapon].duelSpread;
@@ -1334,6 +1339,7 @@ void FireWeapon( gentity_t *ent, qboolean altfire, int weapon ) {
 		break;
 	case WP_WINCHESTER66:
 	case WP_LIGHTNING:
+	case WP_SPENCER:
 	case WP_GATLING:
 		Bullet_Fire( ent, spread, damage, weapon );
 		break;
@@ -1345,6 +1351,7 @@ void FireWeapon( gentity_t *ent, qboolean altfire, int weapon ) {
 		Bullet_Fire( ent, spread, damage, weapon );
 		break;
 	case WP_PEACEMAKER:
+	case WP_VANCLEEF:
 	case WP_REM58:
 	case WP_SCHOFIELD:
 		if(altfire)

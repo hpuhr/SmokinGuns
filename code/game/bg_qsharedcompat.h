@@ -102,7 +102,7 @@ typedef struct {
 #define BASEGAME "smokinguns"
 
 #define	MAX_POWERUPS			13
-#define	MAX_WEAPONS				21
+#define	MAX_WEAPONS				23
 #define	MAX_PS_EVENTS			2
 #define MAX_TEAMNAME		32
 #define MAX_MAPPARTS		32		// used in duel

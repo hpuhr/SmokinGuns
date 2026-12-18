@@ -284,8 +284,10 @@ const char *BotWeaponNameForMeansOfDeath(int mod) {
 		case MOD_REM58: return "Remington 58";
 		case MOD_SCHOFIELD: return "S&W Schofield";
 		case MOD_PEACEMAKER: return "Peacemaker";
+		case MOD_VANCLEEF: return "Van Cleef Special";
 		case MOD_WINCHESTER66: return "Winchester";
 		case MOD_LIGHTNING: return "Colt Lightning";
+		case MOD_SPENCER: return "Spencer";
 		case MOD_SHARPS: return "Sharps";
 		case MOD_REMINGTON_GAUGE: return "Shotgun";
 		case MOD_SAWEDOFF: return "Sawed Off";

@@ -578,6 +578,113 @@ wpinfo_t bg_weaponlist[] =
 	},
 	/*
 	=============
+	WP_VANCLEEF
+	=============
+	*/
+	{
+		// animations
+		{
+			// WP_ANIM_CHANGE
+			{
+				0, //firstframe
+				37, //numFrames
+				0, //loopFrames
+				20, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_DROP
+			{
+				177, //firstframe
+				(187-177), //numFrames
+				0, //loopFrames
+				40, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_IDLE
+			{
+				118, //firstframe
+				(156-118), //numFrames
+				0, //loopFrames
+				35, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_FIRE
+			{
+				43,//38, //firstframe
+				26, //numFrames
+				0, //loopFrames
+				30, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_ALT_FIRE
+			{
+				156, //firstframe
+				(177-156), //numFrames
+				0, //loopFrames
+				14, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_RELOAD
+			{
+				69, //firstframe
+				(118-68),//numFrames
+				0, //loopFrames
+				49, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_SPECIAL
+			{
+				0, //firstframe
+				0, //numFrames
+				0, //loopFrames
+				0, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_SPECIAL2
+			{
+				83, //firstframe
+				(118-82), //numFrames
+				0, //loopFrames
+				49, //frameLerp
+				49, //initialLerp
+				0, //reversed
+				0 //flipflop
+			}
+		},
+		100.0f, //spread
+		38.0f, //damage
+		1000, //range
+		-6*30, //addTime
+		0, //count
+		6, //clipAmmo
+		WP_BULLETS_CLIP, //clip
+		24, //maxAmmo
+
+		"models/weapons2/vancleef/v_vancleef.md3", //v_model
+		0, //v_barrel
+		"sound/weapons/peacem_",  //snd_fire
+		"sound/weapons/peacem_reload1.wav", //snd_reload
+
+		"Van Cleef Special",
+		"models/weapons2/vancleef/", //path
+		WPS_PISTOL
+	},
+	/*
+	=============
 	WP_WINCHESTER66
 	=============
 	*/
@@ -791,6 +898,113 @@ wpinfo_t bg_weaponlist[] =
 		WPS_GUN
 	},
 
+	/*
+	=============
+	WP_SPENCER
+	=============
+	*/
+	{
+		// animations
+		{
+			// WP_ANIM_CHANGE
+			{
+				0, //firstframe
+				37, //numFrames
+				0, //loopFrames
+				20, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_DROP
+			{
+				106, //firstframe
+				(115-105), //numFrames
+				0, //loopFrames
+				30, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_IDLE
+			{
+				94, //firstframe
+				(103-93), //numFrames
+				0, //loopFrames
+				70, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_FIRE
+			{
+				43, //firstframe
+				(65-43), //numFrames
+				0, //loopFrames
+				40, //frameLerp
+				40, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_ALT_FIRE
+			{
+				0, //firstframe
+				0, //numFrames
+				0, //loopFrames
+				0, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_RELOAD
+			{
+				65, //firstframe
+				(96-65), //numFrames
+				0, //loopFrames
+				40, //frameLerp
+				40, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_SPECIAL
+			{
+				0, //firstframe
+				0, //numFrames
+				0, //loopFrames
+				0, //frameLerp
+				0, //initialLerp
+				0, //reversed
+				0 //flipflop
+			},
+			// WP_ANIM_SPECIAL2
+			{
+				69, //firstframe
+				(96-69), //numFrames
+				0, //loopFrames
+				40, //frameLerp
+				40, //initialLerp
+				0, //reversed
+				0 //flipflop
+			}
+		},
+		90.0f, //spread
+		52.0f, //damage
+		1250, //range
+		20, //addTime
+		0, //count
+		7, //clipAmmo
+		WP_CART_CLIP, //clip
+		12, //maxAmmo
+
+		"models/weapons2/spencer/v_spencer.md3", //v_model
+		0, //v_barrel
+		"sound/weapons/winch66_",  //snd_fire
+		"sound/weapons/rifle_reload1.wav", //snd_reload
+
+		"Spencer Carbine", //name
+		"models/weapons2/spencer/", //path
+		WPS_GUN
+	},
 	/*
 	=============
 	WP_SHARPS
@@ -2104,11 +2318,56 @@ gitem_t	bg_itemlist[] =
 /* sounds */ ""
 	},
 
+	// Added after 1.1. New items go here, at the end: an item's index is its model index, which
+	// the bot item files of 1.1 name by number, and the shop lists a category in this order, so
+	// the buy keys of the older items stay as they were.
+
+/*QUAKED weapon_vancleef (.3 .3 1) (-16 -16 -16) (16 16 16) suspended
+*/
+	{
+		"weapon_vancleef",
+		"sound/misc/w_pickup.wav",
+        { "models/weapons2/vancleef/e_vancleef.md3",
+		NULL, NULL, NULL } ,
+/* icon */		"hud/weapons/vancleef",
+		3,
+/* pickup */	"Van Cleef Special",
+		6,
+		IT_WEAPON,
+		WP_VANCLEEF,
+		30,
+		WS_PISTOL,
+/* precache */ "",
+/* sounds */ ""
+	},
+
+/*QUAKED weapon_spencer (.3 .3 1) (-16 -16 -16) (16 16 16) suspended
+*/
+	{
+		"weapon_spencer",
+		"sound/misc/w_pickup.wav",
+        { "models/weapons2/spencer/e_spencer.md3",
+		NULL, NULL, NULL },
+/* icon */		"hud/weapons/spencer",
+		3,
+/* pickup */	"Spencer Carbine",
+		7,
+		IT_WEAPON,
+		WP_SPENCER,
+		35,
+		WS_RIFLE,
+/* precache */ "",
+/* sounds */ ""
+	},
+
 	// end of list marker
 	{NULL}
 };
 
 int		bg_numItems = ARRAY_LEN( bg_itemlist ) - 1;
+
+static_assert( WP_SHARPS_CLIP < MAX_WEAPONS, "playerState_t.ammo holds the clips" );
+static_assert( WP_MOLOTOV < 16, "STAT_WEAPONS goes over the net as 16 bits" );
 
 
 /*
@@ -2755,7 +3014,9 @@ void BG_PlayerStateToEntityState( playerState_t *ps, entityState_t *s, qboolean 
 		}
 	}
 	s->time = ps->powerups[PW_BURNBIT];
-	s->time2 = ps->stats[STAT_WEAPONS];
+	// stats go over the net as signed 16 bits: WP_MOLOTOV is bit 15, and a client that reads the
+	// value back gets bits 16 to 31 set as well, WP_AKIMBO among them
+	s->time2 = ps->stats[STAT_WEAPONS] & 0xFFFF;
 	s->frame = ps->weapon2;
 
 	s->loopSound = ps->loopSound;
@@ -2864,7 +3125,9 @@ void BG_PlayerStateToEntityStateExtraPolate( playerState_t *ps, entityState_t *s
 		}
 	}
 	s->time = ps->powerups[PW_BURNBIT];
-	s->time2 = ps->stats[STAT_WEAPONS];
+	// stats go over the net as signed 16 bits: WP_MOLOTOV is bit 15, and a client that reads the
+	// value back gets bits 16 to 31 set as well, WP_AKIMBO among them
+	s->time2 = ps->stats[STAT_WEAPONS] & 0xFFFF;
 	s->frame = ps->weapon2;
 
 	s->loopSound = ps->loopSound;
@@ -3285,6 +3548,8 @@ NetcodeTable	playerStateFields =
 { PSF(ammo[18]), -16, 0 },
 { PSF(ammo[19]), -16, 0 },
 { PSF(ammo[20]), -16, 0 },
+{ PSF(ammo[21]), -16, 0 },
+{ PSF(ammo[22]), -16, 0 },
 { PSF(weapon2), -16, 0 }, // next 4 were part of ammo...
 { PSF(weapon2state), -16, 0 },
 { PSF(weapon2Time), -16, 0 },
