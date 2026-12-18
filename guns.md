@@ -58,7 +58,7 @@ The weapon's spread value is multiplied by:
 |---|---:|---|
 | Any movement key held | × 1.4 | Holding the key counts, even into a wall |
 | Crouch key held | × 0.65 | Crouch-walking gives 1.4 × 0.65 = 0.91 |
-| Jumping | × 5 | In practice it hardly ever applies, see below |
+| In the air (not swimming or on a ladder) | × 5 | Until 2026 it hardly ever applied, see below |
 | Every mode except duel | × 0.8 × 0.55 = 0.44 | Bullet guns only |
 | Duel, every pistol except the Peacemaker | × 0.8 | The Peacemaker keeps 1.0 and loses 10% damage |
 | Pistol alt-fire (fanning) | × 3 | Single pistol only |
@@ -66,18 +66,18 @@ The weapon's spread value is multiplied by:
 | Sharps, scope fitted, not zoomed | × 2 | |
 | Duel, right after the draw | + 2000 | Full until 1.5 s after the draw, down to + 667 at 4.5 s, then 0 |
 
-Two side effects of this code matter for balance:
+Two side effects of this code matter for balance, and a third one is fixed:
 
 - **Shotguns skip every modifier above.** `weapon_supershotgun_fire()` reads
   the table's spread value directly. Movement and crouching have no effect,
   and neither does the game mode: bullet guns are made 2.3× tighter
   (× 0.44) in all non-duel modes, shotguns are not.
-- **The ×5 jump penalty almost never reaches a shot.** It needs
+- **The ×5 jump penalty almost never reached a shot in 1.1.** It needed
   `weaponstate == WEAPON_JUMPING`, but `PM_WeaponAction()` sets the state to
   `WEAPON_FIRING` in the same frame as the shot, before `g_active.cpp`
-  computes the movement state. The one exception is the left gun of a dual
-  pair, because it changes only `weapon2state`. So when jumping with dual
-  pistols, the right gun shoots straight and the left one sprays.
+  computes the movement state. The one exception was the left gun of a dual
+  pair, because it changes only `weapon2state`. Now every shot fired in the
+  air gets the penalty, from either gun. Shotguns still skip it.
 
 ### Distance: range barely matters for damage
 
@@ -180,7 +180,7 @@ reserve.
 - Reload: reload + attack reloads the right gun, reload + alt-attack the
   left. The other gun is holstered meanwhile, which takes 360 ms to put away
   and 720 ms to draw again.
-- The jump penalty reaches only the left gun, as described above.
+- In the air both guns get the jump penalty. In 1.1 only the left one did.
 
 Everyone starts with a Remington58 and $20 (duel: Remington58 and $20 too).
 So dual Remington58s are one $15 purchase away from the start, and dual

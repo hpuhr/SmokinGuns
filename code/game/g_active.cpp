@@ -1268,7 +1268,11 @@ void ClientThink_real( gentity_t *ent ) {
 	if(ucmd->forwardmove || ucmd->rightmove)
 		client->movestate |= MS_WALK;
 
-	if(client->ps.weaponstate == WEAPON_JUMPING)
+	// in the air, but not swimming or on a ladder: the jump weapon state
+	// would miss every shot fired, as firing ends that state
+	int legsAnim = client->ps.legsAnim & ~ANIM_TOGGLEBIT;
+	if(client->ps.groundEntityNum == ENTITYNUM_NONE && ent->waterlevel < 2
+		&& legsAnim != BOTH_LADDER && legsAnim != BOTH_LADDER_STAND)
 		client->movestate |= MS_JUMP;
 	else if( ucmd->upmove < 0)
 		client->movestate |= MS_CROUCHED;
