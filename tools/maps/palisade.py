@@ -105,6 +105,33 @@ def log_mesh(c, along, r, z0, z1, tip, sides, u0, u1, u2, vscale, voff, lean):
     return np.array(V), np.array(F), np.array(UV), np.array(N)
 
 
+def max_gap(logs, sides, dia):
+    """the widest opening between neighbouring logs, at the bottom, middle and top of their overlap
+    (negative: they overlap everywhere); each log against its two nearest"""
+    C = np.array([lg[0] for lg in logs])
+    worst, gaps = (-1e9, None), []
+    for i, (c, t, r, along, z0, z1) in enumerate(logs):
+        side = np.array([-along[1], along[0]])
+        ds = [np.cos(th) * along + np.sin(th) * side for th in 2 * np.pi * np.arange(sides) / sides]
+        for j in np.argsort(np.linalg.norm(C - c, axis=1))[1:3]:
+            if np.linalg.norm(C[j] - c) > 2 * dia or \
+                    (np.linalg.norm(C - (c + C[j]) / 2, axis=1) < 0.4 * np.linalg.norm(C[j] - c)).any():
+                continue  # too far, or another log stands between them (wall ends at gates)
+            c2, t2, r2, along2, z02, z12 = logs[j]
+            side2 = np.array([-along2[1], along2[0]])
+            ds2 = [np.cos(th) * along2 + np.sin(th) * side2 for th in 2 * np.pi * np.arange(sides) / sides]
+            for z in np.linspace(max(z0, z02), min(z1, z12), 5):
+                p1 = c + (t - c) * (z - z0) / (z1 - z0)
+                p2 = c2 + (t2 - c2) * (z - z02) / (z12 - z02)
+                u = (p2 - p1) / np.linalg.norm(p2 - p1)
+                gap = np.linalg.norm(p2 - p1) - r * max(d @ u for d in ds) - r2 * max(-d @ u for d in ds2)
+                if gap > 0.05:
+                    gaps.append((round(float(gap), 1), [round(float(x)) for x in (*c, z)]))
+                if gap > worst[0]:
+                    worst = (float(gap), [round(float(x)) for x in (*c, z)])
+    return worst, sorted(gaps, reverse=True)[:20]
+
+
 def main():
     cfg = json.load(open(sys.argv[1]))
     out = Path(cfg["out"])
@@ -118,7 +145,7 @@ def main():
     vscale = Ht * ts  # units per texture repeat, vertically
     dia, sides = cfg["diameter"], cfg["sides"]
 
-    centres = []
+    centres, logs = [], []
     allV, allF, allUV, allN = [], [], [], []
     nv = 0
     for a, b, half, z0, z1, _ in segments(text, cfg["wall"]):
@@ -130,7 +157,8 @@ def main():
             if any(np.linalg.norm(c - q) < dia * 0.8 for q in centres):
                 continue  # corners: the other wall has a log here
             centres.append(c)
-            r = dia / 2 * rng.uniform(1.04, 1.16)  # a little overlap: no light between logs
+            # a little overlap: no light between logs, also where the wall's spacing comes out wider
+            r = max(dia / 2 * rng.uniform(1.04, 1.16), 0.58 * length / n)
             g = ground(fields, c)
             bottom = (g if g is not None else z0) - 10
             top = cfg["top"] + rng.uniform(-5, 4)
@@ -139,14 +167,16 @@ def main():
             g0, g1, g2 = gaps[k], gaps[(k + 1) % len(gaps)], gaps[(k + 2) % len(gaps)]
             g1 += W if g1 < g0 else 0
             g2 += W if g2 < g1 else 0
-            lean = rng.normal(0, 0.8, 2)
+            # lean in and out of the wall; along it only a little, so neighbours don't part at the top
+            lean = np.array([-along[1], along[0]]) * rng.normal(0, 0.7) + along * rng.normal(0, 0.15)
             V, F, UV, N = log_mesh(c, along, r, bottom, top, tip, sides, g0 / W, g1 / W, g2 / W,
                                    vscale, rng.uniform(0, vscale), lean)
+            logs.append((c, c + lean, r, along, bottom, top))
             allV.append(V); allF.append(F + nv); allUV.append(UV); allN.append(N)
             nv += len(V)
     V, F, UV, N = (np.concatenate(x) for x in (allV, allF, allUV, allN))
     tris = write_obj(out / "palisade.obj", V, F, "palisade", UV, N)
-    report = {"logs": len(centres), "tris": tris}
+    report = {"logs": len(centres), "tris": tris, "max_gap": max_gap(logs, sides, dia)}
     (out / "palisade.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report))
 

@@ -216,16 +216,19 @@ def build_solid_mesh(bm_mod, solid, seen, occ, min_edge, width):
                         offset_type="OFFSET", segments=1, profile=0.5, affect="EDGES", clamp_overlap=True)
     bm.normal_update()
     normals = np.array([f[0] for f in solid.faces])
+    seen_idx = np.array(sorted(seen_set))
     out = []
     for f in bm.faces:
         fn = np.array(f.normal)
-        k = int(np.argmax(normals @ fn))  # the original face it continues (bevel faces: the nearest)
-        if f.material_index in seen_set:
-            k = f.material_index
-        elif k not in seen_set:
-            continue
-        if f.material_index not in seen_set and len(f.verts) > 2 and np.max(normals @ fn) > 0.999:
-            continue  # an unseen original face
+        if np.max(normals @ fn) > 0.999:
+            k = int(np.argmax(normals @ fn))  # an original face
+            if k not in seen_set:
+                continue
+        else:
+            # a bevel face: the texture of the seen face nearest in direction. bmesh gives bevel faces the
+            # material of any face at the corner, often an end face whose projection runs along the
+            # bevel, which smears one texel column over it.
+            k = int(seen_idx[np.argmax(normals[seen_idx] @ fn)])
         poly = np.array([v.co[:] for v in f.verts])
         area = 0.5 * np.linalg.norm(sum(np.cross(poly[q] - poly[0], poly[q + 1] - poly[0])
                                         for q in range(1, len(poly) - 1)))
