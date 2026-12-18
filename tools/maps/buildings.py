@@ -567,22 +567,23 @@ def crate_boards(solid, i, counts, size, layout):
     def side_tex(m):  # a board's sides carry its top's texture, projected along the face normal (proj)
         return shader, solid.tex[i]
 
-    P, R, B = layout["post"], layout["rail"], layout["brace_width"]
-    (a0, b0), (a1, b1) = layout["brace"]
+    P, R = layout["post"], layout["rail"]
     rect = lambda u0, v0, u1, v1: [(u0, v0), (u1, v0), (u1, v1), (u0, v1)]
     parts = [(rect(0, 0, P, 1), 1.0), (rect(1 - P, 0, 1, 1), 1.0),
              (rect(P, 0, 1 - P, R), 1.0), (rect(P, 1 - R, 1 - P, 1), 1.0)]
-    # the brace: a band along its line, its ends tucked under the frame (it stands out a little less)
-    t = np.array([a1 - a0, b1 - b0]) / np.hypot(a1 - a0, b1 - b0)
-    q = np.array([-t[1], t[0]]) * B / 2
-    band = [np.array([a0, b0]) - 0.2 * t + q, np.array([a1, b1]) + 0.2 * t + q,
-            np.array([a1, b1]) + 0.2 * t - q, np.array([a0, b0]) - 0.2 * t - q]
-    # (clip_half keeps the left of a -> b): u > P/2, u < 1 - P/2, v > R/2, v < 1 - R/2
-    for a, b in (((P / 2, 1), (P / 2, 0)), ((1 - P / 2, 0), (1 - P / 2, 1)),
-                 ((0, R / 2), (1, R / 2)), ((1, 1 - R / 2), (0, 1 - R / 2))):
-        if len(band) >= 3:
-            band = clip_half(band, np.array(a, float), np.array(b, float))
-    parts.append(([tuple(p) for p in band], 0.75))
+    if layout.get("brace"):  # (a frame without one: crate3)
+        (a0, b0), (a1, b1), B = *layout["brace"], layout["brace_width"]
+        # the brace: a band along its line, its ends tucked under the frame (it stands out a little less)
+        t = np.array([a1 - a0, b1 - b0]) / np.hypot(a1 - a0, b1 - b0)
+        q = np.array([-t[1], t[0]]) * B / 2
+        band = [np.array([a0, b0]) - 0.2 * t + q, np.array([a1, b1]) + 0.2 * t + q,
+                np.array([a1, b1]) + 0.2 * t - q, np.array([a0, b0]) - 0.2 * t - q]
+        # (clip_half keeps the left of a -> b): u > P/2, u < 1 - P/2, v > R/2, v < 1 - R/2
+        for a, b in (((P / 2, 1), (P / 2, 0)), ((1 - P / 2, 0), (1 - P / 2, 1)),
+                     ((0, R / 2), (1, R / 2)), ((1, 1 - R / 2), (0, 1 - R / 2))):
+            if len(band) >= 3:
+                band = clip_half(band, np.array(a, float), np.array(b, float))
+        parts.append(([tuple(p) for p in band], 0.75))
     out = []
     for ts in range(counts[0]):
         for tt in range(counts[1]):
@@ -711,8 +712,9 @@ def main():
             if id(s) in fits:
                 for i in seen:
                     if fits[id(s)].get(i):
-                        boards += crate_boards(s, i, fits[id(s)][i][0], shaders.size(s.faces[i][2]),
-                                               crates["layout"])
+                        # a shader's own layout (crates["layouts"]), else the common one
+                        layout = crates.get("layouts", {}).get(s.faces[i][2], crates["layout"])
+                        boards += crate_boards(s, i, fits[id(s)][i][0], shaders.size(s.faces[i][2]), layout)
                         min_edge = 1e9  # the boards cover its edges
             parts, ne = build_solid_mesh(None, s, seen, occ, min_edge, bevel_width(s))
             report["bevelled_edges"] += ne
