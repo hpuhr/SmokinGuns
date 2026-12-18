@@ -24,6 +24,7 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import sgbsp  # noqa: E402
 import ladder_aas  # noqa: E402
+import lightcheck  # noqa: E402
 
 RADIANT = Path.home() / "tools/netradiant/x/squashfs-root/usr/bin"
 Q3MAP2 = os.environ.get("Q3MAP2", str(RADIANT / "q3map2"))
@@ -144,6 +145,11 @@ def main():
     if "light" in todo:
         shutil.rmtree(maps / name, ignore_errors=True)
         run([Q3MAP2, *FS, *(LIGHT_FAST if a.fast else LIGHT), mapfile], work / "light.log")
+        # q3map2 lights some maps unlike their 1.1 (dm_newtown: sky shader suns changed after 1.1's
+        # compile): compare the light per facing with 1.1's (lightcheck.py) and warn
+        with open(work / "light.log", "a") as log:
+            lightcheck.check(maps / f"{name}.bsp", maps / name, (orig / f"{name}.bsp").read_bytes(),
+                             report=lambda s: (print(s), log.write(s + "\n")))
 
     if "tex" in todo:
         bsp = sgbsp.Bsp.load(maps / f"{name}.bsp")
