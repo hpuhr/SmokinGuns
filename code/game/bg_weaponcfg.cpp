@@ -68,6 +68,7 @@ enum : unsigned {
 	K_PELLETS  = 1 << 2,
 	K_MAGAZINE = 1 << 3,
 	K_ALT      = 1 << 4,	// altInterval
+	K_DUEL     = 1 << 5,	// duelSpread, duelDamage; shotguns ignore all spread factors
 };
 
 struct WeaponSection {
@@ -78,16 +79,16 @@ struct WeaponSection {
 
 const WeaponSection weaponSections[] = {
 	{ WP_KNIFE,           "knife",        K_DAMAGE | K_ALT },
-	{ WP_REM58,           "remington58",  K_DAMAGE | K_GUN | K_MAGAZINE | K_ALT },
-	{ WP_SCHOFIELD,       "schofield",    K_DAMAGE | K_GUN | K_MAGAZINE | K_ALT },
-	{ WP_PEACEMAKER,      "peacemaker",   K_DAMAGE | K_GUN | K_MAGAZINE | K_ALT },
-	{ WP_WINCHESTER66,    "winchester66", K_DAMAGE | K_GUN | K_MAGAZINE },
-	{ WP_LIGHTNING,       "lightning",    K_DAMAGE | K_GUN | K_MAGAZINE },
-	{ WP_SHARPS,          "sharps",       K_DAMAGE | K_GUN | K_MAGAZINE },
+	{ WP_REM58,           "remington58",  K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ALT },
+	{ WP_SCHOFIELD,       "schofield",    K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ALT },
+	{ WP_PEACEMAKER,      "peacemaker",   K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ALT },
+	{ WP_WINCHESTER66,    "winchester66", K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
+	{ WP_LIGHTNING,       "lightning",    K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
+	{ WP_SHARPS,          "sharps",       K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
 	{ WP_REMINGTON_GAUGE, "remington12",  K_DAMAGE | K_GUN | K_PELLETS | K_MAGAZINE | K_ALT },
 	{ WP_SAWEDOFF,        "sawedoff",     K_DAMAGE | K_GUN | K_PELLETS | K_MAGAZINE | K_ALT },
 	{ WP_WINCH97,         "winchester97", K_DAMAGE | K_GUN | K_PELLETS | K_MAGAZINE },
-	{ WP_GATLING,         "gatling",      K_DAMAGE | K_GUN | K_MAGAZINE },
+	{ WP_GATLING,         "gatling",      K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
 	{ WP_DYNAMITE,        "dynamite",     0 },
 	{ WP_MOLOTOV,         "molotov",      0 },
 };
@@ -183,6 +184,10 @@ std::vector<Section> Sections() {
 			s.values.push_back( { "range", &w.range, nullptr } );
 			s.values.push_back( { "spread", nullptr, &w.spread } );
 		}
+		if ( ws.keys & K_DUEL ) {
+			s.values.push_back( { "duelSpread", nullptr, &w.duelSpread } );
+			s.values.push_back( { "duelDamage", nullptr, &w.duelDamage } );
+		}
 		if ( ws.keys & K_PELLETS ) {
 			s.values.push_back( { "pellets", &w.count, nullptr } );
 		}
@@ -250,9 +255,11 @@ std::vector<double> builtin;	// the values compiled in, in Sections() order
 std::string FormatFloat( float f ) {
 	// the shortest text that reads back as the same float
 	char buf[32];
-	Com_sprintf( buf, sizeof( buf ), "%g", f );
-	if ( strtof( buf, nullptr ) != f ) {
-		Com_sprintf( buf, sizeof( buf ), "%.9g", f );
+	for ( int digits = 6; digits <= 9; digits++ ) {
+		Com_sprintf( buf, sizeof( buf ), "%.*g", digits, f );
+		if ( strtof( buf, nullptr ) == f ) {
+			break;
+		}
 	}
 	return buf;
 }
@@ -281,6 +288,21 @@ void BG_InitWeaponConfig( void ) {
 		}
 		wp.altInterval = AnimLength( wp.animations[WP_ANIM_ALT_FIRE] );
 	}
+
+	// 1.1 scaled the spread of bullet guns by 0.8 * 0.55 in every mode but duel, and by 0.8 in
+	// duel, except the Peacemaker: full spread and 0.9 damage. The built-in spread has the first
+	// factor applied; these give duel the same values as before.
+	for ( int w = WP_NONE; w < WP_NUM_WEAPONS; w++ ) {
+		bg_weaponlist[w].duelSpread = 1.0f;
+		bg_weaponlist[w].duelDamage = 1.0f;
+	}
+	for ( const WeaponSection &ws : weaponSections ) {
+		if ( ws.keys & K_DUEL ) {
+			bg_weaponlist[ws.weapon].duelSpread = 1.8181818f;	// 0.8 / ( 0.8 * 0.55 ) = 20 / 11
+		}
+	}
+	bg_weaponlist[WP_PEACEMAKER].duelSpread = 2.2727273f;	// 1 / ( 0.8 * 0.55 ) = 25 / 11
+	bg_weaponlist[WP_PEACEMAKER].duelDamage = 0.9f;
 
 	for ( const Section &s : Sections() ) {
 		for ( const Value &v : s.values ) {

@@ -1297,20 +1297,10 @@ void FireWeapon( gentity_t *ent, qboolean altfire, int weapon ) {
 		spread *= bg_balance.jumpSpread;
 	}
 
-	// adjust spread/damage for gametypes
+	// the weapons file gives duel its own factors
 	if(g_gametype.integer == GT_DUEL){
-		if(weapon != WP_PEACEMAKER)
-			spread *= 0.8f;
-		if(weapon == WP_PEACEMAKER)
-			damage *= 0.9f;
-	} else if(weapon != WP_NONE){
-		gitem_t *item = BG_FindItemForWeapon((weapon_t)weapon);
-
-		spread *= 0.8f;
-
-		if(item->weapon_sort != WS_SHOTGUN){
-			spread *= 0.55f;
-		}
+		spread *= bg_weaponlist[weapon].duelSpread;
+		damage *= bg_weaponlist[weapon].duelDamage;
 	}
 
 	// if playing duel, change accuracy at the beginning of the round

@@ -1060,6 +1060,9 @@ typedef struct wpinfo_s {
 	// set by BG_InitWeaponConfig: ms between two shots, primary and alternative fire
 	int		fireInterval;
 	int		altInterval;
+	// factors on spread and damage in duel
+	float	duelSpread;
+	float	duelDamage;
 } wpinfo_t;
 
 // Balance values that are not per weapon, set by the weapons file

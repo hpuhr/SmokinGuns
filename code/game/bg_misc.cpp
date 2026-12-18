@@ -344,7 +344,7 @@ wpinfo_t bg_weaponlist[] =
 				0 //flipflop
 			}
 		},
-		300.0f, //spread
+		132.0f, //spread
 		23.0f, //damage
 		600, //range
 		-6*30, //addTime
@@ -451,7 +451,7 @@ wpinfo_t bg_weaponlist[] =
 				0 //flipflop
 			}
 		},
-		350.0f, //spread
+		154.0f, //spread
 		30.0f, //damage
 		600, //range
 		-7*30, //addTime
@@ -558,7 +558,7 @@ wpinfo_t bg_weaponlist[] =
 				0 //flipflop
 			}
 		},
-		300.0f, //spread
+		132.0f, //spread
 		38.0f, //damage
 		750, //range
 		-6*30, //addTime
@@ -665,7 +665,7 @@ wpinfo_t bg_weaponlist[] =
 				0 //flipflop
 			}
 		},
-		250.0f, //spread
+		110.0f, //spread
 		44.0f, //damage
 		1050, //range
 		0, //addTime
@@ -772,7 +772,7 @@ wpinfo_t bg_weaponlist[] =
 				0 //flipflop
 			}
 		},
-		275.0f, //spread
+		121.0f, //spread
 		44.0f, //damage
 		1050, //range
 		0, //addTime
@@ -880,7 +880,7 @@ wpinfo_t bg_weaponlist[] =
 				0 //flipflop
 			},
 		},
-		100, //spread
+		44.0f, //spread
 		65.0f, //damage
 		1500, //range
 		0, //addTime
@@ -1310,7 +1310,7 @@ wpinfo_t bg_weaponlist[] =
 				0 //flipflop
 			}
 		},
-		125, //spread
+		55.0f, //spread
 		44, //damage
 		1350, //range
 		200, //addTime

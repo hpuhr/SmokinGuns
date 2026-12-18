@@ -34,7 +34,9 @@ CFG_AMMO = {'bullets': 'WP_BULLETS_CLIP', 'cartridges': 'WP_CART_CLIP',
 # the "key" of a weapon section and the field of bg_weaponlist it sets
 CFG_FIELDS = {'price': 'price', 'damage': 'damage', 'range': 'range', 'spread': 'spread',
               'pellets': 'count', 'magazine': 'clipAmmo', 'fireInterval': 'fireInterval',
-              'altInterval': 'altInterval'}
+              'altInterval': 'altInterval', 'duelSpread': 'duelSpread',
+              'duelDamage': 'duelDamage'}
+FLOAT_KEYS = ('damage', 'spread', 'duelSpread', 'duelDamage')
 G = {}                   # the global section of the weapons file
 
 ANIMS = ['CHANGE', 'DROP', 'IDLE', 'FIRE', 'ALT_FIRE', 'RELOAD', 'SPECIAL', 'SPECIAL2']
@@ -88,7 +90,7 @@ def apply_cfg(weapons, path):
         elif kind == 'weapon':
             w = weapons[CFG_WEAPONS[name]]
             for key, v in values.items():
-                w[CFG_FIELDS[key]] = v if key in ('damage', 'spread') else int(v)
+                w[CFG_FIELDS[key]] = v if key in FLOAT_KEYS else int(v)
         elif kind == 'ammo' and name in CFG_AMMO and 'reserve' in values:
             for w in weapons.values():
                 if w['clip'] == CFG_AMMO[name]:
@@ -115,6 +117,7 @@ def parse():
             f[key] = v if key == 'clip' else eval(v.replace('f', ''))
         m = re.search(r'"([^"]+)",\s*(//name)?\s*\n\s*"models/', blk)
         f['name'] = m.group(1) if m else name
+        f['duelSpread'] = f['duelDamage'] = 1.0
         f['anims'] = anims
         weapons[name] = f
     # prices: pickup name, quantity, type, tag, prize
@@ -158,13 +161,9 @@ def per_round(key, w):
     return a['SPECIAL2']['len'] - ROUND_LOADERS[key] * a['RELOAD']['lerp']
 
 
-def mode_factor(key, duel):
-    """FireWeapon: factor on spread by game mode. Shotguns ignore it."""
-    if key in SHOTGUNS:
-        return 1.0
-    if duel:
-        return 1.0 if key == 'WP_PEACEMAKER' else 0.8
-    return 0.8 * 0.55
+def mode_factor(w, duel):
+    """FireWeapon: factor on spread by game mode; shotguns have none."""
+    return w['duelSpread'] if duel else 1.0
 
 
 def cone_deg(spread_eff, shotgun=False):
@@ -247,8 +246,8 @@ def main():
         w = W[key]
         sg = key in SHOTGUNS
         dmg = f"{w['count']} × {w['damage']:g}" if sg else f"{w['damage']:g}"
-        cone_t = cone_deg(w['spread'] * mode_factor(key, False), sg)
-        cone_d = cone_deg(w['spread'] * mode_factor(key, True), sg)
+        cone_t = cone_deg(w['spread'] * mode_factor(w, False), sg)
+        cone_d = cone_deg(w['spread'] * mode_factor(w, True), sg)
         clip = w['clipAmmo']
         reserve = w['maxAmmo']
         res = f"{reserve} ({2 * reserve}) {CLIPS[w['clip']].lower()}"
@@ -334,7 +333,7 @@ def main():
                     exp = share * w['count'] * falloff_pellet(w['damage'], d, w['range'])
                     cells.append(f"{share * 100:.0f}% ({exp:.0f})")
                 else:
-                    s = w['spread'] * mode_factor(key, False) * f
+                    s = w['spread'] * mode_factor(w, False) * f
                     fn = lambda r, s=s: bullet_offsets(s, 1, r)
                     share = hit_share(fn, d, 20000, rng)
                     cells.append(f"{share * 100:.0f}%")
@@ -348,7 +347,7 @@ def main():
     print('|---|' + '---:|' * len(DISTANCES))
     for key in PISTOLS:
         w = W[key]
-        s = w['spread'] * mode_factor(key, True)
+        s = w['spread'] * mode_factor(w, True)
         fn = lambda r, s=s: bullet_offsets(s, 1, r)
         cells = [f"{hit_share(fn, d, 20000, rng) * 100:.0f}%" for d in DISTANCES]
         print(f"| {w['name']} | " + ' | '.join(cells) + ' |')
@@ -391,8 +390,8 @@ def print_fanning(W):
     for key in PISTOLS:
         w = W[key]
         ia, ifan = fire_interval(w), fire_interval(w, True)
-        ct = [cone_deg(w['spread'] * mode_factor(key, False) * f) for f in (1, G['fanSpread'])]
-        cd = [cone_deg(w['spread'] * mode_factor(key, True) * f) for f in (1, G['fanSpread'])]
+        ct = [cone_deg(w['spread'] * mode_factor(w, False) * f) for f in (1, G['fanSpread'])]
+        cd = [cone_deg(w['spread'] * mode_factor(w, True) * f) for f in (1, G['fanSpread'])]
         dps = [w['damage'] / i * 1000 for i in (ia, ifan)]
         print(f"| {w['name']} | {ia} / {ifan} | {ct[0]:.2f} / {ct[1]:.2f} | "
               f"{cd[0]:.2f} / {cd[1]:.2f} | {dps[0]:.0f} / {dps[1]:.0f} |")
@@ -404,7 +403,7 @@ def print_fanning(W):
         w = W[key]
         for mode, duel in (('team', False), ('duel', True)):
             for fire, f in (('aimed', 1), ('fanned', G['fanSpread'])):
-                s = w['spread'] * mode_factor(key, duel) * f
+                s = w['spread'] * mode_factor(w, duel) * f
                 fn = lambda r, s=s: bullet_offsets(s, 1, r)
                 cells = [f"{hit_share(fn, d, 20000, rng) * 100:.0f}%" for d in FAN_DISTANCES]
                 print(f"| {w['name']} | {mode} | {fire} | " + ' | '.join(cells) + ' |')
