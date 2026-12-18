@@ -1,6 +1,6 @@
 #!/bin/sh
 # Run the Smokin' Guns Daemon port from build/sgpx.
-#   ./run-sgpx.sh server [map]   dedicated server (default map br_cobber)
+#   ./run-sgpx.sh server [map] [args]  dedicated server (default map br_cobber)
 #   ./run-sgpx.sh client [args]  graphical client
 #   ./run-sgpx.sh links         only create the pk3 links
 # Links the SG 1.1 pk3 files under the DEPS names into build/sgpx/pkg (rerunnable),
@@ -36,11 +36,14 @@ done
 
 COMMON="-homepath $BUILD/home -set server.private 1 -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set vm.sgame.type 3 -set vm.cgame.type 3"
 mode=${1:-server}; [ $# -gt 0 ] && shift
-# The HD texture packages in build/hdpkg, such as smokinguns/sghdfort_src.dpkdir, load before the
-# base pak, so their files replace those of 1.1
+# the server's map, before the package arguments go in front of the others
+if [ "$mode" = server ]; then map=${1:-br_cobber}; [ $# -gt 0 ] && shift; fi
+# The HD packages in build/hdpkg, such as smokinguns/sghdfort_src.dpkdir (textures) and
+# sgmapfort_src.dpkdir (a rebuilt map), load before the base pak, so their files replace those of
+# 1.1. The server needs them too: it runs the map's BSP, and its clients must have the same one.
 HD=$REPO/build/hdpkg
 EXTRA=$(for d in "$HD"/smokinguns/*_src.dpkdir; do [ -d "$d" ] && printf 'smokinguns/%s ' "$(basename "$d" _src.dpkdir)"; done; true)
-[ "$mode" = client ] && [ -n "$EXTRA" ] && set -- -pakpath "$HD" -set fs_extrapaks "${EXTRA% }" "$@"
+[ -n "$EXTRA" ] && [ "$mode" != links ] && set -- -pakpath "$HD" -set fs_extrapaks "${EXTRA% }" "$@"
 # A game started from the menus runs on a server without cheats, where the client loads the NaCl
 # cgame of build/nacl and not cgame-native-dll: warn when that one is older
 NEXE=$REPO/build/nacl/cgame-amd64.nexe
@@ -56,7 +59,7 @@ if [ "$mode" = client ] && [ -f "$CONFONT" ]; then
 fi
 case $mode in
   # devmap turns on sv_cheats: Daemon lets a client use the native cgame only on such a server
-  server) exec "$BUILD/daemonded" $COMMON -set bot_minplayers 4 +devmap "${1:-br_cobber}" ;;
+  server) exec "$BUILD/daemonded" $COMMON -set bot_minplayers 4 "$@" +devmap "$map" ;;
   links) exit 0 ;;
   # Daemon loads OpenGL with GLEW through GLX, which fails when SDL picks Wayland
   # F12 issue reports: tools/issue_packer.py turns them into ZIP files in issues/ while the game runs
