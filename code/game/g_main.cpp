@@ -177,6 +177,7 @@ vmCvar_t	br_teamrole;
 vmCvar_t	g_newShotgunPattern;
 vmCvar_t	g_weaponConfig;
 vmCvar_t	g_balanceTest;
+vmCvar_t	g_botLog;
 vmCvar_t	g_roundNoMoveTime;
 
 vmCvar_t	g_startingWeapon;
@@ -223,6 +224,8 @@ static cvarTable_t		gameCvarTable[] = {
 	// read at map start and shows in the server list
 	{ &g_weaponConfig, "g_weaponConfig", "", CVAR_SERVERINFO | CVAR_ARCHIVE, 0, qfalse },
 	{ &g_balanceTest, "g_balanceTest", "0", 0, 0, qfalse },
+	// log bot purchases and what a bot did before it died, for tools/bot_buys.py and bot_deaths.py
+	{ &g_botLog, "g_botLog", "0", 0, 0, qfalse },
 	{ &g_roundNoMoveTime, "g_roundNoMoveTime", "3", CVAR_SERVERINFO | CVAR_ARCHIVE | CVAR_NORESTART, 0, qtrue },
 
 	{ &g_synchronousClients, "g_synchronousClients", "0", CVAR_SYSTEMINFO | GAMELOGIC_CVAR_SHARED, 0, qfalse  },

@@ -88,6 +88,8 @@ float BotFeelingBad(bot_state_t *bs);
 int BotWantsToRetreat(bot_state_t *bs);
 //returns true if the bot wants to chase
 int BotWantsToChase(bot_state_t *bs);
+qboolean BotIsReloading(bot_state_t *bs);
+qboolean BotCoverGoal(bot_state_t *bs, const vec3_t enemyorigin, bot_goal_t *goal);
 //returns true if the bot wants to help
 int BotWantsToHelp(bot_state_t *bs);
 //returns true if the bot can and wants to rocketjump

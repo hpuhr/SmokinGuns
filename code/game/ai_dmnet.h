@@ -42,6 +42,7 @@ void AIEnter_Seek_LTG(bot_state_t *bs, const char *s);
 void AIEnter_Seek_Camp(bot_state_t *bs, const char *s);
 void AIEnter_Battle_Fight(bot_state_t *bs, const char *s);
 void AIEnter_Battle_Chase(bot_state_t *bs, const char *s);
+void AIEnter_Battle_Cover(bot_state_t *bs, const char *s);
 void AIEnter_Battle_Retreat(bot_state_t *bs, const char *s);
 void AIEnter_Battle_NBG(bot_state_t *bs, const char *s);
 int AINode_Intermission(bot_state_t *bs);
@@ -53,6 +54,7 @@ int AINode_Seek_NBG(bot_state_t *bs);
 int AINode_Seek_LTG(bot_state_t *bs);
 int AINode_Battle_Fight(bot_state_t *bs);
 int AINode_Battle_Chase(bot_state_t *bs);
+int AINode_Battle_Cover(bot_state_t *bs);
 int AINode_Battle_Retreat(bot_state_t *bs);
 int AINode_Battle_NBG(bot_state_t *bs);
 

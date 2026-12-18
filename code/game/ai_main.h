@@ -251,6 +251,22 @@ typedef struct bot_state_s
 	int crouchtime;
 	int buytime;
 
+	// g_botLog: what the bot did lately, logged when it dies (level.time of the last time, 0: never)
+	const char *ainodename;							//the AI node it is in, e.g. "battle fight"
+	int act_reload_time;							//reloading
+	int act_buy_time;								//bought something
+	int act_buywait_time;							//waited, with no goal, as if in the buy menu
+	int act_fire_time;								//fired
+	int act_move_time;								//moved
+	int act_enemy_time;								//had an enemy
+	int act_rounds;									//rounds loaded at the last check
+	int act_cover_time;								//went for cover to reload
+
+	// cover from the enemy while reloading, see BotCoverGoal
+	vec3_t cover_point;								//the spot, 0 0 0 if none
+	int cover_time;									//level.time until which it is kept
+	float cover_until;								//FloatTime() the bot stays in cover at most
+
 	int cmdweapon;
 	//
 	int character;									//the bot character

@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "g_local.h"
 
 #include <algorithm>
+#include <string>
 #include <vector>
 
 #include "../botlib/botlib.h"
@@ -73,6 +74,13 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // how far a bot notices and shoots at enemies, about 100 m: a player there is about 19 pixels
 // tall on a 1080p screen with a 90 degree field of view, about as far as humans fight
 #define BOT_SIGHT_RANGE				2900
+// a bot reloads a gun that still has rounds, or buys in deathmatch, only with no enemy nearer than
+// this, about 17 m, and none in sight within BOT_SIGHT_RANGE
+#define BOT_SAFE_RANGE				500
+// an out-of-rounds bot draws the knife on an enemy nearer than this, about 2.5 m, else runs for
+// cover no further than BOT_COVER_TIME of travel (1/100 s) to reload there
+#define BOT_KNIFE_RANGE				72
+#define BOT_COVER_TIME				300
 // a single pistol is fanned (alt fire) only nearer than this, about 8 m; beyond it is aimed
 #define BOT_FAN_RANGE				230
 // ms a fanning bot of attack skill 0 waits after the pistol is ready; less the higher the skill
@@ -521,6 +529,25 @@ int BotSynonymContext(bot_state_t *bs) {
 }
 
 // TheDoctor: adding molotov, dynamite and gatling
+static qboolean BotInSafeSpot(bot_state_t *bs);
+
+/*
+==================
+BotOtherLoadedGun
+
+Another pistol or gun than the one in hand with rounds in it, the best first; 0 if there is none
+==================
+*/
+static int BotOtherLoadedGun(const playerState_t *ps) {
+	for (int i = WP_MOLOTOV; i > 0; i--) {
+		if (!(ps->stats[STAT_WEAPONS] & (1 << i)) || ps->ammo[i] <= 0 || i == ps->weapon)
+			continue;
+		if (bg_weaponlist[i].wp_sort == WPS_PISTOL || bg_weaponlist[i].wp_sort == WPS_GUN)
+			return i;
+	}
+	return 0;
+}
+
 int BotChooseBestWeapon(playerState_t *ps, int oldweapon){
 	int i;
 
@@ -554,7 +581,19 @@ void BotChooseWeapon(bot_state_t *bs) {
 			bs->cur_ps.weaponstate == WEAPON_DROPPING) {
 		bs->cmdweapon = bs->weaponnum;
 	} else {
-		newweaponnum = BotChooseBestWeapon(&bs->cur_ps, bs->weaponnum);
+		// an empty gun (both empty, with two pistols) is not reloaded in the open while another
+		// gun has rounds in it: the bot switches to that one
+		const playerState_t *ps = &bs->cur_ps;
+		const qboolean empty = !ps->ammo[ps->weapon] && !(ps->weapon2 && ps->ammo[ps->weapon2]);
+		const int loaded = empty ? BotOtherLoadedGun(ps) : 0;
+		newweaponnum = loaded && !BotInSafeSpot(bs) ? loaded : BotChooseBestWeapon(&bs->cur_ps, bs->weaponnum);
+		// nothing to shoot with and the enemy at arm's length: the knife
+		if (empty && !loaded && bs->enemy >= 0 && (ps->stats[STAT_WEAPONS] & (1 << WP_KNIFE))) {
+			aas_entityinfo_t entinfo;
+			BotEntityInfo(bs->enemy, &entinfo);
+			if (entinfo.valid && Distance(entinfo.origin, bs->origin) < BOT_KNIFE_RANGE)
+				newweaponnum = WP_KNIFE;
+		}
 		if (bs->weaponnum != newweaponnum) bs->weaponchange_time = FloatTime();
 		bs->weaponnum = newweaponnum;
 		//BotAI_Print(PRT_MESSAGE, "bs->weaponnum = %d\n", bs->weaponnum);
@@ -2339,6 +2378,241 @@ void BotAimAtEnemy(bot_state_t *bs) {
 
 /*
 ==================
+BotInSafeSpot
+
+Whether a bot can reload a gun that still has rounds, or buy, without being caught: no enemy
+being fought, none nearer than BOT_SAFE_RANGE, and none within BOT_SIGHT_RANGE with a clear line
+to the bot, whichever way it looks. A bot in the open with an enemy far across it is not safe.
+==================
+*/
+static qboolean BotInSafeSpot(bot_state_t *bs) {
+	if (bs->enemy >= 0)
+		return qfalse;
+	for (int i = 0; i < level.maxclients; i++) {
+		aas_entityinfo_t entinfo;
+		vec3_t eye;
+		bsp_trace_t trace;
+
+		if (i == bs->client)
+			continue;
+		BotEntityInfo(i, &entinfo);
+		if (!entinfo.valid || EntityIsDead(&entinfo) || !BotIsARealEnemy(bs->client, i))
+			continue;
+		const float dist = Distance(entinfo.origin, bs->eye);
+		if (dist < BOT_SAFE_RANGE)
+			return qfalse;
+		if (dist > BOT_SIGHT_RANGE)
+			continue;
+		VectorCopy(entinfo.origin, eye);
+		eye[2] += DEFAULT_VIEWHEIGHT;
+		BotAI_Trace(&trace, bs->eye, NULL, NULL, eye, bs->client, MASK_SOLID);
+		if (trace.fraction >= 1.0f)
+			return qfalse;
+	}
+	return qtrue;
+}
+
+/*
+==================
+BotTrackActivity
+
+Notes what the bot is doing, for the line g_botLog writes when it dies (BotRecentActivity)
+==================
+*/
+static void BotTrackActivity(bot_state_t *bs) {
+	const playerState_t *ps = &bs->cur_ps;
+	const int rounds = ps->ammo[ps->weapon] + (ps->weapon2 ? ps->ammo[ps->weapon2] : 0);
+
+	if (ps->weaponstate == WEAPON_RELOADING || (ps->weapon2 && ps->weapon2state == WEAPON_RELOADING))
+		bs->act_reload_time = level.time;
+	else if (rounds < bs->act_rounds)
+		bs->act_fire_time = level.time;
+	bs->act_rounds = rounds;
+	if (VectorLength(ps->velocity) > 40)
+		bs->act_move_time = level.time;
+	if (bs->enemy >= 0)
+		bs->act_enemy_time = level.time;
+}
+
+/*
+==================
+BotRecentActivity
+
+For g_botLog, when a bot is killed: "<AI node> <what it did in the last 3 s>", the node with
+underscores for spaces, the rest comma-separated words or "-": reload, buy, buywait (stood with no
+goal after buying), cover (went for cover to reload), fire, still (did not move), enemy (had one),
+target (the killer was its enemy at death), seen (the killer had a clear line to it)
+==================
+*/
+std::string BotRecentActivity(int client, gentity_t *attacker) {
+	bot_state_t *bs = botstates[client];
+	if (!bs || !bs->inuse)
+		return "none -";
+	std::string node = bs->ainodename ? bs->ainodename : "none";
+	for (char &c : node)
+		if (c == ' ')
+			c = '_';
+	const auto recent = [](int t) { return t && level.time - t <= 3000; };
+	std::string what;
+	const auto add = [&what](const char *word) { what += what.empty() ? word : std::string(",") + word; };
+	if (recent(bs->act_reload_time)) add("reload");
+	if (recent(bs->act_buy_time)) add("buy");
+	if (recent(bs->act_buywait_time)) add("buywait");
+	if (recent(bs->act_cover_time)) add("cover");
+	if (recent(bs->act_fire_time)) add("fire");
+	if (!recent(bs->act_move_time)) add("still");
+	if (recent(bs->act_enemy_time)) add("enemy");
+	if (attacker && attacker->client) {
+		if (bs->enemy == attacker->s.number)
+			add("target");
+		vec3_t eye;
+		bsp_trace_t trace;
+		VectorCopy(attacker->r.currentOrigin, eye);
+		eye[2] += attacker->client->ps.viewheight;
+		BotAI_Trace(&trace, bs->eye, NULL, NULL, eye, bs->client, MASK_SOLID);
+		if (trace.fraction >= 1.0f)
+			add("seen");
+	}
+	return node + " " + (what.empty() ? "-" : what);
+}
+
+/*
+==================
+BotIsReloading
+==================
+*/
+qboolean BotIsReloading(bot_state_t *bs) {
+	const playerState_t *ps = &bs->cur_ps;
+	return ps->weaponstate == WEAPON_RELOADING || (ps->weapon2 && ps->weapon2state == WEAPON_RELOADING)
+		? qtrue : qfalse;
+}
+
+/*
+==================
+BotCoverGoal
+
+A bot whose gun (both, with two pistols) is out of rounds, with spare rounds and no other loaded
+gun, and the enemy beyond knife reach, runs for cover to reload: the spot nearest by travel time,
+within BOT_COVER_TIME, that the enemy cannot see. The spot is searched on a ring of points around
+the bot and kept for 2 s. Returns qfalse to fight on as usual.
+==================
+*/
+qboolean BotCoverGoal(bot_state_t *bs, const vec3_t enemyorigin, bot_goal_t *goal) {
+	const playerState_t *ps = &bs->cur_ps;
+	const int weapon = ps->weapon;
+	vec3_t enemyeye;
+
+	if (bg_weaponlist[weapon].clip <= 0 || ps->ammo[weapon] || (ps->weapon2 && ps->ammo[ps->weapon2]))
+		return qfalse;
+	if (!ps->ammo[bg_weaponlist[weapon].clip] && !BotIsReloading(bs))
+		return qfalse;		// nothing left to load
+	if (BotOtherLoadedGun(ps) || Distance(enemyorigin, bs->origin) < BOT_KNIFE_RANGE)
+		return qfalse;
+
+	VectorCopy(enemyorigin, enemyeye);
+	enemyeye[2] += DEFAULT_VIEWHEIGHT;
+
+	if (bs->cover_time < level.time) {
+		int best = 0;
+		vec3_t mins = {-15, -15, MINS_Z}, maxs = {15, 15, 32};
+
+		VectorClear(bs->cover_point);
+		for (int r = 96; r <= 640; r += 96) {
+			for (int a = 0; a < 16; a++) {
+				vec3_t point, down, eye;
+				trace_t tr;
+				bsp_trace_t vis;
+
+				point[0] = bs->origin[0] + r * cos(a * M_PI / 8);
+				point[1] = bs->origin[1] + r * sin(a * M_PI / 8);
+				point[2] = bs->origin[2] + 32;
+				VectorCopy(point, down);
+				down[2] -= 256;
+				trap_Trace(&tr, point, mins, maxs, down, bs->client, MASK_PLAYERSOLID);
+				if (tr.startsolid || tr.allsolid || tr.fraction >= 1.0f)
+					continue;
+				const int area = BotPointAreaNum(tr.endpos);
+				if (!area || !bx.aas.AAS_AreaReachability(area))
+					continue;
+				const int t = bx.aas.AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin, area, bs->tfl);
+				if (!t || t > BOT_COVER_TIME || (best && t >= best))
+					continue;
+				VectorCopy(tr.endpos, eye);
+				eye[2] += DEFAULT_VIEWHEIGHT;
+				BotAI_Trace(&vis, enemyeye, NULL, NULL, eye, ENTITYNUM_NONE, MASK_SOLID);
+				if (vis.fraction >= 1.0f)
+					continue;		// the enemy would see it there
+				best = t;
+				VectorCopy(tr.endpos, bs->cover_point);
+			}
+		}
+		bs->cover_time = level.time + 2000;
+		if (best)
+			bs->act_cover_time = level.time;
+	}
+	if (VectorCompare(bs->cover_point, vec3_origin))
+		return qfalse;
+
+	memset(goal, 0, sizeof(*goal));
+	VectorCopy(bs->cover_point, goal->origin);
+	VectorSet(goal->mins, -8, -8, -8);
+	VectorSet(goal->maxs, 8, 8, 8);
+	goal->areanum = BotPointAreaNum(goal->origin);
+	goal->entitynum = -1;
+	bs->act_cover_time = level.time;
+	return qtrue;
+}
+
+/*
+==================
+BotHasLoadedGun
+
+Whether a bot has a pistol or gun with rounds in it or spare rounds for it
+==================
+*/
+static qboolean BotHasLoadedGun(bot_state_t *bs) {
+	for (int w = WP_KNIFE + 1; w < WP_NUM_WEAPONS; w++) {
+		if (!(bs->cur_ps.stats[STAT_WEAPONS] & (1 << w)))
+			continue;
+		if (bg_weaponlist[w].wp_sort != WPS_PISTOL && bg_weaponlist[w].wp_sort != WPS_GUN)
+			continue;
+		if (bs->cur_ps.ammo[w] > 0 ||
+			(bg_weaponlist[w].clip > 0 && bs->cur_ps.ammo[bg_weaponlist[w].clip] > 0))
+			return qtrue;
+	}
+	return qfalse;
+}
+
+/*
+==================
+BotBuyItem
+
+Asks to buy an item; the server may refuse, see BotBoughtItem
+==================
+*/
+static void BotBuyItem(bot_state_t *bs, const gitem_t *item) {
+	bx.ea.EA_Command(bs->client, va("cg_buy %s", item->classname));
+}
+
+/*
+==================
+BotBoughtItem
+
+Called by the buy command when a bot has bought an item. With g_botLog it writes
+"BotBuy: <client> <item> <safe 0|1>", see tools/bot_buys.py
+==================
+*/
+void BotBoughtItem(int client, const gitem_t *item) {
+	bot_state_t *bs = botstates[client];
+	if (!bs || !bs->inuse)
+		return;
+	bs->act_buy_time = level.time;
+	if (g_botLog.integer)
+		G_LogPrintf("BotBuy: %d %s %d\n", client, item->classname, BotInSafeSpot(bs) ? 1 : 0);
+}
+
+/*
+==================
 BotCheckBuy
 ==================
 */
@@ -2367,9 +2641,10 @@ void BotCheckBuy(bot_state_t *bs){
 			return;
 	}
 
-	// bots try to buy things at anytime in dm
-	//if(g_gametype.integer <= GT_TEAM)
-	//	return;
+	// bots try to buy things at anytime in dm, and stand still a while after: only in a safe
+	// spot, unless they have no gun left to fight with
+	if (g_gametype.integer < GT_RTP && !BotInSafeSpot(bs) && BotHasLoadedGun(bs))
+		return;
 
 	money = bs->cur_ps.stats[STAT_MONEY];
 	bs->flags &= ~BFL_ESCAPE;
@@ -2436,7 +2711,7 @@ void BotCheckBuy(bot_state_t *bs){
 		item = bg_itemlist+mark2;
 
 	if(mark != -1){
-		bx.ea.EA_Command(bs->client, va("cg_buy %s", item->classname));
+		BotBuyItem(bs, item);
 		money -= item->prize;
 		bought = qtrue ;
 	}
@@ -2444,7 +2719,7 @@ void BotCheckBuy(bot_state_t *bs){
 	// now look if we have enough money to buy some ammo
 	if(money >= 5){
 		item = BG_FindItemForAmmo(WP_CART_CLIP);
-		bx.ea.EA_Command(bs->client, va("cg_buy %s", item->classname));
+		BotBuyItem(bs, item);
 		money -= item->prize;
 		bought = qtrue ;
 	}
@@ -2495,7 +2770,7 @@ void BotCheckBuy(bot_state_t *bs){
 		item = bg_itemlist+mark2;
 
 	if(mark != -1 || mark2 != -1){
-		bx.ea.EA_Command(bs->client, va("cg_buy %s", item->classname));
+		BotBuyItem(bs, item);
 		money -= item->prize;
 		bought = qtrue ;
 	}
@@ -2503,7 +2778,7 @@ void BotCheckBuy(bot_state_t *bs){
 	// if we have got some more money now, buy pistol ammo
 	if(money >= 5){
 		item = BG_FindItemForAmmo(WP_BULLETS_CLIP);
-		bx.ea.EA_Command(bs->client, va("cg_buy %s", item->classname));
+		BotBuyItem(bs, item);
 		money -= item->prize;
 		bought = qtrue ;
 	}
@@ -2537,48 +2812,22 @@ void BotCheckReload(bot_state_t *bs, int weapon, int reloadbit) {
 	//if out of ammo, do reload
 	if(!bs->cur_ps.ammo[weapon] && bs->cur_ps.ammo[bg_weaponlist[weapon].clip]){
 
-		// if we have akimbos and one is loaded
-		if(bs->cur_ps.weapon2 && (bs->cur_ps.ammo[bs->cur_ps.weapon] ||
-			bs->cur_ps.ammo[bs->cur_ps.weapon2]))
+		// if we have akimbos and one is loaded, fight on with that one; reload the empty one
+		// below when safe
+		const qboolean otherPistolLoaded = bs->cur_ps.weapon2 && (bs->cur_ps.ammo[bs->cur_ps.weapon] ||
+			bs->cur_ps.ammo[bs->cur_ps.weapon2]) ? qtrue : qfalse;
+		// not in a fight when another gun has rounds in it: BotChooseWeapon switches to it
+		if(!otherPistolLoaded && (!BotOtherLoadedGun(&bs->cur_ps) || BotInSafeSpot(bs))) {
+			bs->flags |= reloadbit;
 			return;
-
-		bs->flags |= reloadbit;
-		/*bs->flags &= ~BFL_RETREAT;
-
-		if(!(bs->flags & BFL_SEEK)){
-			bs->flags |= BFL_RETREAT;
-			AIEnter_Battle_Retreat(bs, "reload: wants to retreat");
-		}*/
-		return;
+		}
 	}
 
-	// if not default ammo and no enemy do reload
+	// a gun with rounds left (or one of two pistols) is reloaded only in a safe spot
 	if(bs->cur_ps.ammo[bg_weaponlist[weapon].clip] &&
 		bs->cur_ps.ammo[weapon] != bg_weaponlist[weapon].clipAmmo &&
-		bs->enemy < 0){
-		int i;
-
-		// go through all clients and look if there's noone in the near environment
-		for(i = 0; i < MAX_CLIENTS; i++){
-			aas_entityinfo_t entinfo;
-
-			if (i == bs->client) continue;
-
-			BotEntityInfo(i, &entinfo);
-			if (!entinfo.valid) continue;
-
-			if( Distance(entinfo.origin, bs->eye) < 500 && BotIsARealEnemy(bs->client, i))
-				return;
-		}
-
+		BotInSafeSpot(bs)){
 		bs->flags |= reloadbit;
-		/*bs->flags &= ~BFL_RETREAT;
-
-		if(!(bs->flags & BFL_SEEK)){
-			bs->flags |= BFL_RETREAT;
-			AIEnter_Battle_Retreat(bs, "reload: wants to retreat");
-		}*/
-		return;
 	}
 }
 
@@ -4273,6 +4522,7 @@ void BotDeathmatchAI(bot_state_t *bs, float thinktime) {
 		BotSniperUpdate(bs);
 		//check for air
 		BotCheckAir(bs);
+		BotTrackActivity(bs);
 		// check if bot should reload
 		BotCheckReload(bs, bs->cur_ps.weapon, BFL_RELOAD);
 		BotCheckReload(bs, bs->cur_ps.weapon2, BFL_RELOAD2);

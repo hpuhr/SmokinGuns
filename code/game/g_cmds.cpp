@@ -2341,6 +2341,9 @@ void Cmd_BuyItem_f( gentity_t *ent, qboolean cgame) {
 		ent->client->ps.ammo[WP_SHARPS_CLIP] = bg_weaponlist[WP_SHARPS].maxAmmo*belt;
 	}
 	ent->client->ps.stats[STAT_MONEY] -= prize;
+	if ( ent->r.svFlags & SVF_BOT ) {
+		BotBoughtItem( ent - g_entities, item );
+	}
 }
 
 

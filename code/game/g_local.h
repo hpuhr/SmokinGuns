@@ -865,6 +865,8 @@ int BotAIShutdown( int restart );
 int BotAILoadMap( int restart );
 int BotAISetupClient(int client, struct bot_settings_s *settings, qboolean restart);
 int BotAIShutdownClient( int client, qboolean restart );
+std::string BotRecentActivity( int client, gentity_t *attacker );
+void BotBoughtItem( int client, const gitem_t *item );
 int BotAIStartFrame( int time );
 void BotHearChat( int client, const char *text );
 void BotTestAAS(vec3_t origin);
@@ -951,6 +953,7 @@ extern	vmCvar_t	g_deathcam;
 extern	vmCvar_t	g_startingWeapon;
 extern	vmCvar_t	g_bulletDamageAlert;
 extern	vmCvar_t	g_balanceTest;
+extern	vmCvar_t	g_botLog;
 
 // shows current version (make sure the game was updated correctly)
 extern	vmCvar_t	g_version;

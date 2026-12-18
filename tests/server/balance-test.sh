@@ -4,8 +4,9 @@
 # One free-for-all server per map, sped up with timescale, at the lowest CPU priority.
 #   tests/server/balance-test.sh <label> [weapons file] [wall seconds per map] [parallel servers]
 # Environment: SKILL (bot skill 1-5, default 4), BOTS (6), TIMESCALE (32), MATCH_MINUTES (5),
-# MAPS, PORT (28100). Each match restarts the same map with the same bots. A map given as
-# map@n is played once more, with its results in <map>-n.
+# MAPS, PORT (28100), BALANCE (1; 0 for plain deathmatch, where bots buy their weapons).
+# Each match restarts the same map with the same bots. A map given as map@n is played once
+# more, with its results in <map>-n.
 # The weapons file is a g_weaponConfig value, e.g. weapons-11.cfg; leave it out or give ""
 # for the shipped configs/weapons.cfg. Results: build/sgpx/balancetest/<label>/<map>/games.log;
 # evaluate with tools/balance_stats.py.
@@ -53,7 +54,7 @@ run_map() {
 	timeout -s INT -k 10 "$SECS" nice -n 19 "$BUILD/daemonded" -homepath "$home" \
 		-set server.private 1 -set net_port "$port" -set fs_legacypaks 1 \
 		-set fs_basepak smokinguns/sgpx -set vm.sgame.type 3 -set g_log games.log \
-		-set g_weaponConfig "$CONFIG" -set g_balanceTest 1 \
+		-set g_weaponConfig "$CONFIG" -set g_balanceTest "${BALANCE:-1}" -set g_botLog 1 \
 		-set bot_minplayers 0 -set g_gametype 0 -set fraglimit 0 \
 		-set timelimit "$MATCH_MINUTES" -set nextmap "map_restart 0" \
 		+devmap "$map" $ADDBOTS +set timescale "$TIMESCALE" > "$home/server.log" 2>&1 < /dev/null

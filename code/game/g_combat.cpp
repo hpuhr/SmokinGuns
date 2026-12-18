@@ -324,8 +324,13 @@ BalanceTestWeapon, BalanceTestIndoors, BalanceTestKill
 
 g_balanceTest: a log line per kill of one player by another, for tools/balance_stats.py:
 BalanceKill: <killer weapon> <victim weapon> <distance> <killer in|out> <victim in|out> <map>
+	<victim reloading 0|1> <victim rounds loaded>
 A weapon is its weapons file name, "2x" first for two pistols, "fan-" first for a fanned
-pistol. Indoors means the sky is not straight above the eyes.
+pistol. Indoors means the sky is not straight above the eyes. The victim's rounds count both
+pistols of a pair.
+g_botLog: a line per bot killed by another player, for tools/bot_deaths.py:
+BotDeath: <victim weapon> <killer weapon> <distance> <victim in|out> <AI node> <last 3 s>
+(see BotRecentActivity)
 ==================
 */
 static std::string BalanceTestWeapon( const gclient_t *client ) {
@@ -356,15 +361,30 @@ static const char *BalanceTestIndoors( gentity_t *ent ) {
 static void BalanceTestKill( gentity_t *self, gentity_t *attacker ) {
 	char mapname[MAX_QPATH];
 
-	if ( !g_balanceTest.integer || !attacker || !attacker->client || attacker == self ) {
+	if ( !( g_balanceTest.integer || g_botLog.integer ) || !attacker || !attacker->client
+		|| attacker == self ) {
 		return;
 	}
 	trap_Cvar_VariableStringBuffer( "mapname", mapname, sizeof( mapname ) );
-	G_LogPrintf( "BalanceKill: %s %s %.0f %s %s %s\n",
+	const playerState_t *ps = &self->client->ps;
+	const bool reloading = ps->weaponstate == WEAPON_RELOADING
+		|| ( ps->weapon2 && ps->weapon2state == WEAPON_RELOADING );
+	const int rounds = ps->ammo[ ps->weapon ] + ( ps->weapon2 ? ps->ammo[ ps->weapon2 ] : 0 );
+	if ( g_botLog.integer && ( self->r.svFlags & SVF_BOT ) ) {
+		G_LogPrintf( "BotDeath: %s %s %.0f %s %s\n", BalanceTestWeapon( self->client ).c_str(),
+			BalanceTestWeapon( attacker->client ).c_str(),
+			Distance( attacker->r.currentOrigin, self->r.currentOrigin ), BalanceTestIndoors( self ),
+			BotRecentActivity( self->s.number, attacker ).c_str() );
+	}
+	if ( !g_balanceTest.integer ) {
+		return;
+	}
+	G_LogPrintf( "BalanceKill: %s %s %.0f %s %s %s %d %d\n",
 		BalanceTestWeapon( attacker->client ).c_str(),
 		BalanceTestWeapon( self->client ).c_str(),
 		Distance( attacker->r.currentOrigin, self->r.currentOrigin ),
-		BalanceTestIndoors( attacker ), BalanceTestIndoors( self ), mapname );
+		BalanceTestIndoors( attacker ), BalanceTestIndoors( self ), mapname,
+		reloading ? 1 : 0, rounds );
 }
 
 void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int meansOfDeath ) {

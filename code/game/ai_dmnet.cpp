@@ -102,6 +102,7 @@ void BotRecordNodeSwitch(bot_state_t *bs, const char *node, const char *str, con
 
 	ClientName(bs->client, netname, sizeof(netname));
 	Com_sprintf(nodeswitch[numnodeswitches], 144, "%s at %2.1f entered %s: %s from %s\n", netname, FloatTime(), node, str, s);
+	bs->ainodename = node;
 #ifdef DEBUG
 	if (0) {
 		BotAI_Print(PRT_MESSAGE, "%s", nodeswitch[numnodeswitches]);
@@ -766,6 +767,7 @@ int BotGetItemLongTermGoal(bot_state_t *bs, int tfl, bot_goal_t *goal) {
 			if(count >= 10){
 				// bot "needs" time to buy something
 				if(bs->buytime > level.time) {
+					bs->act_buywait_time = level.time;
 #ifdef DEBUG
 					BotAI_Print(PRT_MESSAGE, "wait buy %d>%d.", bs->buytime, level.time);
 #endif
@@ -2407,6 +2409,11 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 	}
 	//if the enemy is not visible
 	if (!BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->enemy)) {
+		// reloading: stay out of sight until done
+		if (BotIsReloading(bs)) {
+			AIEnter_Battle_Cover(bs, "battle fight: reloading out of sight");
+			return qfalse;
+		}
 		if (BotWantsToChase(bs)) {
 			AIEnter_Battle_Chase(bs, "battle fight: enemy out of sight");
 			return qfalse;
@@ -2440,9 +2447,15 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 		goal.areanum = BotPointAreaNum(goal.origin);
 //		Com_Printf("goal overrided %f %f %f\n", goal.origin[0], goal.origin[1], goal.origin[2]);
 		bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
-	} else
-		//do attack movements
-		moveresult = BotAttackMove(bs, bs->tfl);
+	} else {
+		bot_goal_t cover;
+		// out of rounds with the enemy beyond knife reach: run for cover and reload there
+		if (BotCoverGoal(bs, entinfo.origin, &cover))
+			bx.ai.BotMoveToGoal(&moveresult, bs->ms, &cover, bs->tfl);
+		else
+			//do attack movements
+			moveresult = BotAttackMove(bs, bs->tfl);
+	}
 
 	//if the movement failed
 	if (moveresult.failure) {
@@ -2458,6 +2471,54 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 	//attack the enemy if possible
 	BotCheckAttack(bs);
 	//if the bot wants to retreat
+	return qtrue;
+}
+
+/*
+==================
+AIEnter_Battle_Cover
+
+A bot that reloads out of the enemy's sight waits there until it is done
+==================
+*/
+void AIEnter_Battle_Cover(bot_state_t *bs, const char *s) {
+	BotRecordNodeSwitch(bs, "battle cover", "", s);
+	bs->cover_until = FloatTime() + 6;
+	bs->ainode = AINode_Battle_Cover;
+}
+
+/*
+==================
+AINode_Battle_Cover
+==================
+*/
+int AINode_Battle_Cover(bot_state_t *bs) {
+	if (BotIsObserver(bs)) {
+		AIEnter_Observer(bs, "battle cover: observer");
+		return qfalse;
+	}
+	if (BotIntermission(bs)) {
+		AIEnter_Intermission(bs, "battle cover: intermission");
+		return qfalse;
+	}
+	if (BotIsDead(bs)) {
+		AIEnter_Respawn(bs, "battle cover: bot dead");
+		return qfalse;
+	}
+	// an enemy in sight: fight it
+	if (BotFindEnemy(bs, -1)) {
+		AIEnter_Battle_Fight(bs, "battle cover: found enemy");
+		return qfalse;
+	}
+	// reloaded, or waited long enough
+	if (!BotIsReloading(bs) || bs->cover_until < FloatTime()) {
+		bs->cover_time = 0;
+		if (bs->enemy >= 0 && BotWantsToChase(bs))
+			AIEnter_Battle_Chase(bs, "battle cover: reloaded");
+		else
+			AIEnter_Seek_LTG(bs, "battle cover: reloaded");
+		return qfalse;
+	}
 	return qtrue;
 }
 
