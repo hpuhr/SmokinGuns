@@ -29,7 +29,10 @@ def read(directory):
             parts = line.split()
             if 'BalanceKill:' not in parts:
                 continue
-            k, v, dist, kin, vin, mapname = parts[parts.index('BalanceKill:') + 1:][:6]
+            fields = parts[parts.index('BalanceKill:') + 1:][:6]
+            if len(fields) < 6:   # a log still being written
+                continue
+            k, v, dist, kin, vin, mapname = fields
             where = 'indoors' if kin == vin == 'in' else 'outdoors' if kin == vin == 'out' else 'mixed'
             kills.append({'killer': k, 'victim': v, 'm': float(dist) * M_PER_U,
                           'where': where, 'map': mapname})
