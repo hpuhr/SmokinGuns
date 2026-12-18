@@ -1977,6 +1977,8 @@ int AINode_Seek_NBG(bot_state_t *bs) {
 	// force the teamgoal
 	if(bs->flags & BFL_SEEK)
 		memcpy(&goal, &bs->teamgoal, sizeof(bot_goal_t));
+	else
+		goal.entitynum = -1;
 
 	//if the bot has no goal
 	if (!bx.ai.BotGetTopGoal(bs->gs, &goal) && !(bs->flags & BFL_SEEK) &&
