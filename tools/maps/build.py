@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Rebuild a Smokin' Guns 1.1 map: decompile its BSP, edit it, compile and light it again with q3map2,
+restore SG's material table and rebuild the bot navigation.
+
+    tools/maps/build.py MAP [--from STAGE] [--to STAGE] [--fast]
+
+Stages: decompile, models, edit, bsp, vis, light, tex, aas, package.
+The work files go to build/maps/MAP/, the result to build/hdpkg/smokinguns/sgmap<name>_src.dpkdir/
+(MAP without its dm_/br_ prefix), which run-sgpx.sh client and tools/render_views.py load.
+
+Per-map steps live in tools/maps/MAP/map.py: models(work) builds the meshes the map gets as
+misc_models (with Blender), edit(text, work) changes the decompiled .map text.
+--fast lights quickly, for looking at shapes; the package is always lit fully otherwise.
+
+Tools: NetRadiant-custom's q3map2 and mbspc (Q3MAP2, MBSPC, default ~/tools/netradiant/...),
+1.1's data in SG11 (default /usr/games/smokinguns).
+"""
+import argparse, importlib.util, os, shutil, subprocess, sys, zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
+sys.path.insert(0, str(HERE))
+import sgbsp  # noqa: E402
+
+RADIANT = Path.home() / "tools/netradiant/x/squashfs-root/usr/bin"
+Q3MAP2 = os.environ.get("Q3MAP2", str(RADIANT / "q3map2"))
+MBSPC = os.environ.get("MBSPC", str(RADIANT / "mbspc"))
+SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
+PAK = SG11 / "smokinguns/sg_pak0.pk3"
+STAGES = ["decompile", "models", "edit", "bsp", "vis", "light", "tex", "aas", "package"]
+
+def fs(work):
+    """Quake 3 rules with SG's data, the compile-only shaders of tools/maps/compile and the models the
+    map's models() step made in WORK/base"""
+    return ["-game", "quake3", "-fs_basepath", str(SG11), "-fs_basepath", str(HERE / "compile"),
+            "-fs_basepath", str(work / "base"), "-fs_game", "smokinguns",
+            "-fs_homepath", str(REPO / "build/maps/.nohome")]
+BSP = ["-bsp", "-meta", "-samplesize", "8"]
+LIGHT = ["-light", "-fast", "-dirty", "-dirtscale", "0.8", "-patchshadows", "-samples", "3",
+         "-samplesize", "8", "-bounce", "8", "-bouncegrid", "-deluxe", "-lightmapsize", "1024",
+         "-external", "-filter"]
+LIGHT_FAST = ["-light", "-faster", "-samplesize", "16", "-deluxe", "-lightmapsize", "1024", "-external"]
+
+
+def run(cmd, log, cwd=None):
+    print("+", " ".join(str(c) for c in cmd), flush=True)
+    with open(log, "w") as f:
+        r = subprocess.run([str(c) for c in cmd], cwd=cwd, stdout=f, stderr=subprocess.STDOUT)
+    if r.returncode:
+        sys.exit(f"failed ({r.returncode}), see {log}")
+    text = Path(log).read_text(errors="replace")
+    for bad in ("LEAKED", "************ ERROR"):
+        if bad in text:
+            sys.exit(f"{bad.strip('* ')} in {log}")
+
+
+def load_map_module(name):
+    path = HERE / name / "map.py"
+    if not path.exists():
+        return None
+    spec = importlib.util.spec_from_file_location(f"map_{name}", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def colour_of(name):
+    """Mean colour of a texture, scaled so its brightest channel is 1, like 1.1's .tex files."""
+    from PIL import Image
+    import io
+    with zipfile.ZipFile(PAK) as z:
+        names = {n.lower(): n for n in z.namelist()}
+        for ext in (".jpg", ".tga"):
+            n = names.get(name.lower() + ext)
+            if n:
+                im = Image.open(io.BytesIO(z.read(n))).convert("RGB").resize((1, 1), Image.BOX)
+                c = im.getpixel((0, 0))
+                m = max(max(c), 1)
+                return tuple(v / m for v in c)
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("map")
+    ap.add_argument("--from", dest="start", choices=STAGES, default=STAGES[0])
+    ap.add_argument("--to", dest="stop", choices=STAGES, default=STAGES[-1])
+    ap.add_argument("--fast", action="store_true")
+    a = ap.parse_args()
+    name = a.map
+    work = REPO / "build/maps" / name
+    orig = work / "orig"
+    maps = work / "maps"
+    mapfile = maps / f"{name}.map"
+    short = name.split("_", 1)[1] if "_" in name else name
+    out = REPO / "build/hdpkg/smokinguns" / f"sgmap{short}_src.dpkdir"
+    mod = load_map_module(name)
+    todo = STAGES[STAGES.index(a.start):STAGES.index(a.stop) + 1]
+    FS = fs(work)
+
+    if "decompile" in todo:
+        shutil.rmtree(orig, ignore_errors=True)
+        orig.mkdir(parents=True)
+        with zipfile.ZipFile(PAK) as z:
+            for ext in ("bsp", "aas", "tex", "ai"):
+                n = f"maps/{name}.{ext}"
+                if n in z.namelist():
+                    (orig / f"{name}.{ext}").write_bytes(z.read(n))
+        maps.mkdir(parents=True, exist_ok=True)
+        shutil.copy(orig / f"{name}.bsp", maps / f"{name}_orig.bsp")
+        run([Q3MAP2, *FS, "-convert", "-format", "map", maps / f"{name}_orig.bsp"], work / "decompile.log")
+        shutil.move(maps / f"{name}_orig_converted.map", work / f"{name}_decompiled.map")
+        (maps / f"{name}_orig.bsp").unlink()
+
+    if "models" in todo and mod and hasattr(mod, "models"):
+        mod.models(work)
+
+    if "edit" in todo:
+        text = (work / f"{name}_decompiled.map").read_text()
+        if mod and hasattr(mod, "edit"):
+            text = mod.edit(text, work)
+        mapfile.write_text(text)
+
+    if "bsp" in todo:
+        run([Q3MAP2, *FS, *BSP, mapfile], work / "bsp.log")
+    if "vis" in todo:
+        run([Q3MAP2, *FS, "-vis", "-saveprt", mapfile], work / "vis.log")
+    if "light" in todo:
+        shutil.rmtree(maps / name, ignore_errors=True)
+        run([Q3MAP2, *FS, *(LIGHT_FAST if a.fast else LIGHT), mapfile], work / "light.log")
+
+    if "tex" in todo:
+        bsp = sgbsp.Bsp.load(maps / f"{name}.bsp")
+        tex = sgbsp.fix_shader_flags(bsp, sgbsp.Bsp.load(orig / f"{name}.bsp"),
+                                     sgbsp.read_tex(orig / f"{name}.tex"), colour_of,
+                                     getattr(mod, "TEX_ALIASES", None))
+        (maps / f"{name}.bsp").write_bytes(bsp.data)
+        (maps / f"{name}.tex").write_text(tex)
+
+    if "aas" in todo:
+        aas = work / "aas"
+        shutil.rmtree(aas, ignore_errors=True)
+        aas.mkdir()
+        run([MBSPC, "-optimize", "-forcesidesvisible", "-threads", "16", "-output", aas,
+             "-bsp2aas", maps / f"{name}.bsp"], work / "aas.log", cwd=aas)
+
+    if "package" in todo:
+        shutil.rmtree(out, ignore_errors=True)
+        (out / "maps").mkdir(parents=True)
+        for f in (maps / f"{name}.bsp", maps / f"{name}.tex", work / "aas" / f"{name}.aas"):
+            shutil.copy(f, out / "maps")
+        if (orig / f"{name}.ai").exists():
+            shutil.copy(orig / f"{name}.ai", out / "maps")
+        if (maps / name).is_dir():
+            shutil.copytree(maps / name, out / "maps" / name)
+        if mod and hasattr(mod, "package"):
+            mod.package(work, out)
+        print("package:", out)
+
+
+main()
