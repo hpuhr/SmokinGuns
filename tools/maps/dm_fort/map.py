@@ -79,7 +79,30 @@ GAME_SHADERS = f"""// tools/maps/dm_fort/map.py: shaders of the rebuilt dm_fort
 		alphaGen vertex
 	}}
 }}
-""" + "".join(plant_shader(n, i) for n, i in PLANTS.items())
+""" + "".join(plant_shader(n, i) for n, i in PLANTS.items()) + """
+textures/joekari_wood/sgmaps_wheel1
+{
+	qer_editorimage textures/joekari_wood/wood_wheel1_trans.tga
+	surfaceparm trans
+	surfaceparm alphashadow
+	surfaceparm nonsolid
+	cull none
+	{
+		diffuseMap textures/joekari_wood/wood_wheel1_trans
+		alphaFunc GE128
+	}
+}
+
+textures/joekari_wood/sgmaps_wheel1_edge
+{
+	qer_editorimage textures/joekari_wood/wood_wheel1_edge.jpg
+	surfaceparm nonsolid
+	cull none
+	{
+		diffuseMap textures/joekari_wood/wood_wheel1_edge
+	}
+}
+"""
 
 # shaders of new surfaces that take another shader's line in maps/dm_fort.tex (material, colour)
 TEX_ALIASES = {CLIP_SHADER: "textures/" + SHADER, GROUND: "textures/" + SHADER}
@@ -90,6 +113,19 @@ PALISADE = {
     "bark": {"shader": "sg_wood1/wood_treebark2", "repeat": 48},
     "cut": {"shader": "sg_wood2/wood_wood28c", "repeat": 62},
     "diameter": 12, "sides": 6, "top": 70, "tip": 16,
+}
+
+# 1.1's cart wheels are flat alpha-tested discs; joekari's painted wheel (12 spokes) becomes a modelled
+# one. Layout measured on wood_wheel1_trans: rim from 0.81 R, hub 0.28 R, spokes 0.09 R wide at these
+# angles (clockwise from the image's x axis); the painted wheel's centre and radius in texture units.
+CARTWHEEL = "sg_metal/metal_cartwheel"
+WHEELS = {
+    "brush_shader": CARTWHEEL,
+    "face_shader": "joekari_wood/sgmaps_wheel1", "edge_shader": "joekari_wood/sgmaps_wheel1_edge",
+    "layout": {"rim": 0.81, "hub": 0.28, "nut": 0.1, "spoke_width": 0.09,
+               "spokes": [12.0, 45.8, 74.2, 106.7, 131.75, 165.8, 192.25, 224.75, 253.2, 284.7, 312.2, 344.1],
+               "tex_centre": [0.5011, 0.502], "tex_radius": 0.503},
+    "width": 0.12, "segments": 40,
 }
 
 # 1.1's textures: sandstone rocks on the dunes players cannot reach; dry plants and grass (PLANTS: 1.1's
@@ -151,8 +187,8 @@ def replace_brushes(text, remove, replace):
 
 
 def base_edit(text, work):
-    """the decompiled map without the terrain prisms and the spike strips, with the walls hidden and what
-    stood on the old ground sunk into the new one"""
+    """the decompiled map without the terrain prisms, the spike strips and the cart-wheel discs, with the
+    walls hidden and what stood on the old ground sunk into the new one"""
     import mapfile
     from palisade import is_wall, on_walls
     from terrain import sink_grounded
@@ -162,20 +198,26 @@ def base_edit(text, work):
     assert len(prisms) == 800, len(prisms)
     spikes = [b for b in brushes if SPIKES in b.shaders]
     assert len(spikes) == 7, len(spikes)
+    wheels = [b for b in brushes if CARTWHEEL in b.shaders]  # replaced by wheels.py's models
+    assert len(wheels) == 21, len(wheels)
+    rims = json.loads((work / "base/smokinguns/models/sgmaps/dm_fort/wheels.json").read_text())["rims"]
+    rims = [b for b in brushes if list(b.span) in rims]  # the wheels' brush rims: solid, unseen
+    assert len(rims) == 18 * 16, len(rims)
     walls = [b for b in brushes if is_wall(b, WALL)]
     assert len(walls) == 10, len(walls)
     caps = [b for b in on_walls(brushes, WALL) if b not in spikes]  # rails on the walls' tops, now in the logs
     assert len(caps) == 7, len(caps)
     hidden = {b.span: hide(b.text, [WALL]) for b in walls}
-    hidden.update({b.span: hide(b.text, {x for x in b.shaders if not x.startswith("common/")}) for b in caps})
+    hidden.update({b.span: hide(b.text, {x for x in b.shaders if not x.startswith("common/")})
+                   for b in caps + rims})
     # every brush, the entities' too (func_breakable crates)
     every = [mapfile.Brush(m.group(0), (m.start(), m.end())) for m in mapfile.BRUSH.finditer(text)]
-    skip = {b.span for b in prisms + spikes + walls + caps}
+    skip = {b.span for b in prisms + spikes + walls + caps + wheels + rims}
     fields = np.load(work / "base/smokinguns/models/sgmaps/dm_fort/terrain_fields.npz")
     sunk = sink_grounded([b for b in every if b.span not in skip], fields)
     print("sunk into the ground:", len(sunk))
     hidden.update(sunk)
-    text = replace_brushes(text, [b.span for b in prisms + spikes], hidden)
+    text = replace_brushes(text, [b.span for b in prisms + spikes + wheels], hidden)
     return text.replace('"message" "Fort - by Lt.Frag"', f'"message" "{MESSAGE}"', 1)
 
 
@@ -186,6 +228,7 @@ def models(work):
     blender(work, "palisade", dict(PALISADE, map=str(src), out=str(out), fields=str(out / "terrain_fields.npz")))
     blender(work, "scatter", dict(SCATTER, fields=str(out / "terrain_fields.npz"), ground=str(out / "terrain.ply"),
                                   out=str(out)))
+    blender(work, "wheels", dict(WHEELS, map=str(src), out=str(out)))
     base = work / "dm_fort_base.map"
     base.write_text(base_edit(src.read_text(), work))
     paks = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fanpak0.pk3")]
@@ -218,7 +261,8 @@ def edit(text, work):
         {"classname": "misc_model", "origin": "0 0 0", "model": "models/sgmaps/dm_fort/terrain_clip.obj",
          "_remap": f"*;{CLIP_SHADER}", "spawnflags": str(2 | 512), "_clipdepth": "32"},
     ]
-    for m in json.loads((out / "palisade.json").read_text())["models"] + bld["models"]:
+    wheels = json.loads((out / "wheels.json").read_text())["models"]
+    for m in json.loads((out / "palisade.json").read_text())["models"] + bld["models"] + wheels:
         ents.append({"classname": "misc_model", "origin": "0 0 0", "model": f"models/sgmaps/dm_fort/{m['model']}",
                      "_remap": f"*;textures/{m['shader']}", "spawnflags": "4", "_castshadows": "1"})
     for m in json.loads((out / "scatter.json").read_text())["models"]:

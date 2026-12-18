@@ -106,7 +106,7 @@ game draws these surfaces with 1.1's shaders.
 
 ## The generators
 
-All four are run by a map's `models()` step with a settings dict, and write OBJ (or PLY) files plus a JSON
+All five are run by a map's `models()` step with a settings dict, and write OBJ (or PLY) files plus a JSON
 report.
 
 **About the OBJ and PLY files:** q3map2 reads both as y-up: `(x, y, z)` becomes Quake `(x, -z, y)`,
@@ -221,6 +221,22 @@ For desert ground made by terrain.py. 1.1 has no rock or plant models, so they a
 The terrain's change is capped with a soft knee (`soft_limit`): a hard clip bent the ground sharply along
 the contour where the change reached the cap.
 
+### wheels.py: flat alpha discs become modelled wheels
+
+1.1's cart wheels are discs two units thick with an alpha-tested wheel texture (`metal_cartwheel`,
+non-solid). On wagons they sit in a ring of 16 brushes that draws the rim.
+
+- Each disc becomes a wheel: rim, 12 spokes, hub and nut, after joekari's painted wheel
+  (`wood_wheel1_trans`). Its fronts carry that texture projected along the axle, alpha-tested to the
+  painted outline; the tread and the sides carry its edge strip (`wood_wheel1_edge`). `layout` gives the
+  painted wheel in units of its outer radius (rim, hub, spoke width, the spokes' angles), measured on the
+  texture. Each wheel is turned by a random angle.
+- A disc in a brush rim takes the rim's radius, width and centre, and the rim's brushes are hidden (solid
+  and unseen, `rims` in `wheels.json`). The discs are deleted.
+- Both shaders are copies in the map's game shader (`cull none`, lightmapped): joekari's own wheel shader
+  is vertex-lit, which comes out black on a misc_model.
+- dm_fort: 21 wheels (18 on wagons), 11,600 triangles.
+
 ## Triangle budget
 
 1.1's maps are tiny for current hardware: dm_fort had 8,300 triangles. Integrated graphics of the last
@@ -236,9 +252,10 @@ compile time; watch those in each build.
 | 1.1 total | 8,300 |
 | terrain (seen, split for the blend) | 18,300 |
 | palisade logs and lintels | 14,300 |
-| buildings with bevels, trim and crate boards | 40,500 |
+| buildings with bevels, trim and crate boards | 36,600 |
 | rocks and plants | 4,500 |
-| new total | ~77,600 (about 9.3x) |
+| wagon wheels | 11,600 |
+| new total | ~85,000 (about 10x) |
 
 ## Doing another map
 
