@@ -93,7 +93,8 @@ def main():
     orig = work / "orig"
     maps = work / "maps"
     mapfile = maps / f"{name}.map"
-    short = name.split("_", 1)[1] if "_" in name else name
+    # Daemon package names may not contain "_" (it separates the version): dm_alamo_2 -> sgmapalamo2
+    short = (name.split("_", 1)[1] if "_" in name else name).replace("_", "")
     out = REPO / "build/hdpkg/smokinguns" / f"sgmap{short}_src.dpkdir"
     mod = load_map_module(name)
     todo = STAGES[STAGES.index(a.start):STAGES.index(a.stop) + 1]
