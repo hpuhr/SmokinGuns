@@ -65,7 +65,9 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define AREACONTENTS_MAXMODELNUM		0xFF
 #define AREACONTENTS_MODELNUM			(AREACONTENTS_MAXMODELNUM << AREACONTENTS_MODELNUMSHIFT)
 
-#define IDEAL_ATTACKDIST			140
+// how far a bot notices and shoots at enemies, about 100 m: a player there is about 19 pixels
+// tall on a 1080p screen with a 90 degree field of view, about as far as humans fight
+#define BOT_SIGHT_RANGE				2900
 
 #define MAX_WAYPOINTS		128
 //
@@ -1182,13 +1184,59 @@ int BotMoveInDir(bot_moveresult_t *moveresult, bot_state_t *bs, vec3_t direction
 
 /*
 ==================
+BotFightingBand
+
+The distances a bot keeps to its enemy with a weapon, in units (about 29 a metre): it moves
+in when further away than *maxdist and backs off when nearer than *mindist. They follow the real
+effective ranges of the guns, so riflemen hold whatever distance the map gives them.
+==================
+*/
+static void BotFightingBand(int weapon, float *mindist, float *maxdist) {
+	switch (weapon) {
+	case WP_KNIFE:
+		*mindist = *maxdist = 30;
+		break;
+	case WP_SAWEDOFF:			// in to about 5 m
+		*mindist = 100;
+		*maxdist = 145;
+		break;
+	case WP_REMINGTON_GAUGE:	// in to about 10 m
+	case WP_WINCH97:
+		*mindist = 200;
+		*maxdist = 290;
+		break;
+	case WP_REM58:				// 10 to 25 m, one pistol or two
+	case WP_SCHOFIELD:
+	case WP_PEACEMAKER:
+		*mindist = 290;
+		*maxdist = 720;
+		break;
+	case WP_WINCHESTER66:		// back off below 30 m, never move in
+	case WP_LIGHTNING:
+	case WP_GATLING:
+		*mindist = 870;
+		*maxdist = 1e9f;
+		break;
+	case WP_SHARPS:				// back off below 50 m, never move in
+		*mindist = 1450;
+		*maxdist = 1e9f;
+		break;
+	default:					// dynamite and molotov: about 3.5 to 6 m
+		*mindist = 100;
+		*maxdist = 180;
+		break;
+	}
+}
+
+/*
+==================
 BotAttackMove
 ==================
 */
 bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 	int movetype, i, attackentity;
 	float attack_skill, jumper, croucher, dist, strafechange_time;
-	float attack_dist, attack_range;
+	float mindist, maxdist;
 	vec3_t forward, backward, sideward, hordir, up = {0, 0, 1};
 	aas_entityinfo_t entinfo;
 	bot_moveresult_t moveresult = {};
@@ -1314,13 +1362,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 
 
 
-	if (bs->cur_ps.weapon == WP_KNIFE) {
-		attack_dist = 30;
-		attack_range = 0;
-	} else {
-		attack_dist = IDEAL_ATTACKDIST;
-		attack_range = 40;
-	}
+	BotFightingBand(bs->cur_ps.weapon, &mindist, &maxdist);
 	//increase the strafe time
 	bs->attackstrafe_time += bs->thinktime;
 	//get the strafe change time
@@ -1351,9 +1393,9 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 		VectorMA(sideward, 1, backward, sideward);
 		VectorNormalize(sideward);
 	} else {
-		if (dist > attack_dist + attack_range || !goback) {
+		if (dist > maxdist || !goback) {
 			VectorAdd(sideward, forward, sideward);
-		} else if (dist < attack_dist - attack_range) {
+		} else if (dist < mindist) {
 			VectorAdd(sideward, backward, sideward);
 		}
 	}
@@ -1367,9 +1409,9 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 		CrossProduct(hordir, up, sideward);
 		//reverse the vector depending on the strafe direction
 		if (bs->flags & BFL_STRAFERIGHT) VectorNegate(sideward, sideward);
-		if (dist > attack_dist + attack_range || !goback) {
+		if (dist > maxdist || !goback) {
 			VectorAdd(sideward, forward, sideward);
-		} else if (dist < attack_dist - attack_range) {
+		} else if (dist < mindist) {
 			VectorAdd(sideward, backward, sideward);
 		}
 		if (BotMoveInDir(&moveresult, bs, sideward, 400, movetype, tfl)) {
@@ -1721,6 +1763,7 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 		if (curenemy >= 0 && squaredist > cursquaredist) continue;
 		//if the bot has no
 		if (squaredist > Square(900.0 + alertness * 4000.0)) continue;
+		if (squaredist > Square(BOT_SIGHT_RANGE)) continue;
 		//if on the same team
 		if (BotSameTeam(bs, i)) continue;
 		//if the bot's health decreased or the enemy is shooting
@@ -2387,6 +2430,8 @@ void BotCheckAttack(bot_state_t *bs) {
 	//
 	//
 	VectorSubtract(bs->aimtarget, bs->eye, dir);
+	if (VectorLengthSquared(dir) > Square(BOT_SIGHT_RANGE))
+		return;
 	//
 	if (bs->weaponnum == WP_KNIFE) {
 		if (VectorLengthSquared(dir) > Square(60)) {
