@@ -1623,6 +1623,13 @@ int AAS_AreaRouteToGoalArea(int areanum, vec3_t origin, int goalareanum, int tra
 		} //end if
 		return qfalse;
 	} //end if
+	// an area outside every cluster has no reachabilities, so there is no route from or to it;
+	// its routing cache would also land in the slot of cluster 1, area 0, as cluster 0 has no
+	// slots, and a later route in cluster 1 would read past the end of that empty cache
+	if (!aasworld.areasettings[areanum].cluster || !aasworld.areasettings[goalareanum].cluster)
+	{
+		return qfalse;
+	} //end if
 	// make sure the routing cache doesn't grow to large
 	while(AvailableMemory() < 1 * 1024 * 1024) {
 		if (!AAS_FreeOldestCache()) break;
