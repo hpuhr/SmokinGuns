@@ -20,6 +20,8 @@ TOOLS = HERE.parent
 BPY = os.environ.get("BPY_PYTHON", str(Path.home() / "tools/stunts_remaster/env/bin/python"))
 SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 NAME = "dm_newtown"
+# 1.1 ships br_newtown as the same bsp byte for byte: build.py packages a copy under that name
+ALIASES = ["br_newtown"]
 GROUND_SHADER = "sg_blend/dirt_to_sand"
 ALPHA_VOLUME = "sg_alphamap/alpha_000"  # 1.1's alphaMod volumes: brown dirt inside
 ROCK = "sg_stone/stone_mc2"
