@@ -18,8 +18,14 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
                  for a blending shader: {"noise": [[wavelength, weight], ...], "slope": weight at a
                  30% slope, "outside": weight in the clipped parts, "bias", "softness",
                  "max_edge", "tol": longer edges are split where the weight along them is not linear
-                 within tol, so it has vertices to vary on}
+                 within tol, so it has vertices to vary on}; with "volumes" ({shader: weight}) 1.1's
+                 alphaMod volume brushes paint the weight ("volume_default" outside them, softened over
+                 "volume_soft" units) and the noise frays its edges ("volume_weight", see blend_field)
     tris, clip_tris   triangle budgets of the visual and the collision mesh
+    brushes      optional "any": the terrain is every brush with an upward face of the shader and only
+                 tool shaders besides (is_ground), not only prisms; the highest top counts where they overlap
+    trim         optional: the mesh ends at the terrain brushes' footprint, diving trim units below it
+                 (for terrain that does not fill its bounding box: ground between hills, hills around a town)
 
 Where a brush that is not terrain stands on the ground (buildings, fences, walls, the sky box) the
 ground keeps its height, blending into the new shape over lock_blend units, so nothing floats or sinks.
@@ -41,8 +47,28 @@ def is_prism(b, shader):
     return len(b.faces) == 5 and any(s == shader and n[2] > 0.05 for n, _, s in b.faces)
 
 
-def rasterize(tris, X, Y):
-    """heights of the triangles (n, 3, 3) on the grid X, Y; NaN outside"""
+def is_ground(b, shader, any_brush=False):
+    """a terrain brush: a GenSurf prism; with any_brush any brush with an upward face of the shader whose
+    other faces have the shader or a tool shader (caulk): quads and hand-made pieces of the same ground"""
+    if not any_brush:
+        return is_prism(b, shader)
+    return any(s == shader and n[2] > 0.05 for n, _, s in b.faces) and \
+        all(s == shader or s.startswith("common/") for s in b.shaders)
+
+
+def ground_tops(b, shader):
+    """the upward faces of the shader as triangles (fans)"""
+    tris = []
+    for i, (n, _, s) in enumerate(b.faces):
+        if s == shader and n[2] > 0.05:
+            p = mapfile.face_polygon(b, i)
+            tris += [[p[0], p[k], p[k + 1]] for k in range(1, len(p) - 1)]
+    return tris
+
+
+def rasterize(tris, X, Y, top=False):
+    """heights of the triangles (n, 3, 3) on the grid X, Y; NaN outside (top: the highest where they
+    overlap, else the last)"""
     H = np.full(X.shape, np.nan)
     x0, y0, step = X[0, 0], Y[0, 0], X[0, 1] - X[0, 0]
     sy = Y[1, 0] - Y[0, 0]
@@ -63,7 +89,8 @@ def rasterize(tris, X, Y):
         l3 = 1 - l1 - l2
         inside = (l1 >= -1e-6) & (l2 >= -1e-6) & (l3 >= -1e-6)
         sub = H[lo[1]:hi[1], lo[0]:hi[0]]
-        sub[inside] = (l1 * az + l2 * bz + l3 * cz)[inside]
+        z = (l1 * az + l2 * bz + l3 * cz)[inside]
+        sub[inside] = np.fmax(sub[inside], z) if top else z
     return H
 
 
@@ -135,14 +162,18 @@ def build(cfg):
     text = Path(cfg["map"]).read_text()
     shader = cfg["shader"]
     brushes = mapfile.world_brushes(text)
-    prisms = [b for b in brushes if is_prism(b, shader)]
-    others = [b for b in brushes if not is_prism(b, shader)]
+    any_brush = cfg.get("brushes") == "any"
+    prisms = [b for b in brushes if is_ground(b, shader, any_brush)]
+    others = [b for b in brushes if not is_ground(b, shader, any_brush)]
     # entity brushes (func_breakable ...) stand on the ground too
     ent_text = text[text.find("// entity 1"):] if "// entity 1" in text else ""
     others += [mapfile.Brush(m.group(0), None) for m in mapfile.BRUSH.finditer(ent_text)]
 
     tris = []
     for b in prisms:
+        if any_brush:
+            tris += ground_tops(b, shader)
+            continue
         i = next(i for i, (n, _, s) in enumerate(b.faces) if s == shader and n[2] > 0.05)
         fv = b.face_verts(i)
         assert len(fv) == 3, f"prism top with {len(fv)} corners"
@@ -154,7 +185,8 @@ def build(cfg):
     xs = np.linspace(lo[0], hi[0], int(np.ceil((hi[0] - lo[0]) / step)) + 1)
     ys = np.linspace(lo[1], hi[1], int(np.ceil((hi[1] - lo[1]) / step)) + 1)
     X, Y = np.meshgrid(xs, ys)
-    C = rasterize(tris, X, Y)
+    C = rasterize(tris, X, Y, top=any_brush)
+    inside = ~np.isnan(C)  # the terrain brushes' footprint
     if np.isnan(C).any():
         idx = ndimage.distance_transform_edt(np.isnan(C), return_distances=False, return_indices=True)
         C = C[tuple(idx)]
@@ -162,10 +194,11 @@ def build(cfg):
     # where other brushes rest on the ground, and the clipped (unreachable) parts
     lock = np.zeros(X.shape, bool)
     clipped = np.zeros(X.shape, bool)
+    volumes = set((cfg.get("blend") or {}).get("volumes", ()))  # alphaMod volumes stand on nothing
     for b in others:
         sh = set(b.shaders)
         is_clip = sh == {"common/clip"}
-        if not is_clip and all(s.startswith(TOOL) for s in sh):
+        if not is_clip and all(s.startswith(TOOL) for s in sh) or sh & volumes:
             continue
         m, v = footprint(b, X, Y)
         if m is None or not m.any():
@@ -194,8 +227,12 @@ def build(cfg):
         N += amp * fbm_field(X.shape, step, wl, 1000 + k)
     lim = cfg["limit"] + (cfg["limit_out"] - cfg["limit"]) * gentle
     H = C + w * soft_limit(S - C + N, lim)
+    if cfg.get("trim"):
+        # beyond the terrain brushes (under hills, other ground) the mesh dives by trim units and is cut
+        # away (keep_near), so it meets what stands next to it from below
+        H = np.where(ndimage.binary_dilation(inside), H, C - cfg["trim"])
 
-    walk = ~clipped & (w > 0)
+    walk = ~clipped & (w > 0) & (inside if cfg.get("trim") else True)
     report = {
         "prisms": len(prisms), "grid": list(X.shape),
         "change_walkable_max": float(np.abs(H - C)[walk].max()) if walk.any() else 0,
@@ -203,7 +240,29 @@ def build(cfg):
         "change_clipped_max": float(np.abs(H - C)[clipped].max()) if clipped.any() else 0,
         "locked_share": float(lock.mean()), "clipped_share": float(clipped.mean()),
     }
+    build.inside = inside
     return X, Y, H, C, lock, clipped, report
+
+
+def keep_near(v, f, inside, X, Y):
+    """the triangles with a vertex on or next to the terrain brushes' footprint (trim)"""
+    near = sample(ndimage.binary_dilation(inside).astype(float), X, Y, v) > 0.5
+    return f[near[f].any(1)]
+
+
+def volume_field(text, X, Y, C, cfg):
+    """the second texture's weight painted by 1.1's alphaMod volumes: brushes of the shaders in
+    cfg["volumes"] ({shader: weight}) where they enclose the old ground, the later brush winning as in
+    q3map2; elsewhere cfg["volume_default"]; softened over volume_soft units"""
+    B = np.full(X.shape, float(cfg.get("volume_default", 0)))
+    for b in mapfile.world_brushes(text):
+        w = next((cfg["volumes"][s] for s in b.shaders if s in cfg["volumes"]), None)
+        if w is None:
+            continue
+        m, v = footprint(b, X, Y)
+        if m is not None:
+            B[m & (v[:, 2].min() <= C + 1) & (v[:, 2].max() >= C - 1)] = w
+    return ndimage.gaussian_filter(B, cfg.get("volume_soft", 48) / (X[0, 1] - X[0, 0]), mode="nearest")
 
 
 def grid_mesh(X, Y, H):
@@ -342,11 +401,14 @@ def write_ply(path, v, f, uv, alpha, n=None):
     return len(f)
 
 
-def blend_field(X, Y, H, clipped, cfg):
+def blend_field(X, Y, H, clipped, cfg, base=None):
     """weight of the second ground texture on the grid (0..1): broad noise patches, more on slopes, more in
-    the clipped parts outside; soft edges"""
+    the clipped parts outside; soft edges. base: 1.1's painted weight (volume_field), which the noise
+    then only frays at its edges (volume_weight)"""
     step = X[0, 1] - X[0, 0]
     x = sum(a * fbm_field(X.shape, step, wl, 100 + k) for k, (wl, a) in enumerate(cfg["noise"]))
+    if base is not None:
+        x += cfg.get("volume_weight", 1.5) * (2 * base - 1)
     x += cfg.get("outside", 0) * ndimage.gaussian_filter(clipped.astype(float), 200 / step)
     gy, gx = np.gradient(ndimage.gaussian_filter(H, 1), step)
     x += cfg.get("slope", 0) * np.hypot(gx, gy) / 0.3
@@ -378,12 +440,18 @@ def main():
     out = Path(cfg["out"])
     out.mkdir(parents=True, exist_ok=True)
     X, Y, H, C, lock, clipped, report = build(cfg)
-    np.savez_compressed(out / "terrain_fields.npz", X=X, Y=Y, H=H, C=C, lock=lock, clipped=clipped)
+    np.savez_compressed(out / "terrain_fields.npz", X=X, Y=Y, H=H, C=C, lock=lock, clipped=clipped,
+                        inside=build.inside)
 
     v, f = grid_mesh(X, Y, H)
     v, f = decimate(v, f, cfg["tris"], "terrain")
+    if cfg.get("trim"):
+        f = keep_near(v, f, build.inside, X, Y)
     if cfg.get("blend"):
-        Wb = blend_field(X, Y, H, clipped, cfg["blend"])
+        base = None
+        if cfg["blend"].get("volumes"):
+            base = volume_field(Path(cfg["map"]).read_text(), X, Y, C, cfg["blend"])
+        Wb = blend_field(X, Y, H, clipped, cfg["blend"], base)
         v, f = limit_edges(v, f, cfg["blend"]["max_edge"], H, X, Y, Wb, cfg["blend"].get("tol", 0.1))
     f = face_up(v, f)
     v, f = drop_degenerate(v, f)
@@ -400,6 +468,8 @@ def main():
     k = max(1, int(round(cfg.get("clip_step", 48) / cfg["step"])))
     cv, cf = grid_mesh(X[::k, ::k], Y[::k, ::k], H[::k, ::k])
     cv, cf = decimate(cv, cf, cfg["clip_tris"], "clip")
+    if cfg.get("trim"):
+        cf = keep_near(cv, cf, build.inside, X, Y)
     cf = face_up(cv, cf)
     cv, cf = drop_degenerate(cv, cf)
     report["clip_tris"] = write_obj(out / "terrain_clip.obj", cv, cf, "clip")
@@ -408,7 +478,7 @@ def main():
     Hc = rasterize(cv[cf], X, Y)
     Hv = rasterize(v[f], X, Y)
     ok = ~np.isnan(Hc) & ~np.isnan(Hv)
-    walk = ok & ~clipped
+    walk = ok & ~clipped & (build.inside if cfg.get("trim") else True)
     d = np.abs(Hc - Hv)
     report["clip_vs_seen_walkable_max"] = float(d[walk].max())
     report["clip_vs_seen_walkable_p99"] = float(np.percentile(d[walk], 99))
