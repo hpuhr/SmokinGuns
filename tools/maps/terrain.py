@@ -19,8 +19,9 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
                  30% slope, "outside": weight in the clipped parts, "bias", "softness",
                  "max_edge", "tol": longer edges are split where the weight along them is not linear
                  within tol, so it has vertices to vary on}; with "volumes" ({shader: weight}) 1.1's
-                 alphaMod volume brushes paint the weight ("volume_default" outside them, softened over
-                 "volume_soft" units) and the noise frays its edges ("volume_weight", see blend_field)
+                 alphaMod volume brushes paint the weight on the old ground's corners as in 1.1
+                 ("volume_default" outside them, softened over "volume_soft" units) and the noise frays
+                 its edges ("volume_weight", see blend_field)
     tris, clip_tris   triangle budgets of the visual and the collision mesh
     brushes      optional "any": the terrain is every brush with an upward face of the shader and only
                  tool shaders besides (is_ground), not only prisms; the highest top counts where they overlap
@@ -240,7 +241,7 @@ def build(cfg):
         "change_clipped_max": float(np.abs(H - C)[clipped].max()) if clipped.any() else 0,
         "locked_share": float(lock.mean()), "clipped_share": float(clipped.mean()),
     }
-    build.inside = inside
+    build.inside, build.tris = inside, tris
     return X, Y, H, C, lock, clipped, report
 
 
@@ -250,19 +251,24 @@ def keep_near(v, f, inside, X, Y):
     return f[near[f].any(1)]
 
 
-def volume_field(text, X, Y, C, cfg):
-    """the second texture's weight painted by 1.1's alphaMod volumes: brushes of the shaders in
-    cfg["volumes"] ({shader: weight}) where they enclose the old ground, the later brush winning as in
-    q3map2; elsewhere cfg["volume_default"]; softened over volume_soft units"""
-    B = np.full(X.shape, float(cfg.get("volume_default", 0)))
+def volume_field(text, X, Y, cfg, tris):
+    """the second texture's weight painted by 1.1's alphaMod volumes, as 1.1 drew it: each corner of the
+    old ground's triangles (tris) takes the weight of the volume brush around it (the shaders in
+    cfg["volumes"], {shader: weight}; the later brush winning as in q3map2; cfg["volume_default"] in
+    none), and the weight runs linearly across the triangles; softened over volume_soft units"""
+    default = float(cfg.get("volume_default", 0))
+    vols = []
     for b in mapfile.world_brushes(text):
         w = next((cfg["volumes"][s] for s in b.shaders if s in cfg["volumes"]), None)
-        if w is None:
-            continue
-        m, v = footprint(b, X, Y)
-        if m is not None:
-            B[m & (v[:, 2].min() <= C + 1) & (v[:, 2].max() >= C - 1)] = w
-    return ndimage.gaussian_filter(B, cfg.get("volume_soft", 48) / (X[0, 1] - X[0, 0]), mode="nearest")
+        if w is not None:
+            vols.append((np.array([n for n, _, _ in b.faces]), np.array([d for _, d, _ in b.faces]), w))
+    pts = tris.reshape(-1, 3)
+    wt = np.full(len(pts), default)
+    for n, d, w in vols:
+        wt[(pts @ n.T <= d + 0.1).all(1)] = w
+    B = rasterize(np.concatenate([tris[:, :, :2], wt.reshape(-1, 3, 1)], 2), X, Y)
+    B = np.where(np.isnan(B), default, B)
+    return ndimage.gaussian_filter(B, cfg.get("volume_soft", 16) / (X[0, 1] - X[0, 0]), mode="nearest")
 
 
 def grid_mesh(X, Y, H):
@@ -450,7 +456,7 @@ def main():
     if cfg.get("blend"):
         base = None
         if cfg["blend"].get("volumes"):
-            base = volume_field(Path(cfg["map"]).read_text(), X, Y, C, cfg["blend"])
+            base = volume_field(Path(cfg["map"]).read_text(), X, Y, cfg["blend"], build.tris)
         Wb = blend_field(X, Y, H, clipped, cfg["blend"], base)
         v, f = limit_edges(v, f, cfg["blend"]["max_edge"], H, X, Y, Wb, cfg["blend"].get("tol", 0.1))
     f = face_up(v, f)
