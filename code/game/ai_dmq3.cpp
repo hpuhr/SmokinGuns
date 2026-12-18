@@ -80,6 +80,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // an out-of-rounds bot draws the knife on an enemy nearer than this, about 2.5 m, else runs for
 // cover no further than BOT_COVER_TIME of travel (1/100 s) to reload there
 #define BOT_KNIFE_RANGE				72
+#define BOT_ANCHOR_TIME 200		// hundredths of a second: the cover a bot fights near is at most 2 s away
+#define BOT_ANCHOR_LEASH 160	// about 5.5 m: how far from that cover it strays while fighting
 #define BOT_COVER_TIME				300
 // a single pistol is fanned (alt fire) only nearer than this, about 8 m; beyond it is aimed
 #define BOT_FAN_RANGE				230
@@ -97,6 +99,9 @@ int gametype;		//game type
 int maxclients;		//maximum number of clients
 
 vmCvar_t bot_grapple;
+// fight near cover (BotFightNearCover): 1 all bots, 2 even client numbers only (a test), 0 none.
+// Off: in bot tests it won no more fights (50.2% against a 50.2% control) and cut kills by a quarter.
+vmCvar_t bot_tactics;
 vmCvar_t bot_rocketjump;
 vmCvar_t bot_fastchat;
 vmCvar_t bot_nochat;
@@ -530,6 +535,13 @@ int BotSynonymContext(bot_state_t *bs) {
 
 // TheDoctor: adding molotov, dynamite and gatling
 static qboolean BotInSafeSpot(bot_state_t *bs);
+static qboolean BotFightNearCover(bot_state_t *bs, const aas_entityinfo_t *entinfo,
+	bot_moveresult_t *moveresult, int tfl);
+static qboolean BotStraysFromCover(bot_state_t *bs, const vec3_t dir);
+
+static float Distance2D(const vec3_t a, const vec3_t b) {
+	return sqrtf(Square(a[0] - b[0]) + Square(a[1] - b[1]));
+}
 
 /*
 ==================
@@ -1086,7 +1098,8 @@ Bots with a rifle or the Sharps hold a spot with a long view and wait there for 
 human riflemen do, and move on to another spot when no enemy has shown up for
 SNIPER_HOLD_TIME seconds. The maps have no camp spots, so the spots come from the navigation
 areas the first time a bot needs one: the areas from which a standing player sees furthest, at
-least SNIPER_SPOT_GAP apart.
+least SNIPER_SPOT_GAP apart. Raised spots (roofs, balconies, reached by ladder too) and spots with
+cover a step away count for more.
 ==================
 */
 #define MAX_SNIPERSPOTS		24
@@ -1099,6 +1112,7 @@ typedef struct {
 	vec3_t	origin;		// where a player standing on the spot has its origin
 	int		areanum;
 	float	view;		// the mean distance a standing player sees from the spot
+	float	score;		// view, more for height over the ground around and for cover a step away
 } sniperspot_t;
 
 static sniperspot_t sniperspots[MAX_SNIPERSPOTS];
@@ -1129,6 +1143,53 @@ static float BotSpotView(const vec3_t origin) {
 	return sum / 16;
 }
 
+// how far a spot is above the ground around it: the mean drop, up to 384 units, 384 units out in
+// 8 directions, as on a roof or a balcony
+static float BotSpotHeight(const vec3_t origin) {
+	float sum = 0;
+
+	for (int i = 0; i < 8; i++) {
+		vec3_t start, end;
+		trace_t tr;
+
+		VectorSet(start, origin[0] + cos(i * M_PI / 4) * 384, origin[1] + sin(i * M_PI / 4) * 384, origin[2]);
+		VectorCopy(start, end);
+		end[2] -= 1024;
+		trap_Trace(&tr, start, nullptr, nullptr, end, ENTITYNUM_NONE, CONTENTS_SOLID);
+		if (tr.startsolid || tr.fraction >= 1.0f)
+			continue;
+		sum += std::min(origin[2] + MINS_Z - tr.endpos[2], 384.0f);
+	}
+	return sum / 8;
+}
+
+// whether a player can step from the spot, 48 or 96 units, to where it sees less than half as far:
+// behind a wall, a parapet or a window frame, to duck into
+static qboolean BotSpotHasCover(const sniperspot_t &spot) {
+	vec3_t mins = {-15, -15, MINS_Z}, maxs = {15, 15, 32};
+
+	for (int r = 48; r <= 96; r += 48) {
+		for (int i = 0; i < 8; i++) {
+			vec3_t end, down;
+			trace_t tr;
+
+			VectorSet(end, spot.origin[0] + cos(i * M_PI / 4) * r, spot.origin[1] + sin(i * M_PI / 4) * r,
+				spot.origin[2]);
+			trap_Trace(&tr, spot.origin, mins, maxs, end, ENTITYNUM_NONE, MASK_PLAYERSOLID);
+			if (tr.startsolid || tr.fraction < 1.0f)
+				continue;
+			VectorCopy(end, down);
+			down[2] -= 64;
+			trap_Trace(&tr, end, mins, maxs, down, ENTITYNUM_NONE, MASK_PLAYERSOLID);
+			if (tr.startsolid || tr.fraction >= 1.0f)
+				continue;		// no floor: a drop
+			if (BotSpotView(tr.endpos) < spot.view / 2)
+				return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 static void BotFindSniperSpots(void) {
 	std::vector<sniperspot_t> candidates;
 	aas_areainfo_t info;
@@ -1153,10 +1214,13 @@ static void BotFindSniperSpots(void) {
 		spot.areanum = bx.aas.AAS_PointAreaNum(spot.origin);
 		if (!spot.areanum) continue;
 		spot.view = BotSpotView(spot.origin);
-		if (spot.view >= SNIPER_MIN_VIEW) candidates.push_back(spot);
+		if (spot.view < SNIPER_MIN_VIEW) continue;
+		spot.score = spot.view * (1 + BotSpotHeight(spot.origin) / 384);
+		if (BotSpotHasCover(spot)) spot.score *= 1.5f;
+		candidates.push_back(spot);
 	}
 	std::sort(candidates.begin(), candidates.end(),
-		[](const sniperspot_t &a, const sniperspot_t &b) { return a.view > b.view; });
+		[](const sniperspot_t &a, const sniperspot_t &b) { return a.score > b.score; });
 	for (const sniperspot_t &candidate : candidates) {
 		int i;
 		for (i = 0; i < numsniperspots; i++) {
@@ -1166,8 +1230,12 @@ static void BotFindSniperSpots(void) {
 		sniperspots[numsniperspots++] = candidate;
 		if (numsniperspots == MAX_SNIPERSPOTS) break;
 	}
-	G_Printf("%d sniper spots, mean view %.0f to %.0f units\n", numsniperspots,
-		numsniperspots ? sniperspots[numsniperspots - 1].view : 0.0f, numsniperspots ? sniperspots[0].view : 0.0f);
+	int high = 0, covered = 0;
+	for (int i = 0; i < numsniperspots; i++) {
+		if (BotSpotHeight(sniperspots[i].origin) > 64) high++;
+		if (BotSpotHasCover(sniperspots[i])) covered++;
+	}
+	G_Printf("%d sniper spots, %d raised, %d with cover a step away\n", numsniperspots, high, covered);
 }
 
 // the best spot, 1 + index, that no other bot holds: a long view, and not too far to walk
@@ -1189,7 +1257,7 @@ static int BotChooseSniperSpot(bot_state_t *bs) {
 		traveltime = bx.aas.AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin, sniperspots[i].areanum, bs->tfl);
 		if (!traveltime) continue;
 		// travel times are in hundredths of a second: a spot 10 s away counts half
-		score = sniperspots[i].view / (1 + traveltime / 1000.0f);
+		score = sniperspots[i].score / (1 + traveltime / 1000.0f);
 		if (score > bestscore) {
 			bestscore = score;
 			best = i + 1;
@@ -1595,6 +1663,10 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 
 
 
+	if (BotFightNearCover(bs, &entinfo, &moveresult, tfl)) {
+		return moveresult;
+	}
+
 	BotFightingBand(bs, &mindist, &maxdist);
 	//increase the strafe time
 	bs->attackstrafe_time += bs->thinktime;
@@ -1630,6 +1702,18 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 			VectorAdd(sideward, forward, sideward);
 		} else if (dist < mindist) {
 			VectorAdd(sideward, backward, sideward);
+		}
+		// near cover: strafe the other way rather than out into the open, or just sideways
+		if (BotStraysFromCover(bs, sideward)) {
+			bs->flags ^= BFL_STRAFERIGHT;
+			bs->attackstrafe_time = 0;
+			CrossProduct(hordir, up, sideward);
+			if (bs->flags & BFL_STRAFERIGHT) VectorNegate(sideward, sideward);
+			if (BotStraysFromCover(bs, sideward)) {
+				VectorSubtract(bs->anchor_point, bs->origin, sideward);
+				sideward[2] = 0;
+				VectorNormalize(sideward);
+			}
 		}
 	}
 	//perform the movement
@@ -2428,6 +2512,14 @@ static void BotTrackActivity(bot_state_t *bs) {
 	else if (rounds < bs->act_rounds)
 		bs->act_fire_time = level.time;
 	bs->act_rounds = rounds;
+	// g_botLog: "BotLadder: <client> <height gained>" each time a bot gets off a ladder
+	const int anim = ps->torsoAnim & ~ANIM_TOGGLEBIT;
+	const qboolean ladder = anim == BOTH_LADDER || anim == BOTH_LADDER_STAND ? qtrue : qfalse;
+	if (ladder && !bs->on_ladder)
+		bs->ladder_z = ps->origin[2];
+	else if (!ladder && bs->on_ladder && g_botLog.integer)
+		G_LogPrintf("BotLadder: %d %.0f\n", bs->client, ps->origin[2] - bs->ladder_z);
+	bs->on_ladder = ladder;
 	if (VectorLength(ps->velocity) > 40)
 		bs->act_move_time = level.time;
 	if (bs->enemy >= 0)
@@ -2479,12 +2571,69 @@ std::string BotRecentActivity(int client, gentity_t *attacker) {
 /*
 ==================
 BotIsReloading
+
+Reloading, or about to: BotCheckReload asked for it this think
 ==================
 */
 qboolean BotIsReloading(bot_state_t *bs) {
 	const playerState_t *ps = &bs->cur_ps;
-	return ps->weaponstate == WEAPON_RELOADING || (ps->weapon2 && ps->weapon2state == WEAPON_RELOADING)
-		? qtrue : qfalse;
+	return ps->weaponstate == WEAPON_RELOADING || (ps->weapon2 && ps->weapon2state == WEAPON_RELOADING) ||
+		(bs->flags & (BFL_RELOAD | BFL_RELOAD2)) ? qtrue : qfalse;
+}
+
+/*
+==================
+BotFindHiddenSpot
+
+The spot nearest by travel time, within maxtime (hundredths of a second), where a standing
+player cannot be seen from enemyeye. Searched on rings of 16 points, step apart out to
+maxradius, around the bot. Returns qfalse if there is none.
+==================
+*/
+static qboolean BotFindHiddenSpot(bot_state_t *bs, const vec3_t enemyeye, int step, int maxradius,
+	int maxtime, vec3_t spot) {
+	int best = 0;
+	vec3_t mins = {-15, -15, MINS_Z}, maxs = {15, 15, 32};
+
+	for (int r = step; r <= maxradius; r += step) {
+		for (int a = 0; a < 16; a++) {
+			vec3_t point, down, eye;
+			trace_t tr;
+			bsp_trace_t vis;
+
+			point[0] = bs->origin[0] + r * cos(a * M_PI / 8);
+			point[1] = bs->origin[1] + r * sin(a * M_PI / 8);
+			point[2] = bs->origin[2] + 32;
+			VectorCopy(point, down);
+			down[2] -= 256;
+			trap_Trace(&tr, point, mins, maxs, down, bs->client, MASK_PLAYERSOLID);
+			if (tr.startsolid || tr.allsolid || tr.fraction >= 1.0f)
+				continue;
+			const int area = BotPointAreaNum(tr.endpos);
+			if (!area || !bx.aas.AAS_AreaReachability(area))
+				continue;
+			const int t = bx.aas.AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin, area, bs->tfl);
+			if (!t || t > maxtime || (best && t >= best))
+				continue;
+			VectorCopy(tr.endpos, eye);
+			eye[2] += DEFAULT_VIEWHEIGHT;
+			BotAI_Trace(&vis, (float *)enemyeye, NULL, NULL, eye, ENTITYNUM_NONE, MASK_SOLID);
+			if (vis.fraction >= 1.0f)
+				continue;		// the enemy would see it there
+			best = t;
+			VectorCopy(tr.endpos, spot);
+		}
+	}
+	return best ? qtrue : qfalse;
+}
+
+static void BotGoalAt(const vec3_t origin, bot_goal_t *goal) {
+	memset(goal, 0, sizeof(*goal));
+	VectorCopy(origin, goal->origin);
+	VectorSet(goal->mins, -8, -8, -8);
+	VectorSet(goal->maxs, 8, 8, 8);
+	goal->areanum = BotPointAreaNum(goal->origin);
+	goal->entitynum = -1;
 }
 
 /*
@@ -2493,8 +2642,8 @@ BotCoverGoal
 
 A bot whose gun (both, with two pistols) is out of rounds, with spare rounds and no other loaded
 gun, and the enemy beyond knife reach, runs for cover to reload: the spot nearest by travel time,
-within BOT_COVER_TIME, that the enemy cannot see. The spot is searched on a ring of points around
-the bot and kept for 2 s. Returns qfalse to fight on as usual.
+within BOT_COVER_TIME, that the enemy cannot see. The spot is kept for 2 s. Returns qfalse to fight
+on as usual.
 ==================
 */
 qboolean BotCoverGoal(bot_state_t *bs, const vec3_t enemyorigin, bot_goal_t *goal) {
@@ -2511,56 +2660,109 @@ qboolean BotCoverGoal(bot_state_t *bs, const vec3_t enemyorigin, bot_goal_t *goa
 
 	VectorCopy(enemyorigin, enemyeye);
 	enemyeye[2] += DEFAULT_VIEWHEIGHT;
-
 	if (bs->cover_time < level.time) {
-		int best = 0;
-		vec3_t mins = {-15, -15, MINS_Z}, maxs = {15, 15, 32};
-
-		VectorClear(bs->cover_point);
-		for (int r = 96; r <= 640; r += 96) {
-			for (int a = 0; a < 16; a++) {
-				vec3_t point, down, eye;
-				trace_t tr;
-				bsp_trace_t vis;
-
-				point[0] = bs->origin[0] + r * cos(a * M_PI / 8);
-				point[1] = bs->origin[1] + r * sin(a * M_PI / 8);
-				point[2] = bs->origin[2] + 32;
-				VectorCopy(point, down);
-				down[2] -= 256;
-				trap_Trace(&tr, point, mins, maxs, down, bs->client, MASK_PLAYERSOLID);
-				if (tr.startsolid || tr.allsolid || tr.fraction >= 1.0f)
-					continue;
-				const int area = BotPointAreaNum(tr.endpos);
-				if (!area || !bx.aas.AAS_AreaReachability(area))
-					continue;
-				const int t = bx.aas.AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin, area, bs->tfl);
-				if (!t || t > BOT_COVER_TIME || (best && t >= best))
-					continue;
-				VectorCopy(tr.endpos, eye);
-				eye[2] += DEFAULT_VIEWHEIGHT;
-				BotAI_Trace(&vis, enemyeye, NULL, NULL, eye, ENTITYNUM_NONE, MASK_SOLID);
-				if (vis.fraction >= 1.0f)
-					continue;		// the enemy would see it there
-				best = t;
-				VectorCopy(tr.endpos, bs->cover_point);
-			}
-		}
+		if (!BotFindHiddenSpot(bs, enemyeye, 96, 640, BOT_COVER_TIME, bs->cover_point))
+			VectorClear(bs->cover_point);
 		bs->cover_time = level.time + 2000;
-		if (best)
-			bs->act_cover_time = level.time;
 	}
 	if (VectorCompare(bs->cover_point, vec3_origin))
 		return qfalse;
-
-	memset(goal, 0, sizeof(*goal));
-	VectorCopy(bs->cover_point, goal->origin);
-	VectorSet(goal->mins, -8, -8, -8);
-	VectorSet(goal->maxs, 8, 8, 8);
-	goal->areanum = BotPointAreaNum(goal->origin);
-	goal->entitynum = -1;
+	BotGoalAt(bs->cover_point, goal);
 	bs->act_cover_time = level.time;
 	return qtrue;
+}
+
+/*
+==================
+BotUsesTactics
+
+Whether the bot fights near cover (bot_tactics): all bots, or in a test only those with an even
+client number, so that both kinds meet in the same games
+==================
+*/
+qboolean BotUsesTactics(bot_state_t *bs) {
+	return bot_tactics.integer == 1 || (bot_tactics.integer == 2 && !(bs->client & 1)) ? qtrue : qfalse;
+}
+
+// whether the bot's enemy has no clear line from its eye to the bot's
+static qboolean BotHiddenFromEnemy(bot_state_t *bs) {
+	aas_entityinfo_t entinfo;
+	bsp_trace_t trace;
+	vec3_t eye;
+
+	if (bs->enemy < 0)
+		return qfalse;
+	BotEntityInfo(bs->enemy, &entinfo);
+	VectorCopy(entinfo.origin, eye);
+	eye[2] += DEFAULT_VIEWHEIGHT;
+	BotAI_Trace(&trace, eye, NULL, NULL, bs->eye, ENTITYNUM_NONE, MASK_SOLID);
+	return trace.fraction < 1.0f ? qtrue : qfalse;
+}
+
+// whether a third or less of the gun's rounds (both pistols' together) are loaded, with spares left
+static qboolean BotLowOnRounds(bot_state_t *bs) {
+	const playerState_t *ps = &bs->cur_ps;
+	const int weapon = ps->weapon;
+	const int clip = bg_weaponlist[weapon].clip;
+
+	if (clip <= 0 || bg_weaponlist[weapon].clipAmmo <= 1 || !ps->ammo[clip])
+		return qfalse;
+	const int loaded = ps->ammo[weapon] + (ps->weapon2 ? ps->ammo[ps->weapon2] : 0);
+	const int full = bg_weaponlist[weapon].clipAmmo * (ps->weapon2 ? 2 : 1);
+	return loaded * 3 <= full ? qtrue : qfalse;
+}
+
+/*
+==================
+BotFightNearCover
+
+With bot_tactics, a bot fights near cover: the spot nearest by travel time, at most
+BOT_ANCHOR_TIME away, that its enemy cannot see, searched again every second. A bot further than
+BOT_ANCHOR_LEASH from it moves back into reach while it shoots; one that is reloading or low on
+rounds goes into it, where BotCheckReload lets it top up. Returns qfalse to move as usual, and
+BotStraysFromCover keeps that movement near the spot.
+==================
+*/
+static qboolean BotFightNearCover(bot_state_t *bs, const aas_entityinfo_t *entinfo,
+	bot_moveresult_t *moveresult, int tfl) {
+	bot_goal_t goal;
+	vec3_t enemyeye;
+
+	if (!BotUsesTactics(bs))
+		return qfalse;
+	if (bs->anchor_time < level.time || bs->anchor_enemy != bs->enemy) {
+		VectorCopy(entinfo->origin, enemyeye);
+		enemyeye[2] += DEFAULT_VIEWHEIGHT;
+		if (!BotFindHiddenSpot(bs, enemyeye, 48, 384, BOT_ANCHOR_TIME, bs->anchor_point))
+			VectorClear(bs->anchor_point);
+		bs->anchor_time = level.time + 1000;
+		bs->anchor_enemy = bs->enemy;
+	}
+	if (VectorCompare(bs->anchor_point, vec3_origin))
+		return qfalse;
+	const qboolean hide = BotIsReloading(bs) || BotLowOnRounds(bs);
+	if (!hide && Distance2D(bs->origin, bs->anchor_point) <= BOT_ANCHOR_LEASH)
+		return qfalse;
+	BotGoalAt(bs->anchor_point, &goal);
+	bx.ai.BotMoveToGoal(moveresult, bs->ms, &goal, tfl);
+	if (hide)
+		bs->act_cover_time = level.time;
+	return qtrue;
+}
+
+// whether a step in dir takes the bot further than BOT_ANCHOR_LEASH from its cover, and further
+// from it than it is now
+static qboolean BotStraysFromCover(bot_state_t *bs, const vec3_t dir) {
+	vec3_t step;
+
+	if (!BotUsesTactics(bs) || bs->anchor_enemy != bs->enemy || VectorCompare(bs->anchor_point, vec3_origin))
+		return qfalse;
+	VectorSet(step, dir[0], dir[1], 0);
+	if (VectorNormalize(step) == 0)
+		return qfalse;
+	VectorMA(bs->origin, 64, step, step);
+	const float after = Distance2D(step, bs->anchor_point);
+	return after > BOT_ANCHOR_LEASH && after > Distance2D(bs->origin, bs->anchor_point) ? qtrue : qfalse;
 }
 
 /*
@@ -2824,9 +3026,10 @@ void BotCheckReload(bot_state_t *bs, int weapon, int reloadbit) {
 	}
 
 	// a gun with rounds left (or one of two pistols) is reloaded only in a safe spot
+	// (or, fighting near cover, where the enemy cannot see it when low on rounds)
 	if(bs->cur_ps.ammo[bg_weaponlist[weapon].clip] &&
 		bs->cur_ps.ammo[weapon] != bg_weaponlist[weapon].clipAmmo &&
-		BotInSafeSpot(bs)){
+		(BotInSafeSpot(bs) || (BotUsesTactics(bs) && BotLowOnRounds(bs) && BotHiddenFromEnemy(bs)))){
 		bs->flags |= reloadbit;
 	}
 }
@@ -4667,6 +4870,7 @@ void BotSetupDeathmatchAI(void) {
 
 	trap_Cvar_Register(&bot_rocketjump, "bot_rocketjump", "1", 0);
 	trap_Cvar_Register(&bot_grapple, "bot_grapple", "0", 0);
+	trap_Cvar_Register(&bot_tactics, "bot_tactics", "0", 0);
 	trap_Cvar_Register(&bot_fastchat, "bot_fastchat", "0", 0);
 	trap_Cvar_Register(&bot_nochat, "bot_nochat", "0", 0);
 	trap_Cvar_Register(&bot_testrchat, "bot_testrchat", "0", 0);

@@ -267,6 +267,14 @@ typedef struct bot_state_s
 	int cover_time;									//level.time until which it is kept
 	float cover_until;								//FloatTime() the bot stays in cover at most
 
+	// cover to fight near, see BotFightNearCover
+	vec3_t anchor_point;							//a spot near the bot its enemy cannot see, 0 0 0 if none
+	int anchor_time;								//level.time until which it is kept
+	int anchor_enemy;								//the enemy it hides from
+
+	qboolean on_ladder;								//climbing, for g_botLog's BotLadder lines
+	float ladder_z;									//height where it got on
+
 	int cmdweapon;
 	//
 	int character;									//the bot character
