@@ -507,41 +507,28 @@ int StringContains(const char *str1, const char *str2, int casesensitive)
 // Returns:					-
 // Changes Globals:		-
 //===========================================================================
+static bool IsWordEnd(char c)
+{
+	return !c || c == ' ' || c == '.' || c == ',' || c == '!';
+}
+
+// The first whole word str2 in str1. A word starts at the start of str1 or after a space, '.',
+// ',' or '!'.
 const char *StringContainsWord(const char *str1, const char *str2, int casesensitive)
 {
-	int len, i, j;
-
-	len = strlen(str1) - strlen(str2);
-	for (i = 0; i <= len; i++, str1++)
+	for (const char *word = str1; ; word++)
 	{
-		//if not at the start of the string
-		if (i)
-		{
-			//skip to the start of the next word
-			while(*str1 && *str1 != ' ' && *str1 != '.' && *str1 != ',' && *str1 != '!') str1++;
-			if (!*str1) break;
-			str1++;
-		} //end for
-		//compare the word
+		int j;
+		//compare the word; a mismatch, the end of str1 included, ends the comparison
 		for (j = 0; str2[j]; j++)
 		{
-			if (casesensitive)
-			{
-				if (str1[j] != str2[j]) break;
-			} //end if
-			else
-			{
-				if (toupper(str1[j]) != toupper(str2[j])) break;
-			} //end else
+			if (casesensitive ? word[j] != str2[j] : toupper(word[j]) != toupper(str2[j])) break;
 		} //end for
-		//if there was a word match
-		if (!str2[j])
-		{
-			//if the first string has an end of word
-			if (!str1[j] || str1[j] == ' ' || str1[j] == '.' || str1[j] == ',' || str1[j] == '!') return str1;
-		} //end if
+		if (!str2[j] && IsWordEnd(word[j])) return word;
+		//skip to the end of the word; the loop steps over the separator
+		while (!IsWordEnd(*word)) word++;
+		if (!*word) return NULL;
 	} //end for
-	return NULL;
 } //end of the function StringContainsWord
 //===========================================================================
 //
@@ -566,14 +553,16 @@ void StringReplaceWords(char *string, char *synonym, char *replacement)
 			if (str2 <= str && str < str2 + strlen(replacement)) break;
 			str2 = StringContainsWord(str2+1, replacement, qfalse);
 		} //end while
+		size_t skip = strlen(synonym);
 		if (!str2)
 		{
 			memmove(str + strlen(replacement), str+strlen(synonym), strlen(str+strlen(synonym))+1);
 			//append the synonum replacement
 			Com_Memcpy(str, replacement, strlen(replacement));
+			skip = strlen(replacement);
 		} //end if
-		//find the next synonym in the string
-		str = const_cast<char*>(StringContainsWord(str+strlen(replacement), synonym, qfalse));
+		//find the next synonym in the string, after the synonym or its replacement
+		str = const_cast<char*>(StringContainsWord(str+skip, synonym, qfalse));
 	} //end if
 } //end of the function StringReplaceWords
 //===========================================================================
