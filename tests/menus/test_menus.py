@@ -641,9 +641,12 @@ def corpse_shot(client, path):
 	# The kill message would show in one picture and not in the other.
 	client.cmd("cg_draw2D 0; cg_drawGun 0; cg_thirdPerson 1; con_notifytime 0")
 	time.sleep(1)
+	# The spawn point comes from the sgame's rand(), which differs between the native and the
+	# NaCl sgame, so look at where the player is.
+	x, y, z, _ = viewpos(client)
 	client.cmd("kill")
 	time.sleep(2.5)   # the dead player lies still after the death animation
-	client.cmd('cg_flyView "-1030 -2264 25 50 0"')   # the spawn point is at -984 -2264
+	client.cmd(f'cg_flyView "{x - 46} {y} {z + 28} 50 0"')   # above and behind the corpse
 	time.sleep(0.7)
 	client.screenshot(path)
 	client.cmd("r_drawentities 0")
