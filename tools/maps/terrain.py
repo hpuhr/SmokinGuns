@@ -21,7 +21,9 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
                  within tol, so it has vertices to vary on}; with "volumes" ({shader: weight}) 1.1's
                  alphaMod volume brushes paint the weight on the old ground's corners as in 1.1
                  ("volume_default" outside them, softened over "volume_soft" units) and the noise frays
-                 its edges ("volume_weight", see blend_field)
+                 its edges ("volume_weight", see blend_field); with "bsp" ("PAK.pk3:maps/x.bsp" or a
+                 file) the weight is instead the vertex alpha 1.1's compile gave the shader's surfaces
+                 there ("bsp_invert": 1 - alpha, for alphaGen oneminusvertex)
     tris, clip_tris   triangle budgets of the visual and the collision mesh
     brushes      optional "any": the terrain is every brush with an upward face of the shader and only
                  tool shaders besides (is_ground), not only prisms; the highest top counts where they overlap
@@ -271,6 +273,26 @@ def volume_field(text, X, Y, cfg, tris):
     return ndimage.gaussian_filter(B, cfg.get("volume_soft", 16) / (X[0, 1] - X[0, 0]), mode="nearest")
 
 
+def bsp_field(shader, X, Y, cfg):
+    """the second texture's weight as 1.1 drew it: the vertex alpha of the shader's upward surfaces in
+    1.1's BSP (cfg["bsp"]), across their triangles; cfg["volume_default"] where it has none; softened
+    over volume_soft units"""
+    from bspmodels import read_bsp, surfaces
+    tris = []
+    for s, V, I in surfaces(read_bsp(cfg["bsp"])):
+        if s != "textures/" + shader or not len(I):
+            continue
+        p = V["p"][I].astype(float)
+        a = V["c"][:, 3][I] / 255.0
+        a = 1 - a if cfg.get("bsp_invert") else a
+        up = V["n"][I][:, :, 2].mean(1) > 0.3
+        tris.append(np.concatenate([p[up][:, :, :2], a[up][..., None]], 2))
+    default = float(cfg.get("volume_default", 0))
+    B = rasterize(np.concatenate(tris), X, Y)
+    B = np.where(np.isnan(B), default, B)
+    return ndimage.gaussian_filter(B, cfg.get("volume_soft", 16) / (X[0, 1] - X[0, 0]), mode="nearest")
+
+
 def grid_mesh(X, Y, H):
     ny, nx = H.shape
     verts = np.stack([X, Y, H], -1).reshape(-1, 3)
@@ -455,7 +477,9 @@ def main():
         f = keep_near(v, f, build.inside, X, Y)
     if cfg.get("blend"):
         base = None
-        if cfg["blend"].get("volumes"):
+        if cfg["blend"].get("bsp"):
+            base = bsp_field(cfg["shader"], X, Y, cfg["blend"])
+        elif cfg["blend"].get("volumes"):
             base = volume_field(Path(cfg["map"]).read_text(), X, Y, cfg["blend"], build.tris)
         Wb = blend_field(X, Y, H, clipped, cfg["blend"], base)
         v, f = limit_edges(v, f, cfg["blend"]["max_edge"], H, X, Y, Wb, cfg["blend"].get("tol", 0.1))
