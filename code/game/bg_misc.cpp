@@ -988,7 +988,7 @@ wpinfo_t bg_weaponlist[] =
 			}
 		},
 		90.0f, //spread
-		52.0f, //damage
+		60.0f, //damage
 		1250, //range
 		20, //addTime
 		0, //count
