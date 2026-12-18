@@ -29,7 +29,8 @@ RADIANT = Path.home() / "tools/netradiant/x/squashfs-root/usr/bin"
 Q3MAP2 = os.environ.get("Q3MAP2", str(RADIANT / "q3map2"))
 MBSPC = os.environ.get("MBSPC", str(RADIANT / "mbspc"))
 SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
-PAK = SG11 / "smokinguns/sg_pak0.pk3"
+# 1.1's maps and textures: the main pak, then the fan pak (dm_station, br_ and dm_ghosttown)
+PAKS = [SG11 / "smokinguns/sg_pak0.pk3", SG11 / "smokinguns/included_fanpak0.pk3"]
 STAGES = ["decompile", "models", "edit", "bsp", "vis", "light", "tex", "aas", "package"]
 
 def fs(work):
@@ -71,16 +72,31 @@ def colour_of(name):
     """Mean colour of a texture, scaled so its brightest channel is 1, like 1.1's .tex files."""
     from PIL import Image
     import io
-    with zipfile.ZipFile(PAK) as z:
-        names = {n.lower(): n for n in z.namelist()}
-        for ext in (".jpg", ".tga"):
-            n = names.get(name.lower() + ext)
-            if n:
-                im = Image.open(io.BytesIO(z.read(n))).convert("RGB").resize((1, 1), Image.BOX)
-                c = im.getpixel((0, 0))
-                m = max(max(c), 1)
-                return tuple(v / m for v in c)
+    for pak in PAKS:
+        with zipfile.ZipFile(pak) as z:
+            names = {n.lower(): n for n in z.namelist()}
+            for ext in (".jpg", ".tga"):
+                n = names.get(name.lower() + ext)
+                if n:
+                    im = Image.open(io.BytesIO(z.read(n))).convert("RGB").resize((1, 1), Image.BOX)
+                    c = im.getpixel((0, 0))
+                    m = max(max(c), 1)
+                    return tuple(v / m for v in c)
     return None
+
+
+def map_files(name, dest):
+    """1.1's bsp, aas, tex and ai of a map, from the first pak that has it"""
+    for pak in PAKS:
+        with zipfile.ZipFile(pak) as z:
+            if f"maps/{name}.bsp" not in z.namelist():
+                continue
+            for ext in ("bsp", "aas", "tex", "ai"):
+                n = f"maps/{name}.{ext}"
+                if n in z.namelist():
+                    (dest / f"{name}.{ext}").write_bytes(z.read(n))
+            return
+    sys.exit(f"{name}: not in {', '.join(str(p) for p in PAKS)}")
 
 
 def main():
@@ -105,11 +121,7 @@ def main():
     if "decompile" in todo:
         shutil.rmtree(orig, ignore_errors=True)
         orig.mkdir(parents=True)
-        with zipfile.ZipFile(PAK) as z:
-            for ext in ("bsp", "aas", "tex", "ai"):
-                n = f"maps/{name}.{ext}"
-                if n in z.namelist():
-                    (orig / f"{name}.{ext}").write_bytes(z.read(n))
+        map_files(name, orig)
         maps.mkdir(parents=True, exist_ok=True)
         shutil.copy(orig / f"{name}.bsp", maps / f"{name}_orig.bsp")
         run([Q3MAP2, *FS, "-convert", "-format", "map", maps / f"{name}_orig.bsp"], work / "decompile.log")
@@ -156,14 +168,32 @@ def main():
         (aas / f"{name}.bsp").unlink()
 
     if "package" in todo:
-        shutil.rmtree(out, ignore_errors=True)
-        (out / "maps").mkdir(parents=True)
+        # a br_ and a dm_ variant share the package: replace only this map's files. ALIASES in map.py: 1.1
+        # maps whose bsp is byte for byte this one's (br_dawnfort = dm_dawnfort) ship as copies of it, each
+        # with its own bot item file (.ai)
+        aliases = getattr(mod, "ALIASES", [])
+        for n in [name, *aliases]:
+            for f in (out / "maps").glob(f"{n}.*"):
+                f.unlink()
+            shutil.rmtree(out / "maps" / n, ignore_errors=True)
+        (out / "maps").mkdir(parents=True, exist_ok=True)
         for f in (maps / f"{name}.bsp", maps / f"{name}.tex", work / "aas" / f"{name}.aas"):
             shutil.copy(f, out / "maps")
         if (orig / f"{name}.ai").exists():
             shutil.copy(orig / f"{name}.ai", out / "maps")
         if (maps / name).is_dir():
             shutil.copytree(maps / name, out / "maps" / name)
+        for n in aliases:
+            a_orig = work / "alias" / n
+            shutil.rmtree(a_orig, ignore_errors=True)
+            a_orig.mkdir(parents=True)
+            map_files(n, a_orig)
+            if (a_orig / f"{n}.bsp").read_bytes() != (orig / f"{name}.bsp").read_bytes():
+                sys.exit(f"{n} is not {name} in 1.1: it needs its own build, not an alias")
+            for ext in ("bsp", "tex", "aas"):
+                shutil.copy(out / "maps" / f"{name}.{ext}", out / "maps" / f"{n}.{ext}")
+            if (a_orig / f"{n}.ai").exists():
+                shutil.copy(a_orig / f"{n}.ai", out / "maps")
         if mod and hasattr(mod, "package"):
             mod.package(work, out)
         print("package:", out)
