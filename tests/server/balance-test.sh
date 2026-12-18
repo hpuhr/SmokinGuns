@@ -4,7 +4,8 @@
 # One free-for-all server per map, sped up with timescale, at the lowest CPU priority.
 #   tests/server/balance-test.sh <label> [weapons file] [wall seconds per map] [parallel servers]
 # Environment: SKILL (bot skill 1-5, default 4), BOTS (6), TIMESCALE (32), MATCH_MINUTES (5),
-# MAPS, PORT (28100). Each match restarts the same map with the same bots.
+# MAPS, PORT (28100). Each match restarts the same map with the same bots. A map given as
+# map@n is played once more, with its results in <map>-n.
 # The weapons file is a g_weaponConfig value, e.g. weapons-new.cfg; leave it out or give ""
 # for the shipped configs/weapons.cfg. Results: build/sgpx/balancetest/<label>/<map>/games.log;
 # evaluate with tools/balance_stats.py.
@@ -45,8 +46,8 @@ while [ "$i" -lt "$BOTS" ]; do
 done
 
 run_map() {
-	map=$1 port=$2
-	home=$OUT/$map; mkdir -p "$home"
+	map=${1%@*} port=$2
+	home=$OUT/$(echo "$1" | tr @ -); mkdir -p "$home"
 	# devmap: timescale is a cheat cvar, and "map" turns cheats off. With the game module in the
 	# server process, a crash in it hangs the server, so kill it if SIGINT doesn't end it.
 	timeout -s INT -k 10 "$SECS" nice -n 19 "$BUILD/daemonded" -homepath "$home" \
@@ -58,7 +59,7 @@ run_map() {
 		+devmap "$map" $ADDBOTS +set timescale "$TIMESCALE" > "$home/server.log" 2>&1 < /dev/null
 	log=$(find "$home" -name games.log)
 	[ -n "$log" ] && mv "$log" "$home/games.log"
-	echo "$map: $(grep -c BalanceKill "$home/games.log" 2>/dev/null || echo 0) kills"
+	echo "$1: $(grep -c BalanceKill "$home/games.log" 2>/dev/null || echo 0) kills"
 }
 
 port=${PORT:-28100}

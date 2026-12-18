@@ -4,7 +4,9 @@
 # build/sgpx/balancetest/<label>-b<bots>-s<skill>/; evaluate with tools/balance_stats.py.
 #   tests/server/balance-matrix.sh [wall seconds per map] [parallel servers]
 # Environment: CONFIGS ("label:file ..." with an empty file for configs/weapons.cfg),
-# BOT_COUNTS ("4 6 8"), SKILLS ("2 4 5"), TIMESCALE (64), MAPS (all deathmatch maps).
+# BOT_COUNTS ("4 6 8"), SKILLS ("2 4 5"), TIMESCALE (64), MAPS (all deathmatch maps),
+# OPEN_MAPS and OPEN_WEIGHT: the maps with the most fights beyond 40 m are played OPEN_WEIGHT
+# times, as bots fight at shorter range than humans.
 set -u
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 SECS=${1:-180}
@@ -16,6 +18,13 @@ export TIMESCALE=${TIMESCALE:-64}
 MAPS=${MAPS:-"dm_alamo_2 dm_backwater dm_canyon dm_coyotebluff dm_dawnfort dm_dry dm_fort
 	dm_ghosttown dm_hangemhigh dm_lago dm_lake dm_mine dm_newtown dm_nonamecity dm_sancuchillo
 	dm_station dm_steamboat dm_tillian dm_train"}
+OPEN_MAPS=${OPEN_MAPS:-"dm_lake dm_backwater dm_nonamecity dm_station"}
+OPEN_WEIGHT=${OPEN_WEIGHT:-3}
+n=2
+while [ "$n" -le "$OPEN_WEIGHT" ]; do
+	for m in $OPEN_MAPS; do MAPS="$MAPS $m@$n"; done
+	n=$((n + 1))
+done
 
 "$REPO/run-sgpx.sh" links
 jobs=$REPO/build/sgpx/balancetest/matrix.jobs
