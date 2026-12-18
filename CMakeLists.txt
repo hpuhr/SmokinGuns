@@ -2,8 +2,10 @@
 cmake_minimum_required(VERSION 3.12)
 project(smokinguns C CXX)
 
-# Force Saigo since the sgame miscompiles with PNaCl
-set(USE_NACL_SAIGO 1)
+# Default to Saigo since the sgame miscompiles with PNaCl. An option and not a plain variable:
+# Daemon declares the same option with OFF, and under this cmake_minimum_required that clears a
+# plain variable (policy CMP0077), but leaves an existing cache entry alone.
+option(USE_NACL_SAIGO "Use the Saigo toolchain to build NaCl executables" ON)
 
 set(DAEMON_DIR "" CACHE STRING "Daemon engine source dir")
 

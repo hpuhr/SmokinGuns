@@ -7,9 +7,10 @@
 # Logs: build/sgpx/modetest/<scenario>.log
 #   ./test-modes.sh [seconds]      (default 90)
 # VM_TYPE=1 runs the NaCl sgame that package-sgpx.sh built, instead of the native one (3).
+# SGPX_BUILD picks another engine build directory than build/sgpx.
 set -u
 REPO=$(cd "$(dirname "$0")" && pwd)
-BUILD=$REPO/build/sgpx
+BUILD=${SGPX_BUILD:-$REPO/build/sgpx}
 OUT=$BUILD/modetest
 SECS=${1:-90}
 VM_TYPE=${VM_TYPE:-3}

@@ -3,6 +3,7 @@
 # Daemon client can load, also on servers without cheats.
 #   ./package-sgpx.sh [version]     (default 0.1)
 # NACL_TARGETS picks the architectures of the modules: amd64 (default), i686, armhf, or all.
+# USE_NACL_SAIGO=OFF builds them with PNaCl instead of Saigo (default ON).
 #
 # The result is a release directory, build/release: the NaCl loader files of the Daemon build,
 # and pkg/smokinguns with sgpx_<version>.dpk and links to the Smokin' Guns 1.1 pk3 files.
@@ -21,7 +22,7 @@ TARGETS=${NACL_TARGETS:-amd64}
 DAEMON_DIR=$(sed -n 's/^DAEMON_DIR:[A-Z]*=//p' "$BUILD/CMakeCache.txt")
 cmake -S "$REPO" -B "$NACL" -DDAEMON_DIR="$DAEMON_DIR" -DCMAKE_BUILD_TYPE=Release \
 	-DBUILD_GAME_NATIVE_DLL=OFF -DBUILD_GAME_NATIVE_EXE=OFF -DBUILD_GAME_NACL=ON \
-	-DBUILD_GAME_NACL_TARGETS="$TARGETS" -DBUILD_CLIENT=OFF -DBUILD_SERVER=OFF -DBUILD_TTY_CLIENT=OFF > /dev/null
+	-DBUILD_GAME_NACL_TARGETS="$TARGETS" -DUSE_NACL_SAIGO="${USE_NACL_SAIGO:-ON}" -DBUILD_CLIENT=OFF -DBUILD_SERVER=OFF -DBUILD_TTY_CLIENT=OFF > /dev/null
 cmake --build "$NACL" -j"$(nproc)" > "$NACL/build.log" 2>&1 || { tail -20 "$NACL/build.log"; exit 1; }
 
 rm -rf "$RELEASE"
