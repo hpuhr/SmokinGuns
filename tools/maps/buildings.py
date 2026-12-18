@@ -15,6 +15,8 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     trim          {"shader", "scale", "plank": texel column of a clean plank in the texture's image}
     window, door  regular expressions of the shaders of windows and doors
     wall, not_wall   shaders of building walls (corner boards go on their outer corners)
+    fast_occlusion   optional: test all sample points of a face at once (the same result, many times
+                  faster on big maps)
 
 What becomes a model: world brushes whose seen faces all have plain opaque shaders (no alpha, blending,
 light emission, sky, deformation). They stay in the map as unseen collision (tools/maps/<map>/map.py gives
@@ -137,6 +139,24 @@ class Occluders:
                 return True
         return False
 
+    def inside_all(self, P, exclude=None, eps=0.05):
+        """whether every point of P (m, 3) is inside something: inside() for all of them at once"""
+        P = np.asarray(P)
+        if not self.inside(P[0], exclude, eps):
+            return False
+        lo, hi = P.min(0), P.max(0)
+        hit = np.zeros(len(P), bool)
+        for i in np.where(((self.lo - eps) <= hi).all(1) & (lo <= (self.hi + eps)).all(1))[0]:
+            n, d, s = self.planes[i]
+            if s is exclude:
+                continue
+            box = ((self.lo[i] - eps) <= P).all(1) & (P <= (self.hi[i] + eps)).all(1) & ~hit
+            if box.any():
+                hit[box] = (P[box] @ n.T - d < -eps).all(1)
+                if hit.all():
+                    return True
+        return False
+
 
 def ground_at(fields, p):
     if fields is None:
@@ -159,7 +179,9 @@ def seen_faces(solid, occ, fields):
         c = poly.mean(0)
         if n[2] < -0.7 and poly[:, 2].max() <= ground_at(fields, c) + 2:
             continue  # on the ground
-        if all(occ.inside(p + 0.3 * n, exclude=solid) for p in face_samples(poly, c)):
+        pts = face_samples(poly, c)
+        if occ.inside_all(np.array(pts) + 0.3 * n, exclude=solid) if FAST["on"] else \
+                all(occ.inside(p + 0.3 * n, exclude=solid) for p in pts):
             COVERED["faces"] += 1
             continue  # covered by other brushes, all of it
         out.append(i)
@@ -167,6 +189,7 @@ def seen_faces(solid, occ, fields):
 
 
 COVERED = {"faces": 0}
+FAST = {"on": False}  # fast_occlusion: the same test, all points of a face at once
 
 
 def face_samples(poly, c, spacing=4.0, inset=0.25):
@@ -654,6 +677,7 @@ def weathering(V, cfg):
 def main():
     cfg = json.load(open(sys.argv[1]))
     np.random.seed(11)
+    FAST["on"] = cfg.get("fast_occlusion", False)
     out = Path(cfg["out"])
     out.mkdir(parents=True, exist_ok=True)
     shaders = Shaders(cfg["paks"])
