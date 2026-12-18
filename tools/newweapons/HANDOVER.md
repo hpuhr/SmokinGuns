@@ -171,7 +171,7 @@ vancleef_build.py SRC STOCK_BLEND PKG [HDPKG]         # v_vancleef(_l), e_vancle
                                                        # also v_vancleef(_l) on the HD Peacemaker there
 spencer_build.py  SRC SPENCER_BLEND TEXDIR PKG         # v_spencer, e_spencer, textures, CREDITS.txt
 icon.py e_vancleef.md3 hud/weapons/vancleef.tga --search PKG SRC --tilt -5
-icon.py e_spencer.md3  hud/weapons/spencer.tga  --search PKG SRC --tilt -9 --light 0.7
+icon.py e_spencer.md3  hud/weapons/spencer.tga  --search PKG SRC TEXDIR --tilt -8 --light 0.35 --contrast 1.5 --saturation 1.5
 preview.py OUT.png FRAMES RIGHT.md3 [LEFT.md3] --search PKG SRC [--view eye|side|outside]
 ```
 

@@ -5,7 +5,8 @@ transparent 256x64 RGBA image, the gun at full width (or at full height when it 
 
 E_MODEL is the third-person model (the gun alone). The gun lies along its longest extent; --tilt turns
 it further (positive raises the muzzle). --width caps the gun's width in pixels, for short guns such as
-1.1's Peacemaker icon (171 px). --light scales the lights. Textures are found by shader name as in preview.py (--search, the
+1.1's Peacemaker icon (171 px). --light scales the lights. --contrast and --saturation grade the
+result, for guns whose physically based colours render flat next to 1.1's painted icons. Textures are found by shader name as in preview.py (--search, the
 package first). Run with Blender's Python (bpy).
 """
 import argparse, math, sys
@@ -23,6 +24,8 @@ ap.add_argument('--search', nargs='+', default=[])
 ap.add_argument('--tilt', type=float, default=0.0)
 ap.add_argument('--width', type=int, default=252)
 ap.add_argument('--light', type=float, default=1.0)
+ap.add_argument('--contrast', type=float, default=1.0)
+ap.add_argument('--saturation', type=float, default=1.0)
 args = ap.parse_args()
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -98,6 +101,10 @@ bpy.ops.render.render(write_still=True)
 from PIL import Image  # noqa: E402
 im = Image.open(tmp).convert('RGBA'); tmp.unlink()
 im = im.crop(im.getbbox())
+if args.contrast != 1 or args.saturation != 1:
+    from PIL import ImageEnhance  # noqa: E402
+    rgb = ImageEnhance.Color(ImageEnhance.Contrast(im.convert('RGB')).enhance(args.contrast)).enhance(args.saturation)
+    rgb.putalpha(im.getchannel('A')); im = rgb
 k = min(args.width / im.width, 60 / im.height)
 # shrink with premultiplied alpha, so the edges carry no dark fringe
 arr = np.asarray(im, float) / 255
