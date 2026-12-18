@@ -1,0 +1,176 @@
+# Maps: 1.1's layouts with more shape and better light
+
+These tools rebuild Smokin' Guns 1.1 maps for the Daemon port. The layout, the collision and the gameplay
+stay those of 1.1. What changes is what the player sees: smooth ground instead of big flat facets, round
+logs instead of flat walls with painted spikes, buildings whose edges and openings have depth, and new
+lighting. The result is a package in `build/hdpkg/smokinguns/` whose map files override 1.1's.
+
+dm_fort is the worked example. Its settings are in `dm_fort/map.py`.
+
+## The idea in short
+
+1. **Start from 1.1's compiled map.** There are no 1.1 map sources, so `build.py` decompiles the BSP from
+   `sg_pak0.pk3` with q3map2 (`-convert -format map`). Brushes, entities and texture alignment survive.
+   Faces 1.1 never drew (caulked or covered) come back with default texture settings. That doesn't
+   matter, because they stay hidden.
+2. **Keep the brushes as collision, show models.** Every part that gets new geometry is built in Blender
+   and baked into the BSP as a `misc_model`. The brushes it replaces stay in the map, but with an unseen
+   copy of their shader. So players, bullets, footsteps and bots meet exactly what they met in 1.1.
+3. **Keep the textures where they were.** Model faces get 1.1's texture projection
+   (`mapfile.texture_vecs`, the same maths as q3map2), so a converted wall shows the same planks in the
+   same place. The HD texture packages then apply to the models as they do to brushes.
+4. **Light it again.** q3map2 relights the whole map with deluxe maps (light direction, so the HD normal
+   maps work), bounced light, ambient occlusion (`-dirty`) and external 1024² lightmaps. Daemon reads all
+   of these.
+5. **Look at it next to 1.1.** Every change gets before/after pictures from the same cameras. "Before"
+   comes from the real 1.1 engine (Daemon's renderer flatters 1.1 data), "after" from Daemon. Judge
+   1:1 crops, not shrunken overviews.
+
+## Tools
+
+- **NetRadiant-custom** (q3map2 and mbspc). The Linux AppImage from https://github.com/Garux/netradiant-custom
+  releases, unpacked with `--appimage-extract` into `~/tools/netradiant/x/squashfs-root/`. Other places
+  are set with the `Q3MAP2` and `MBSPC` variables. q3map2 has no "smokinguns" game: `build.py` runs it as
+  `-game quake3 -fs_game smokinguns`.
+- **Blender 5 as a Python module** (bpy, with numpy, scipy and PIL), for the mesh work. Set it with
+  `BPY_PYTHON`. The map's steps run it memory-capped with `systemd-run`.
+- **1.1's data** in `SG11` (default `/usr/games/smokinguns`).
+
+## Running it
+
+    tools/maps/build.py dm_fort                    # everything, final quality
+    tools/maps/build.py dm_fort --to tex --fast    # quick lighting, no bot file: for looking at shapes
+    tools/maps/build.py dm_fort --from edit        # again from a stage
+
+The stages are `decompile, models, edit, bsp, vis, light, tex, aas, package`. Work files go to
+`build/maps/<map>/`, the package to `build/hdpkg/smokinguns/sgmap<name>_src.dpkdir/`.
+`run-sgpx.sh client` and `tools/render_views.py` load that package like the HD texture packages.
+After a `--fast` build without `package`, copy `maps/<map>.bsp`, `<map>.tex` and the lightmap folder
+`maps/<map>/` into the package by hand to look at it.
+
+A full dm_fort build has two slow parts: lighting and the bot file (mbspc builds single-threaded). The
+Blender steps and the BSP stage are quick.
+
+## What is special about SG maps
+
+- **Materials live in `maps/<map>.tex`.** SG's 1.1 compiler stored each shader's *index* in the BSP's
+  shader surface flags. The game looks the real flags up in `maps/<map>.tex`: sand, wood, metal and so on,
+  for footsteps, bullet impacts and debris colour (`trap_Trace_New` in `code/game/g_main.cpp`). q3map2
+  writes real flags. The `tex` stage (`sgbsp.fix_shader_flags`) turns its BSP back into SG's form and
+  writes the `.tex`. Shaders 1.1's map had keep their old line. New ones get their texture folder's
+  material (`sg_sand` gives sand, and so on). `textures/sgmaps_hidden/X` takes X's line. A map can map
+  further names in `TEX_ALIASES`.
+- **The bot file must match the BSP.** botlib refuses an `.aas` whose checksum isn't that of the BSP, so
+  any rebuilt map needs a new `.aas`. The `aas` stage makes it with mbspc (`-optimize -forcesidesvisible`).
+  On 1.1's own BSP this gives nearly the same file as 1.1's (2,145 against 2,173 areas), so mbspc's
+  default player size fits SG. `maps/<map>.ai` is copied unchanged.
+- **Credits.** Keep the original author in the map's `message` and add yours after it, as dm_fort does
+  ("Fort - by Lt.Frag, remastered by hpuhr").
+
+## Shaders that only q3map2 sees
+
+`compile/smokinguns/scripts/` holds shaders that only exist while compiling. They are never shipped, so the
+game draws these surfaces with 1.1's shaders.
+
+- Ground textures without a shader of their own get `q3map_shadeAngle`. Their light is then smoothed
+  across the facets of terrain brushes (phong). This alone takes away most of the faceted look.
+- `textures/sg_sand/sgmaps_clip`: the invisible collision of a terrain model.
+- `build/maps/<map>/base/.../zz_sgmaps_hidden.shader` is written by the `edit` stage: one
+  `textures/sgmaps_hidden/X` per shader X of a brush that a model replaces. Each is `nodraw` and `trans`:
+  solid, unseen, no shadow (the model casts it).
+
+## The generators
+
+All three are run by a map's `models()` step with a settings dict, and write OBJ files plus a JSON report.
+
+**About the OBJ files:** q3map2 reads OBJ as y-up: OBJ `(x, y, z)` becomes Quake `(x, -z, y)`, texture v
+becomes `1 - t`, and the face order is reversed. `terrain.write_obj` handles that. Write faces
+counter-clockwise seen from the front, in Quake coordinates. Use one `misc_model` per shader
+(`"_remap" "*;textures/<shader>"`) with `"spawnflags" "4"` (lightmapped like brushes) and
+`"_castshadows" "1"`.
+
+### terrain.py: ground made of GenSurf prisms
+
+For maps whose ground is a height field of triangular prism brushes with one top texture (dm_fort has
+800).
+
+- It rasterises the prisms' tops into a height field (`step` units), smooths it (`sigma`) and adds
+  band-limited noise (`noise`: wavelength, amplitude on flat ground, amplitude on slopes).
+- The ground keeps its old height wherever another brush stands on it (buildings, fences, walls, the
+  sky box), blending into the new shape over `lock_blend` units. So nothing floats or sinks.
+- Where players can walk, the change is capped at `limit`. In parts that 1.1's clip brushes close off it
+  may be `limit_out`, with stronger noise (`noise_out`).
+- Blender decimates it to `tris` for the visible mesh and to `clip_tris` (sampled every `clip_step`)
+  for the collision copy. The collision becomes q3map2 autoclip brushes: `misc_model` with
+  `"spawnflags" "514"` (CLIPMODEL + EXTRUDE_DOWNWARDS) and `"_clipdepth" "32"`.
+- The report gives the largest change where players walk and how far the collision lies from the
+  visible surface. On dm_fort that is at most 24 units, and within 3 units for 99% of the ground.
+- The terrain's triangles make many small bot areas: dm_fort went from 2,154 to about 21,900.
+
+### palisade.py: flat log walls become round logs
+
+For walls drawn as a flat brush with a log texture, plus a strip of alpha-tested spikes on top.
+
+- Logs (`diameter`, `sides`) stand on each wall brush's centre line, from below the ground to `top`,
+  with a cone (`tip`). Size, height and lean vary a little.
+- Each log's front half shows one painted stake of the texture and its back half the next (`gaps`: the
+  texel columns of the dark gaps between stakes). So the gaps fall on the sides where logs touch.
+- The wall brushes stay as unseen collision; the spike strips (non-solid) are deleted.
+
+### buildings.py: brushwork with bevels and trim
+
+For the opaque brushwork of buildings, crates, steps, wagons and the like.
+
+- **Which brushes:** a world brush is converted when all its seen faces have plain opaque shaders. Alpha,
+  blending, light-emitting, sky, deformed and animated shaders stay brushes: fences, plants, lamps,
+  ladders, wheels. Entity brushes (`func_breakable`) stay too.
+- **Faces:** a face is dropped when it is caulked, covered by other brushes, or faces down onto the ground.
+- **Bevels:** an edge between two seen faces gets a bevel unless another brush touches it. Edges shorter
+  than `bevel_min_edge` don't, and that is the triangle budget's knob. Posts and beams (thin boxes) get a
+  wide bevel, so they look hewn; walls get about 1 unit.
+- **Trim:** boards (`trim`: a texture of wide planks and the texel column of a clean plank in it) go
+  around faces whose shader matches `window` (sides, header, sill) or `door` (sides, header). Corner boards
+  go on the convex outer corners of walls (`wall`, minus `not_wall`). Walls stacked from several brushes
+  count as one. A board's grain runs along it, and it is only placed where the wall is behind it.
+- Trim boards are visual only: players and bullets pass their 1–2 units.
+
+## Triangle budget
+
+1.1's maps are tiny for current hardware: dm_fort had 8,300 triangles. Any GPU of the last ten years
+draws a few hundred thousand per frame at no cost. What costs in Daemon is the number of surfaces and the
+lightmap memory. We agreed on about 5–7 times 1.1's count per map, spent where it shows.
+
+| dm_fort | triangles |
+|---|---|
+| 1.1 total | 8,300 |
+| terrain (seen) | 20,000 |
+| palisade logs | 14,200 |
+| buildings with bevels and trim | ~25,000 |
+| new total | ~60,000 (about 7x) |
+
+## Doing another map
+
+1. Make `tools/maps/<map>/map.py` (copy dm_fort's). Run `build.py <map> --to tex --fast` with only an
+   empty `edit()` first. That gives the relit map (step 1 above) and shows whether decompiling worked:
+   the compile must not leak, and no `************ ERROR` may appear in the logs.
+2. Find what the map is made of. The top-down plan and shader statistics scripts used for dm_fort did
+   this: which shaders cover most area, how big the triangles are, whether the ground is GenSurf prisms,
+   where the clip brushes are. Look at the map in-game.
+3. Pick the generators that fit, with the map's numbers: ground shader and texture size, wall shader,
+   trim texture. Write assertions in `edit()` for the counts you expect (dm_fort asserts 800 prisms,
+   7 spike strips, 10 walls), so a wrong match fails loudly.
+4. Look at it with `--fast`. Then build fully, render before/after (1.1 engine for "before") and check
+   1:1 crops of every new kind of part.
+5. Play it: walk the edges of the new ground, shoot walls and ground (impact effects and sounds show the
+   materials), add bots.
+
+## Open points
+
+- The palisade logs stretch 1.1's flat-stake texture around round logs; up close it looks smeary. They
+  need a bark texture drawn for them (a real redraw, not an upscale).
+- One gap of light is left between two palisade logs near a wall end.
+- Ground variety: blending a second and third ground texture by noise and slope (vertex alpha), a
+  large-scale colour variation layer, and scattered rocks and grass tufts are not done yet.
+- `run-sgpx.sh server` does not load the packages of `build/hdpkg`, so a dedicated server still runs
+  1.1's map. A client-hosted game (devmap from the client) loads them.
+- Roofs keep their flat slabs: shingle rows and fascia boards would be the next building step.

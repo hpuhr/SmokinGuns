@@ -18,6 +18,7 @@ MATERIALS = {
     "sg_water": 0x8000000, "sg_grass": 0x10000000, "sg_metal": 0x1000,
 }
 MATERIAL_BITS = sum(MATERIALS.values())
+HIDDEN = "sgmaps_hidden/"
 
 
 class Bsp:
@@ -79,6 +80,9 @@ def fix_shader_flags(bsp, orig_bsp, orig_tex, colour_of=None, aliases=None):
         known.setdefault(name.lower(), line)
     lines = []
     for k, (name, flags, _) in enumerate(bsp.shaders()):
+        # textures/sgmaps_hidden/X: an unseen copy of shader X (brushes kept as collision under a model)
+        if name.lower().startswith("textures/" + HIDDEN):
+            name = "textures/" + name[len("textures/" + HIDDEN):]
         line = known.get((aliases or {}).get(name, name).lower())
         if line is None:
             colour = colour_of(name) if colour_of else None

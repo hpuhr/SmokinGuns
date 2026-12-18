@@ -44,11 +44,3 @@ textures/sg_sand/sgmaps_clip
 	surfaceparm nomarks
 }
 
-// Wall brushes that stay as collision inside a model that shows them (the palisade logs): solid, unseen,
-// no shadow of their own. Their .tex line is the wall texture's (TEX_ALIASES).
-textures/sg_wood2/sgmaps_hidden
-{
-	qer_editorimage textures/sg_wood2/wood_wood19.jpg
-	surfaceparm nodraw
-	surfaceparm trans
-}
