@@ -236,3 +236,24 @@ if (BUILD_CGAME)
             ${CGAMELIST}
     )
 endif()
+
+#######################
+# NaCl modules, too   #
+#######################
+
+# A client loads the NaCl cgame on every server without cheats, also on a local "map", so NaCl
+# modules older than the native ones crash it. A build without NaCl modules of its own therefore
+# also brings SGPX_NACL_BUILD_DIR up to date, the NaCl build that package-sgpx.sh configures and
+# run-sgpx.sh links into the package. Nothing happens while that directory is not configured;
+# set SGPX_NACL_BUILD_DIR empty to switch this off.
+if (NOT BUILD_GAME_NACL)
+    set(SGPX_NACL_BUILD_DIR "${CMAKE_CURRENT_SOURCE_DIR}/build/nacl" CACHE PATH
+        "NaCl build to bring up to date with every build, empty for none")
+    if (SGPX_NACL_BUILD_DIR AND NOT SGPX_NACL_BUILD_DIR STREQUAL CMAKE_CURRENT_BINARY_DIR)
+        add_custom_target(sgpx-nacl-modules ALL
+            COMMAND sh -c "if [ -f \"$0/CMakeCache.txt\" ]; then \"$1\" --build \"$0\" -j\"$(nproc)\"; fi"
+                "${SGPX_NACL_BUILD_DIR}" "${CMAKE_COMMAND}"
+            COMMENT "Bringing the NaCl modules in ${SGPX_NACL_BUILD_DIR} up to date"
+            VERBATIM)
+    endif()
+endif()
