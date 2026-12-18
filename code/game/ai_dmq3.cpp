@@ -73,6 +73,8 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // how far a bot notices and shoots at enemies, about 100 m: a player there is about 19 pixels
 // tall on a 1080p screen with a 90 degree field of view, about as far as humans fight
 #define BOT_SIGHT_RANGE				2900
+// a single pistol is fanned (alt fire) only nearer than this, about 8 m; beyond it is aimed
+#define BOT_FAN_RANGE				230
 
 #define MAX_WAYPOINTS		128
 //
@@ -1364,9 +1366,18 @@ BotFightingBand
 The distances a bot keeps to its enemy with a weapon, in units (about 29 a metre): it moves
 in when further away than *maxdist and backs off when nearer than *mindist. They follow the real
 effective ranges of the guns, so riflemen hold whatever distance the map gives them.
+A bot that fans its pistol in g_balanceTest moves in to fanning distance instead.
 ==================
 */
-static void BotFightingBand(int weapon, float *mindist, float *maxdist) {
+static void BotFightingBand(bot_state_t *bs, float *mindist, float *maxdist) {
+	const int weapon = bs->cur_ps.weapon;
+
+	if (g_balanceTest.integer && g_entities[bs->client].client->balanceFan &&
+		bg_weaponlist[weapon].wp_sort == WPS_PISTOL && !bs->cur_ps.weapon2) {
+		*mindist = 60;			// about 2 to 7 m
+		*maxdist = 200;
+		return;
+	}
 	switch (weapon) {
 	case WP_KNIFE:
 		*mindist = *maxdist = 30;
@@ -1537,7 +1548,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 
 
 
-	BotFightingBand(bs->cur_ps.weapon, &mindist, &maxdist);
+	BotFightingBand(bs, &mindist, &maxdist);
 	//increase the strafe time
 	bs->attackstrafe_time += bs->thinktime;
 	//get the strafe change time
@@ -2663,11 +2674,12 @@ void BotCheckAttack(bot_state_t *bs) {
 	//if fire has to be release to activate weapon
 	{
 		int bit = BFL_ATTACK;
-		// a single pistol is fanned (alt fire) at close range; in g_balanceTest by its loadout
-		qboolean fan = Distance(bs->eye, bs->aimtarget) < 500 ? qtrue : qfalse;
+		// a single pistol is fanned (alt fire) at close range; in g_balanceTest only by the
+		// loadouts that fan
+		qboolean fan = Distance(bs->eye, bs->aimtarget) < BOT_FAN_RANGE ? qtrue : qfalse;
 
-		if (g_balanceTest.integer)
-			fan = g_entities[bs->client].client->balanceFan;
+		if (g_balanceTest.integer && !g_entities[bs->client].client->balanceFan)
+			fan = qfalse;
 		if((bg_weaponlist[bs->cur_ps.weapon].wp_sort == WPS_PISTOL &&
 			!bs->cur_ps.weapon2 && fan)
 			|| (bs->cur_ps.weapon2 && bs->cur_ps.weaponTime > 0)
