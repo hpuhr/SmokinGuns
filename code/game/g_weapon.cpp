@@ -301,27 +301,27 @@ static float LegacyDamageReduction( float distance, float range ) {
 static float AdvancedLinearDamageReduction( const float damage, const float distance, const float range ) {
 	float slope;
 	// Set current damage reduction to maximum damage reduction
-	float max_damage_red = damage - g_bulletDamageALDRminifactor.value*damage;
+	float max_damage_red = damage - bg_balance.falloffMinimum*damage;
 	// Set damage reduction other the next range first part
-	float damage_red = g_bulletDamageALDRmidpointfactor.value * max_damage_red ;
+	float damage_red = bg_balance.falloffMidLoss * max_damage_red ;
 
-	// Check if distance is between range and g_bulletDamageALDRmidrangefactor*range
-	if ( distance < g_bulletDamageALDRmidrangefactor.value * range ) {
+	// Check if distance is between range and falloffMidRange*range
+	if ( distance < bg_balance.falloffMidRange * range ) {
 		// Set slope for this first part as reduction by distance
-		slope = damage_red / ((g_bulletDamageALDRmidrangefactor.value - 1)*range);
+		slope = damage_red / ((bg_balance.falloffMidRange - 1)*range);
 		// Then just apply the slope factor on the remaining distance
 		return slope * (distance - range);
 	}
 
-	// Check if distance is between g_bulletDamageALDRmidrangefactor*range and
+	// Check if distance is between falloffMidRange*range and
 	// DAMAGE_MAXRANGE_FACTOR*range
 	if ( distance < DAMAGE_MAXRANGE_FACTOR * range ) {
 		// Set slope as first part damage reduction complement to maximum damage reduction
 		// reduced to the second part range
-		slope = (max_damage_red - damage_red)/((DAMAGE_MAXRANGE_FACTOR - g_bulletDamageALDRmidrangefactor.value) * range);
+		slope = (max_damage_red - damage_red)/((DAMAGE_MAXRANGE_FACTOR - bg_balance.falloffMidRange) * range);
 		// Current damage reduction is the reduction damage at midrange point
 		// So, just add the linear reduction for that part
-		damage_red += slope * (distance - g_bulletDamageALDRmidrangefactor.value*range);
+		damage_red += slope * (distance - bg_balance.falloffMidRange*range);
 		return damage_red;
 	}
 	// Otherwise, just return maximum damage reduction
@@ -337,7 +337,7 @@ static float Modify_BulletDamage(float damage, int weapon, vec3_t start, vec3_t 
 		return damage;
 	}
 
-	if (g_bulletDamageMode.integer == 1)
+	if (bg_balance.falloff == 1)
 		damage_mod = AdvancedLinearDamageReduction( damage, distance, range );
 	else
 		damage_mod = LegacyDamageReduction( distance, range );
@@ -345,7 +345,7 @@ static float Modify_BulletDamage(float damage, int weapon, vec3_t start, vec3_t 
 	if ( g_debugDamage.integer >= 2 ) {
 		G_Printf(S_COLOR_CYAN "%i: distance:%.1f, range: %i, org. damage: %.1f, mod. damage: -%.1f, ",
 			level.time, distance, (int)range, damage, damage_mod );
-		if (g_bulletDamageMode.integer == 1)
+		if (bg_balance.falloff == 1)
 			G_Printf("old mod. damage: -%.1f\n",
 				LegacyDamageReduction( distance, range ));
 		else

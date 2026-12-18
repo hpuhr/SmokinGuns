@@ -87,13 +87,14 @@ Two side effects of this code matter for balance, and a third one is fixed:
 `range` is the distance up to which a bullet does full damage. Beyond it,
 `Modify_BulletDamage()` subtracts damage:
 
-- `g_bulletDamageMode 0`, the default (`LegacyDamageReduction`):
+- `falloff 0` in the weapons file, the 1.1 default (`LegacyDamageReduction`):
   **−2·√(distance / range) HP**. A Peacemaker bullet (38) at 2 × range still
   does 35.2, and at 4 × range 34. Shotgun pellets average the reduced and the
   full damage, so they lose only half of that.
-- `g_bulletDamageMode 1` (`AdvancedLinearDamageReduction`): linear, −33% of
-  the damage at 2 × range and −50% from 10 × range on (cvars
-  `g_bulletDamageALDR*`).
+- `falloff 1` (`AdvancedLinearDamageReduction`): linear, −33% of the damage
+  at 2 × range and −50% from 10 × range on (keys `falloffMidRange`,
+  `falloffMidLoss`, `falloffMinimum`). These were the cvars
+  `g_bulletDamageMode` and `g_bulletDamageALDR*` in 1.1.
 
 The reduction starts with a step: just past `range` it is already 2 HP
 (2·√1), so a Remington58 bullet does 23 at 600 u and 21 at 601 u.

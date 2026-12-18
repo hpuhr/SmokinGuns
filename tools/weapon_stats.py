@@ -217,7 +217,9 @@ def hit_share(offsets_fn, dist, trials, rng):
 
 
 def falloff(dmg, dist, rng_units):
-    # g_bulletDamageMode 0 (default): LegacyDamageReduction
+    if G['falloff'] == 1:
+        return falloff_linear(dmg, dist, rng_units)
+    # falloff 0: LegacyDamageReduction
     if dist <= rng_units:
         return dmg
     return max(0.0, dmg - 2 * math.sqrt(dist / rng_units))
@@ -359,9 +361,23 @@ def main():
 TRACE_LENGTH = 8192 * 16   # Bullet_Fire and ShotgunPattern trace this far
 
 
+def falloff_linear(dmg, dist, rng_units):
+    """falloff 1: AdvancedLinearDamageReduction"""
+    if dist <= rng_units:
+        return dmg
+    mid, loss, keep = G['falloffMidRange'], G['falloffMidLoss'], G['falloffMinimum']
+    max_red = dmg - keep * dmg
+    red = loss * max_red
+    if dist < mid * rng_units:
+        return dmg - red / ((mid - 1) * rng_units) * (dist - rng_units)
+    if dist < 10 * rng_units:
+        return dmg - (red + (max_red - red) / ((10 - mid) * rng_units) * (dist - mid * rng_units))
+    return dmg - max_red
+
+
 def print_falloff(W):
     dists = [1000, 2000, 5000]
-    print('\n### Damage over distance (g_bulletDamageMode 0)\n')
+    print(f"\n### Damage over distance (falloff {G['falloff']:g})\n")
     print('| Weapon | Range | Damage | ' + ' | '.join(f'At {d} u' for d in dists) + ' | Reaches 0 at |')
     print('|---|---:|---:|' + '---:|' * len(dists) + '---:|')
     for key in GUNS:
@@ -369,11 +385,14 @@ def print_falloff(W):
         sg = key in SHOTGUNS
         f = falloff_pellet if sg else falloff
         cells = [f"{f(w['damage'], d, w['range']):.1f}" for d in dists]
-        # zero when the reduced damage hits 0: dmg = 2*sqrt(d/range)
-        zero = w['range'] * (w['damage'] / 2) ** 2
-        z = f"{zero:,.0f} u".replace(',', ' ')
-        if zero > TRACE_LENGTH:
-            z += ' (past the trace)'
+        if G['falloff'] == 1:
+            z = 'never'
+        else:
+            # zero when the reduced damage hits 0: dmg = 2*sqrt(d/range)
+            zero = w['range'] * (w['damage'] / 2) ** 2
+            z = f"{zero:,.0f} u".replace(',', ' ')
+            if zero > TRACE_LENGTH:
+                z += ' (past the trace)'
         name = w['name'] + (' pellet' if sg else '')
         print(f"| {name} | {w['range']} | {w['damage']:g} | " + ' | '.join(cells) + f" | {z} |")
 

@@ -1087,6 +1087,10 @@ typedef struct {
 	float	footDamage;
 	float	zoneScale;		// applied after the zone factor
 	float	legHitSpeed;		// speed factor after a leg or foot hit
+	int		falloff;		// bullet damage past range: 0 -2*sqrt(distance/range), 1 linear
+	float	falloffMidRange;	// falloff 1: range factor of the first, steeper part
+	float	falloffMidLoss;		// falloff 1: share of the largest loss reached there
+	float	falloffMinimum;		// falloff 1: share of the damage that is never lost
 } bgBalance_t;
 
 extern bgBalance_t bg_balance;

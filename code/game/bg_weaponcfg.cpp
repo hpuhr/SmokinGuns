@@ -57,6 +57,10 @@ bgBalance_t bg_balance = {
 	1.2f,	// footDamage
 	0.8f,	// zoneScale
 	0.75f,	// legHitSpeed
+	0,	// falloff
+	2.0f,	// falloffMidRange
+	0.66f,	// falloffMidLoss
+	0.5f,	// falloffMinimum
 };
 
 namespace {
@@ -168,6 +172,10 @@ std::vector<Section> Sections() {
 		{ "footDamage", nullptr, &b.footDamage },
 		{ "zoneScale", nullptr, &b.zoneScale },
 		{ "legHitSpeed", nullptr, &b.legHitSpeed },
+		{ "falloff", &b.falloff, nullptr },
+		{ "falloffMidRange", nullptr, &b.falloffMidRange },
+		{ "falloffMidLoss", nullptr, &b.falloffMidLoss },
+		{ "falloffMinimum", nullptr, &b.falloffMinimum },
 	} } );
 
 	for ( const WeaponSection &ws : weaponSections ) {

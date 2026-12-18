@@ -946,11 +946,7 @@ extern	vmCvar_t	sg_rtppoints;
 extern	vmCvar_t	g_deathcam;
 
 extern	vmCvar_t	g_startingWeapon;
-extern	vmCvar_t	g_bulletDamageMode;
 extern	vmCvar_t	g_bulletDamageAlert;
-extern	vmCvar_t	g_bulletDamageALDRmidrangefactor;
-extern	vmCvar_t	g_bulletDamageALDRmidpointfactor;
-extern	vmCvar_t	g_bulletDamageALDRminifactor;
 
 // shows current version (make sure the game was updated correctly)
 extern	vmCvar_t	g_version;

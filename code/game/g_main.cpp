@@ -179,11 +179,7 @@ vmCvar_t	g_weaponConfig;
 vmCvar_t	g_roundNoMoveTime;
 
 vmCvar_t	g_startingWeapon;
-vmCvar_t	g_bulletDamageMode;
 vmCvar_t	g_bulletDamageAlert;
-vmCvar_t	g_bulletDamageALDRmidrangefactor;
-vmCvar_t	g_bulletDamageALDRmidpointfactor;
-vmCvar_t	g_bulletDamageALDRminifactor;
 
 qboolean b_sWaitingForPlayers = qfalse;
 int i_sNextWaitPrint = 0;
@@ -313,11 +309,7 @@ static cvarTable_t		gameCvarTable[] = {
 	{ &g_breakspawndelay, "g_breakspawndelay", "0", 0, 0, qtrue },
 	{ &g_forcebreakrespawn, "g_forcebreakrespawn", "0", 0, 0, qtrue },
 	{ &g_startingWeapon, "g_startingWeapon", "2", CVAR_ARCHIVE , 0, qtrue },
-	{ &g_bulletDamageMode, "g_bulletDamageMode", "0", CVAR_ARCHIVE , 0, qtrue },
 	{ &g_bulletDamageAlert, "g_bulletDamageAlert", "25", CVAR_ARCHIVE, 0, qtrue },
-	{ &g_bulletDamageALDRmidrangefactor, "g_bulletDamageALDRmidrangefactor", "2", CVAR_ARCHIVE, 0, qtrue },
-	{ &g_bulletDamageALDRmidpointfactor, "g_bulletDamageALDRmidpointfactor", "0.66", CVAR_ARCHIVE, 0, qtrue },
-	{ &g_bulletDamageALDRminifactor, "g_bulletDamageALDRminifactor", "0.5", CVAR_ARCHIVE, 0, qtrue },
 
 };
 
