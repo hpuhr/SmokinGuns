@@ -1,0 +1,11 @@
+#!/bin/sh
+# Start a dedicated Smokin' Guns server on UDP port 27960:
+#   ./server.sh [map] [engine arguments]       for example  ./server.sh dm_fort +set g_gametype 3
+# BOTS=4 keeps the server filled up to 4 players with bots.
+DIR=$(cd "$(dirname "$0")" && pwd)
+MAP=${1:-dm_fort}
+[ $# -gt 0 ] && shift
+# server.private 1: not listed on the internet, but found by the LAN list of the game
+exec "$DIR/daemonded" -libpath "$DIR" -homepath "$DIR/home-server" \
+	-set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set server.private 1 \
+	-set bot_minplayers "${BOTS:-0}" "$@" +map "$MAP"
