@@ -208,6 +208,14 @@ For the opaque brushwork of buildings, crates, steps, wagons and the like.
   too, projected along the face normal (`Solid.proj`), so an edge shows its own board's wood. A crate
   with boards isn't bevelled itself; the boards are, as if apart. dm_fort: 278 faces, 1,650 boards,
   about 17,600 triangles.
+- **Weathered roofs** (`weather`): large roofs tile as visibly as the ground did. Faces of the listed
+  shaders that look up at least `min_up` (roofs, not walls of the same boards) are cut into `cell`-unit
+  cells and written as PLY with a noise vertex alpha (`weathering`: octaves of value noise, cut by
+  quantile so that about `cover` of each shader's area gets patches). Each listed shader maps to a copy
+  whose second stage darkens by that alpha (`map $whiteimage`, `blendFunc GL_ZERO
+  GL_ONE_MINUS_SRC_ALPHA`, `alphaGen vertex`), up to `strength`. A tinted copy of the texture would be
+  nicer, but Daemon ignores `alphaGen vertex` next to `rgbGen const`: the tinted stage covered whole roofs.
+  Strong patches read as cloud shadows; dm_fort uses 0.3. dm_fort: 2 shingle and 4 plank roof shaders.
 
 ### scatter.py: rocks and plants
 
@@ -258,10 +266,10 @@ compile time; watch those in each build.
 | 1.1 total | 8,300 |
 | terrain (seen, split for the blend) | 18,300 |
 | palisade logs and lintels | 14,300 |
-| buildings with bevels, trim and crate boards | 36,600 |
+| buildings with bevels, trim, crate boards and roof cells | 44,800 |
 | rocks and plants | 4,500 |
 | wagon wheels | 11,600 |
-| new total | ~85,000 (about 10x) |
+| new total | ~93,000 (about 11x) |
 
 ## Doing another map
 

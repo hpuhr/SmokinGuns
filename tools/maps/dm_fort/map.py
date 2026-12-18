@@ -63,6 +63,35 @@ textures/sg_plant/{name}
 """
 
 
+# roofs: weathered copies of their shaders (images in textures/, see BUILDINGS["weather"])
+WEATHERED = {"sg_wood1/wood_roof1": ("sg_wood1/sgmaps_roof1", "sg_wood1/wood_Roof1", "sg_wood1/wood_roof1_norm"),
+             "sg_wood1/wood_roof1b": ("sg_wood1/sgmaps_roof1b", "sg_wood1/wood_Roof1b",
+                                      "sg_wood1/wood_roof1b_norm"),
+             # the plank roofs
+             **{f"sg_wood2/wood_{c}": (f"sg_wood2/sgmaps_{c}", f"sg_wood2/wood_{c}", f"sg_wood2/wood_{c}_norm")
+                for c in ("wood21d", "wood29b", "wood18", "wood15")}}
+
+
+def weathered_shader(name, image, norm):
+    """the texture, darkened by the vertex alpha of the weathered patches (Daemon ignores alphaGen vertex
+    next to rgbGen const, so a tinted copy of the texture does not work)"""
+    return f"""
+textures/{name}
+{{
+	qer_editorimage textures/{image}.jpg
+	{{
+		diffuseMap textures/{image}
+		normalMap textures/{norm}
+	}}
+	{{
+		map $whiteimage
+		blendFunc GL_ZERO GL_ONE_MINUS_SRC_ALPHA
+		alphaGen vertex
+	}}
+}}
+"""
+
+
 GAME_SHADERS = f"""// tools/maps/dm_fort/map.py: shaders of the rebuilt dm_fort
 {GROUND}
 {{
@@ -79,7 +108,8 @@ GAME_SHADERS = f"""// tools/maps/dm_fort/map.py: shaders of the rebuilt dm_fort
 		alphaGen vertex
 	}}
 }}
-""" + "".join(plant_shader(n, i) for n, i in PLANTS.items()) + """
+""" + "".join(plant_shader(n, i) for n, i in PLANTS.items()) + \
+    "".join(weathered_shader(*w) for w in WEATHERED.values()) + """
 textures/joekari_wood/sgmaps_wheel1
 {
 	qer_editorimage textures/joekari_wood/wood_wheel1_trans.tga
@@ -151,6 +181,11 @@ BUILDINGS = {
     # crate1 and crate1b paint a frame (posts and rails 0.112 of the tile wide) and a brace from the
     # bottom left to the top right (0.085 wide, its painted shadow below it); depth: how far the boards
     # stand out, per unit of tile
+    # roofs: weathered patches break up the tiling, as the ground's blend does: a second stage darkens by a
+    # noise vertex alpha; only faces looking up at least min_up (roofs, not walls of the same boards), cut
+    # into cells of `cell` units to carry the alpha
+    "weather": {"shaders": {k: v[0] for k, v in WEATHERED.items()}, "min_up": 0.3,
+                "cell": 32, "noise": [[110, 1.0], [45, 0.6]], "cover": 0.5, "strength": 0.3},
     "crates": {"shaders": ["sg_wood1/wood_crate1", "sg_wood1/wood_crate1b"],
                "layout": {"post": 0.112, "rail": 0.112, "brace": [[0.182, 0.89], [0.893, 0.12]],
                           "brace_width": 0.085, "depth": 0.04}},
