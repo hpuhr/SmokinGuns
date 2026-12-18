@@ -751,15 +751,18 @@ def main():
     weather = cfg.get("weather", {"shaders": {}})
     for idx, (sh, polys) in enumerate(sorted(by_shader.items())):
         w, h = shaders.size(sh)
+        # a shader's own settings, given as {"shader": ..., "cell": ..., ...} instead of the shader's name
+        wcfg = weather["shaders"].get(sh)
+        wcfg = dict(weather, **wcfg) if isinstance(wcfg, dict) else dict(weather, shader=wcfg)
         # weathered: the shader's faces that look up at least min_up (roofs, not the walls of the same boards)
-        up = weather.get("min_up", -2) if sh in weather["shaders"] else 2
+        up = wcfg.get("min_up", -2) if sh in weather["shaders"] else 2
         for weathered in (False, True):
             V, F, UV, N = [], [], [], []
             for poly, plane_n, tex, fn, _ in polys:
                 if (fn[2] >= up) != weathered:
                     continue
                 vec = mapfile.texture_vecs(plane_n, tex)
-                for piece in (grid_cells(poly, fn, weather["cell"]) if weathered else [poly]):
+                for piece in (grid_cells(poly, fn, wcfg["cell"]) if weathered else [poly]):
                     base = len(V)
                     for p in piece:
                         V.append(p)
@@ -773,8 +776,8 @@ def main():
             V, F, UV, N = np.array(V), np.array(F), np.array(UV), np.array(N)
             if weathered:  # weathered patches: a vertex alpha for the shader's darkening second stage
                 name = f"bld_{idx:02d}.ply"
-                tris += write_ply(out / name, V, F, UV, weathering(V, weather), N)
-                models.append({"model": name, "shader": weather["shaders"][sh]})
+                tris += write_ply(out / name, V, F, UV, weathering(V, wcfg), N)
+                models.append({"model": name, "shader": wcfg["shader"]})
             else:
                 name = f"bld_{idx:02d}.obj"
                 tris += write_obj(out / name, V, F, "m", UV, N)
