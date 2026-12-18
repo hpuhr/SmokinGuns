@@ -45,7 +45,7 @@ def find_image(shader):
 
 m = md3.read(args.model)
 allP = np.concatenate([s['xyz'][0] for s in m['surfaces']]).astype(float)
-a, up, n = gun_axes(allP)
+a, up, n = gun_axes(np.concatenate([s["xyz"][0] for s in m["surfaces"] if s["name"] != "Stock"]).astype(float))  # the gun, not its stock
 R = rot(n, math.radians(args.tilt))
 a, up = R @ a, R @ up
 for s in m['surfaces']:
@@ -69,15 +69,16 @@ for s in m['surfaces']:
     sc.collection.objects.link(bpy.data.objects.new(s['name'], me))
 
 # camera on the gun's right (+n), looking back along -n: image right = a, image up = up
-c = allP.mean(0)
+lo, hi = (allP @ np.c_[a, up]).min(0), (allP @ np.c_[a, up]).max(0)
+c = allP.mean(0) + a * ((lo[0] + hi[0]) / 2 - allP.mean(0) @ a) + up * ((lo[1] + hi[1]) / 2 - allP.mean(0) @ up)
 cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
 cam.data.type = 'ORTHO'
-ext = np.ptp(allP @ a)
-cam.data.ortho_scale = ext * 1.15
+W, H = 2048, 512
+# the whole gun in the frame: its length, and its height (a hanging stock) at the frame's 4:1
+cam.data.ortho_scale = max(hi[0] - lo[0], (hi[1] - lo[1]) * W / H) * 1.15
 cam.matrix_world = mathutils.Matrix([[*a, 0], [*up, 0], [*n, 0], [0, 0, 0, 1]]).transposed() @ mathutils.Matrix.Identity(4)
 cam.location = mathutils.Vector(c + n * 200)
 cam.data.clip_end = 1000
-W, H = 2048, 512
 sc.render.resolution_x, sc.render.resolution_y = W, H
 sc.render.film_transparent = True
 sc.render.engine = 'BLENDER_EEVEE'

@@ -49,7 +49,7 @@ Each model uses the frame numbers of its donor gun. Copy the donor's animation t
 - DROP 177-186
 
 What differs from the Peacemaker's animations:
-- **The gun is held upright, not tilted**, with the barrel on the crosshair.
+- **At rest the gun is exactly where the Peacemaker is** (the user found the upright, centred pose out of place among the pistols). With the HD packages it is built on the HD Peacemaker (see "Rebuilding the assets").
 - **The recoil is weaker**, because the stock is on the shoulder (a quarter of the Peacemaker's kick, baked into the frames).
 - **CHANGE and DROP are new motions.** The gun rises from below the screen and sinks back. The Peacemaker's spin draw would swing the stock through the view. In akimbo, `PM_ReloadStart` (`bg_pmove.cpp`) plays DROP on the gun that is not reloading and CHANGE afterwards. Both take the gun fully off screen and back, as the other pistols do.
 
@@ -166,9 +166,11 @@ as usual. They import `md3`, `subdiv` and `analyze` from `tools/hdweapons`, whic
 | the Spencer textures | `~/tmp/newweap/spencer_tex`: Ditmur's `textures/` from `~/Downloads/1860-spencer-carbine-with-engravings.zip`, plus `Gun_Wood_{BaseColor,Normal}_plain.png` from `~/tmp/sgmodels/spencer_ditmur/` |
 
 ```
-vancleef_build.py SRC STOCK_BLEND PKG                  # v_vancleef(_l), e_vancleef, vancleef.tga
+vancleef_build.py SRC STOCK_BLEND PKG [HDPKG]         # v_vancleef(_l), e_vancleef, vancleef.tga;
+                                                       # HDPKG (build/hdpkg/smokinguns/sghdweap_src.dpkdir):
+                                                       # also v_vancleef(_l) on the HD Peacemaker there
 spencer_build.py  SRC SPENCER_BLEND TEXDIR PKG         # v_spencer, e_spencer, textures, CREDITS.txt
-icon.py e_vancleef.md3 hud/weapons/vancleef.tga --search PKG SRC --tilt -20
+icon.py e_vancleef.md3 hud/weapons/vancleef.tga --search PKG SRC --tilt -5
 icon.py e_spencer.md3  hud/weapons/spencer.tga  --search PKG SRC --tilt -9 --light 0.7
 preview.py OUT.png FRAMES RIGHT.md3 [LEFT.md3] --search PKG SRC [--view eye|side|outside]
 ```

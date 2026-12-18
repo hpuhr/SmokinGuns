@@ -1,16 +1,19 @@
-"""Build the Van Cleef Special: 1.1's Colt Peacemaker with a 12-inch barrel and a skeleton shoulder
-stock, held level and straight in first person.
+"""Build the Van Cleef Special: the Colt Peacemaker with a 12-inch barrel and a skeleton shoulder
+stock, held where the Peacemaker is held in first person.
 
-    python vancleef_build.py SRC STOCK_BLEND PKG
+    python vancleef_build.py SRC STOCK_BLEND PKG [HDPKG]
 
 SRC: 1.1's files, unzipped from sg_pak0.pk3 (models/weapons2/peacemaker/...). STOCK_BLEND: the
 Buntline mock-up with its object 'stock' and the SAA grip 'handle_low' (Blender file). PKG: the
-package directory to write into (pkg/smokinguns/sgpx_src.dpkdir). Run with Blender's Python (bpy).
+package directory to write into (pkg/smokinguns/sgpx_src.dpkdir). HDPKG: the HD weapons package
+(build/hdpkg/smokinguns/sghdweap_src.dpkdir); if given, its Peacemaker view models (the gun from
+tools/hdweapons/sf_build.py on 1.1's animation) become HDPKG's Van Cleef view models too, so that with the
+HD packages loaded the Van Cleef looks like the Peacemaker. Run with Blender's Python (bpy).
 
 Writes, all new files:
   models/weapons2/vancleef/v_vancleef.md3     first person, right hand (and the single gun)
-  models/weapons2/vancleef/v_vancleef_l.md3   first person, left hand of a pair (the game mirrors it
-                                              and draws it 2 units further back)
+  models/weapons2/vancleef/v_vancleef_l.md3   first person, left hand of a pair (1.1's left model: the
+                                              same gun turned inside out, which the game mirrors)
   models/weapons2/vancleef/e_vancleef.md3     third person and pickup
   models/weapons2/vancleef/vancleef.tga       1.1's Peacemaker texture plus a nickel and a blued patch
                                               for the stock
@@ -20,8 +23,8 @@ Every frame of 1.1's animation is kept. In each frame the gun's own rigid motion
 - the stock follows the gun's frame (fitted to 1.1's grip, which differs from the SAA's it was made on);
 - in the fire and alternative fire animations, the gun, hands and stock make only RECOIL of 1.1's
   motion away from rest;
-- the whole model turns level (no roll) with the barrel on the crosshair AIM units ahead, and moves
-  OFFSET (forward, left, up), so the stock shows below the hand.
+- the draw and the put-away raise the gun from below instead of 1.1's twirl.
+At rest the gun is exactly where the Peacemaker is.
 """
 import math, sys
 from pathlib import Path
@@ -33,6 +36,7 @@ from nw_common import (md3, kabsch, robust_kabsch, partial, rot, gun_axes, read_
                        write_md3, mesh_corners, similarity)
 
 SRC, BLEND, PKG = (Path(p) for p in sys.argv[1:4])
+HDPKG = Path(sys.argv[4]) if len(sys.argv) > 4 else None
 PM = SRC / 'models/weapons2/peacemaker'
 OUT = PKG / 'models/weapons2/vancleef'
 SHADER = 'models/weapons2/vancleef/vancleef'
@@ -45,8 +49,6 @@ DROP = range(177, 187)              # put away (also the other gun of a pair whi
                                     # backwards, so both start and end out of sight
 SAA_LEN = 0.334                     # length of the SAA model the stock was made on (7.5" barrel), m
 EXTRA = 4.5 * 0.0254                # 12" barrel instead of 7.5", m
-AIM = 500.0                         # the barrels meet the line of sight this far ahead, units
-OFFSET = np.array([6.0, 0.0, 4.0])  # the gun's shift in the view: forward, left, up
 
 # ------------------------------------------------------------------ the 1.1 gun at rest
 right = md3.read(str(PM / 'v_peacemaker.md3'))
@@ -178,24 +180,14 @@ def final_motion(R, t, f):
     return partial(R, t, RECOIL, pivot) if f in fire_frames else (R, t)
 
 
-# level and on the crosshair: one rigid motion for the whole model (computed at rest, right hand)
-def frame3(x, u):
-    x = x / np.linalg.norm(x); u = u - (u @ x) * x; u /= np.linalg.norm(u)
-    return np.c_[x, u, np.cross(x, u)]
-
-
-muzzle = Gi[ca > ca.max() - 1].mean(0) + OFFSET
-rear = Gi[ca < ca.min() + 6].mean(0) + OFFSET
-RF = frame3(np.array([AIM, 0, 0]) - (muzzle + rear) / 2, np.array([0, 0, 1.0])) @ frame3(a, up).T
-tF = butt + OFFSET - RF @ butt                              # X -> RF (X - butt) + butt + OFFSET
-
-
-def build(src_path, out_path, extra):
-    """extra: shift after everything (the left gun is stored 2 units forward: the game draws it 2 back)"""
+def build(src_path, out_path, motion_path, left):
+    """src_path: the Peacemaker view model to build on (1.1's or the HD one); motion_path: 1.1's model
+    of the same hand, whose gun gives the motion (the HD gun moves with 1.1's frame); left: the left
+    model of a pair, stored inside out"""
     m = md3.read(str(src_path))
     nf = m['frames']
-    surf = {s['name']: s for s in m['surfaces']}
-    Gall = surf['Peacemaker']['xyz'].astype(float)
+    Gall = {s['name']: s for s in md3.read(str(motion_path))['surfaces']}['Peacemaker']['xyz'].astype(float)
+    assert len(Gall) == nf, 'the model and 1.1 differ in frames'
     mot = gun_motion(Gall)
     out = []
     for s in m['surfaces']:
@@ -207,30 +199,34 @@ def build(src_path, out_path, extra):
             Ln = Nn[f] @ R
             if (f in CHANGE or f in DROP) and s['name'] != 'Left_Arm':
                 L = X[IDLE].copy(); Ln = Nn[IDLE].copy()     # the rest pose, raised (draw_motion)
-            if s['name'] == 'Peacemaker':
-                L[stretch] += grow * a
+            if s['name'].startswith('Peacemaker'):
+                L[(X[IDLE] @ a) > cut] += grow * a
             R2, t2 = final_motion(R, t, f)
             if s['name'] == 'Left_Arm' and f in fire_frames and f not in alt_frames:
                 R2, t2 = R, t                                # it waits out of sight: not part of the shot
             W = L @ R2.T + t2
-            Xo[f] = W @ RF.T + tF + extra
-            No[f] = Ln @ R2.T @ RF.T
+            Xo[f] = W
+            No[f] = Ln @ R2.T
             if s['name'] == 'Left_Arm':
                 # the left hand takes the new pose only while it is at the gun (reload, fanning); away
                 # from it, it waits out of sight where 1.1 keeps it, and between the two it blends
                 d = cKDTree(Gall[f]).query(X[f])[0].min()
                 wgt = float(np.clip((12.0 - d) / 9.0, 0, 1))
-                Xo[f] = wgt * Xo[f] + (1 - wgt) * (X[f] + extra)
+                Xo[f] = wgt * Xo[f] + (1 - wgt) * X[f]
                 No[f] = wgt * No[f] + (1 - wgt) * Nn[f]
-        shader = SHADER if s['name'] == 'Peacemaker' else s['shaders'][0]
+        shader = SHADER if s['name'] == 'Peacemaker' and s['shaders'][0].lower().endswith('peacem.tga') \
+            else s['shaders'][0]
         out.append(dict(name=s['name'], shaders=[shader], tris=s['tris'], st=s['st'], xyz=Xo, normal=No))
     # the stock
     Xs, Ns = np.empty((nf, len(SP), 3)), np.empty((nf, len(SP), 3))
     for f in range(nf):
         R2, t2 = final_motion(*mot[f], f)
-        Xs[f] = (SP @ R2.T + t2) @ RF.T + tF + extra
-        Ns[f] = SN @ R2.T @ RF.T
-    out.append(dict(name='Stock', shaders=[SHADER], tris=ST, st=uv, xyz=Xs, normal=Ns))
+        Xs[f] = SP @ R2.T + t2
+        Ns[f] = SN @ R2.T
+    if left:                                                 # inside out, like the left gun
+        out.append(dict(name='Stock', shaders=[SHADER], tris=ST[:, ::-1], st=uv, xyz=Xs, normal=-Ns))
+    else:
+        out.append(dict(name='Stock', shaders=[SHADER], tris=ST, st=uv, xyz=Xs, normal=Ns))
     # tag_flash at the new muzzle
     tags = read_tags(str(src_path))
     new_tags = []
@@ -242,14 +238,19 @@ def build(src_path, out_path, extra):
                 org, ax, R, t = org_i, ax_i, np.eye(3), np.zeros(3)
             L = (org - t) @ R + grow * a
             Lax = ax @ R
-            row.append((name, (L @ R2.T + t2) @ RF.T + tF + extra, Lax @ R2.T @ RF.T))
+            row.append((name, L @ R2.T + t2, Lax @ R2.T))
         new_tags.append(row)
     parts = write_md3(out_path, out_path.stem, nf, frames_raw(str(src_path)), new_tags, out)
     print(f'{out_path.name}: {nf} frames, {len(parts)} surfaces, {out_path.stat().st_size / 1e6:.1f} MB')
 
 
-build(PM / 'v_peacemaker.md3', OUT / 'v_vancleef.md3', np.zeros(3))
-build(PM / 'v_peacemaker_l.md3', OUT / 'v_vancleef_l.md3', np.array([2.0, 0, 0]))
+for hand in ('', '_l'):
+    build(PM / f'v_peacemaker{hand}.md3', OUT / f'v_vancleef{hand}.md3', PM / f'v_peacemaker{hand}.md3', hand == '_l')
+    if HDPKG:
+        HDOUT = HDPKG / 'models/weapons2/vancleef'
+        HDOUT.mkdir(parents=True, exist_ok=True)
+        build(HDPKG / f'models/weapons2/peacemaker/v_peacemaker{hand}.md3', HDOUT / f'v_vancleef{hand}.md3',
+              PM / f'v_peacemaker{hand}.md3', hand == '_l')
 
 # ------------------------------------------------------------------ third person: e_peacemaker
 e = md3.read(str(PM / 'e_peacemaker.md3'))
