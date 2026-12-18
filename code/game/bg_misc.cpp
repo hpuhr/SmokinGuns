@@ -956,10 +956,10 @@ wpinfo_t bg_weaponlist[] =
 				0, //reversed
 				0 //flipflop
 			},
-			// WP_ANIM_RELOAD
+			// WP_ANIM_RELOAD: all seven rounds at once through the butt tube, 4.2 s
 			{
-				65, //firstframe
-				(96-65), //numFrames
+				116, //firstframe
+				(221-116), //numFrames
 				0, //loopFrames
 				40, //frameLerp
 				40, //initialLerp
@@ -976,13 +976,13 @@ wpinfo_t bg_weaponlist[] =
 				0, //reversed
 				0 //flipflop
 			},
-			// WP_ANIM_SPECIAL2
+			// WP_ANIM_SPECIAL2: none, the reload is not one round at a time
 			{
-				69, //firstframe
-				(96-69), //numFrames
+				0, //firstframe
+				0, //numFrames
 				0, //loopFrames
-				40, //frameLerp
-				40, //initialLerp
+				0, //frameLerp
+				0, //initialLerp
 				0, //reversed
 				0 //flipflop
 			}

@@ -1977,8 +1977,9 @@ static qboolean PM_ReloadStart( qboolean weapon2, int *weaponTime, int *weaponst
 
 	if(weapon == WP_NONE) return qfalse;
 
+	// the Spencer loads all seven rounds at once, through the butt tube
 	if(weapon != WP_WINCHESTER66 && weapon != WP_PEACEMAKER && weapon != WP_VANCLEEF
-		&& weapon != WP_LIGHTNING && weapon != WP_SPENCER && weapon != WP_WINCH97) {
+		&& weapon != WP_LIGHTNING && weapon != WP_WINCH97) {
 
 		all_at_once = qtrue;
 		if (reloading) return qfalse;
@@ -2091,7 +2092,7 @@ static void PM_ReloadEnd( qboolean weapon2 ){
 
 	// these weapons get their ammo now
 	if(weapon != WP_WINCHESTER66 && weapon != WP_PEACEMAKER && weapon != WP_VANCLEEF
-		&& weapon != WP_LIGHTNING && weapon != WP_SPENCER && weapon != WP_WINCH97){
+		&& weapon != WP_LIGHTNING && weapon != WP_WINCH97){
 
 		// the weapon will not get full by this reload -> just add ammo, no checks
 		if(pm->ps->ammo[clip] < bg_weaponlist[weapon].clipAmmo && weapon != WP_GATLING) {
@@ -2289,7 +2290,6 @@ static void PM_WeaponAction( int *weapon, int *weaponTime, int *weaponstate, qbo
 		switch(*weapon){
 		case WP_WINCHESTER66:
 		case WP_LIGHTNING:
-		case WP_SPENCER:
 			delay = 6*bg_weaponlist[*weapon].animations[WP_ANIM_RELOAD].frameLerp;
 			break;
 		case WP_WINCH97:
