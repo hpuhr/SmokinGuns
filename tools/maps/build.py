@@ -144,7 +144,15 @@ def main():
         run([Q3MAP2, *FS, *BSP, mapfile], work / "bsp.log")
     if "vis" in todo:
         run([Q3MAP2, *FS, "-vis", "-saveprt", mapfile], work / "vis.log")
+        shutil.copyfile(maps / f"{name}.bsp", work / f"{name}_vis.bsp")
     if "light" in todo:
+        # always light the bsp as vis left it: the tex stage rewrites surface flags in place, and q3map2
+        # lights such a bsp much brighter (dm_alamo_2: W 30.7 against 20.5), so `--from light` after a
+        # full build would relight the wrong file
+        vis_bsp = work / f"{name}_vis.bsp"
+        if not vis_bsp.exists():
+            sys.exit(f"no {vis_bsp}: run from bsp or vis once, then --from light can relight it")
+        shutil.copyfile(vis_bsp, maps / f"{name}.bsp")
         shutil.rmtree(maps / name, ignore_errors=True)
         run([Q3MAP2, *FS, *(LIGHT_FAST if a.fast else LIGHT), mapfile], work / "light.log")
         # q3map2 lights some maps unlike their 1.1 (dm_newtown: sky shader suns changed after 1.1's
