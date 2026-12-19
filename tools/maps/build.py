@@ -25,6 +25,7 @@ sys.path.insert(0, str(HERE))
 import sgbsp  # noqa: E402
 import ladder_aas  # noqa: E402
 import lightcheck  # noqa: E402
+import deluxefix  # noqa: E402
 
 RADIANT = Path.home() / "tools/netradiant/x/squashfs-root/usr/bin"
 Q3MAP2 = os.environ.get("Q3MAP2", str(RADIANT / "q3map2"))
@@ -160,6 +161,10 @@ def main():
         with open(work / "light.log", "a") as log:
             lightcheck.check(maps / f"{name}.bsp", maps / name, (orig / f"{name}.bsp").read_bytes(),
                              report=lambda s: (print(s), log.write(s + "\n")))
+            # luxels lit by _minlight alone have no usable direction: Daemon would shade them black
+            report = f"deluxe luxels given the surface's normal: {deluxefix.fix(maps / f'{name}.bsp', maps / name)}"
+            print(report)
+            log.write(report + "\n")
 
     if "tex" in todo:
         bsp = sgbsp.Bsp.load(maps / f"{name}.bsp")
@@ -208,6 +213,9 @@ def main():
                 sys.exit(f"{n} is not {name} in 1.1: it needs its own build, not an alias")
             for ext in ("bsp", "tex", "aas"):
                 shutil.copy(out / "maps" / f"{name}.{ext}", out / "maps" / f"{n}.{ext}")
+            # the engine finds external lightmaps by the bsp's own name: maps/<alias>/lm_*.tga
+            if (maps / name).is_dir():
+                shutil.copytree(maps / name, out / "maps" / n)
             if (a_orig / f"{n}.ai").exists():
                 shutil.copy(a_orig / f"{n}.ai", out / "maps")
         if mod and hasattr(mod, "package"):
