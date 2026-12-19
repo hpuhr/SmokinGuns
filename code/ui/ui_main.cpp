@@ -5768,6 +5768,11 @@ vmCvar_t	ui_findPlayer;
 vmCvar_t	ui_Q3Model;
 vmCvar_t	ui_realWarmUp;
 vmCvar_t	ui_serverStatusTimeOut;
+vmCvar_t	ui_realFragLimit;
+vmCvar_t	ui_realTimeLimit;
+vmCvar_t	ui_realScoreLimit;
+vmCvar_t	ui_realDuelLimit;
+vmCvar_t	ui_realRoundTime;
 // Custom Cvar *ONLY* for ServerInfo UI menu
 // by hika
 vmCvar_t	ui_sv_mapname;
@@ -5897,6 +5902,13 @@ static cvarTable_t		cvarTable[] = {
 	{ &ui_farclip, "ui_farclip", "3", CVAR_ARCHIVE},
 	{ &ui_glCustom, "ui_glCustom", "4", CVAR_ARCHIVE },
 	{ &ui_realWarmUp, "g_warmup", "20", CVAR_ARCHIVE | GAMELOGIC_CVAR_SHARED },
+	// the limits of the skirmish and createserver menus, which 1.1's default.cfg set: the game
+	// registers them only when a map starts, and the fields stayed empty before
+	{ &ui_realFragLimit, "fraglimit", "20", CVAR_ARCHIVE | GAMELOGIC_CVAR_SHARED },
+	{ &ui_realTimeLimit, "timelimit", "0", CVAR_ARCHIVE | GAMELOGIC_CVAR_SHARED },
+	{ &ui_realScoreLimit, "scorelimit", "10", CVAR_ARCHIVE | GAMELOGIC_CVAR_SHARED },
+	{ &ui_realDuelLimit, "duellimit", "3", CVAR_ARCHIVE | GAMELOGIC_CVAR_SHARED },
+	{ &ui_realRoundTime, "g_roundtime", "4", CVAR_ARCHIVE | GAMELOGIC_CVAR_SHARED },
 	{ &ui_serverStatusTimeOut, "ui_serverStatusTimeOut", "7000", CVAR_ARCHIVE},
 
 };
