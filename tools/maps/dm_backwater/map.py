@@ -37,6 +37,9 @@ BLENDGROUND = {
     # wavelength, amplitude on flat ground, on slopes (units)
     "noise": [[600, 2, 10], [240, 1, 5], [90, 0.5, 2]], "noise_out": 2.0,
     "edge_step": 48, "tris": 16000, "clip_edge_step": 64, "clip_tris": 6000,
+    # ground under other ground stays brushes: the mesh's one x, y triangulation drew only the upper level
+    # where two overlap and lost the lower floor beside the ledges (holes; groundholes.py)
+    "keep_under_ground": True,
 }
 
 # 1.1's baked models. The pine branches are vertex-lit (black on a misc_model) with a darker copy as
