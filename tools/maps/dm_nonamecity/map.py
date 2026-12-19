@@ -6,15 +6,16 @@ A town in a green valley: a white church with a graveyard behind a brick wall, w
 hotel, a railway along the east side with a tunnel, all on flat ground between steep grassy hills. The town's
 ground is 146 brushes with 1.1's blend shader sg_blend/grass_dirt (grass, and dirt where alphaMod volumes set
 the vertex alpha); it becomes one model on the old tops (ground.py) whose dirt follows 1.1's painting, frayed
-by broad noise. The hills are 321 hand-made brushes of sg_grass/grass_phong (lit smoothly in 1.1); 315 become
+by broad noise. The hills are 321 hand-made brushes of sg_grass/grass_phong (lit smoothly in 1.1); 165 become
 one smoothed terrain (terrain.py) with 1.1's brush texture projection along the nearest axis, so the steep
-slopes don't stretch the grass, and a second grass in broad patches; the 6 brushes of the upright cliffs at
-the ends of the ridge along the railway stay brushes. Players can't reach the hills (1.1's clip boxes), so
-they may change more than the ground where players walk. The opaque brushwork of the buildings becomes
-bevelled models with trim boards around doors and windows and on corners, raised crate frames and weathered
-roofs; the wagon's flat wheels become modelled ones. 1.1's baked models (pines, trees, the skeleton, a rifle),
-which decompiling loses, come back from its BSP (lostmodels.py). Brushes a model replaces stay as unseen
-collision. The original author stays credited in the map's message.
+slopes don't stretch the grass, and a second grass in broad patches; the north and the south hills, walls of
+stepped tiers, and the upright cliffs at the ends of the ridge along the railway stay brushes (156), as a
+height field has no upright walls. Players can't reach the hills (1.1's clip boxes), so they may change more
+than the ground where players walk. The opaque brushwork of the buildings becomes bevelled models with trim
+boards around doors and windows and on corners, raised crate frames and weathered roofs; the wagon's flat
+wheels become modelled ones. 1.1's baked models (pines, trees, the skeleton, a rifle), which decompiling
+loses, come back from its BSP (lostmodels.py). Brushes a model replaces stay as unseen collision. The original
+author stays credited in the map's message.
 """
 import json, os, re, shutil, struct, subprocess
 
@@ -38,19 +39,22 @@ MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
 # one blended in; hill_size: units per repeat of the hills' image (scale 0.5); light: the worldspawn's light
 # keys of the relight, in place of 1.1's: with only 1.1's sky and _minlight the relit lightmaps came out at
 # 0.3-0.5 of 1.1's (dm) and 0.1-0.2 (br, 1.1 was bluish and bright); a tinted ambient brings them to
-# 0.87-0.99 (dm) and 1.04-1.28 (br) on every facing (build.py's light check); counts: what edit() expects
+# 0.87-0.99 (dm) and 1.04-1.28 (br) on every facing (build.py's light check); trough: what fills the six
+# horse troughs (water in summer, ice in winter); counts: what edit() expects
 VARIANTS = {
     "dm": {
         "ground": "sg_blend/grass_dirt", "ground_tex": ("sg_grass/grass_grass1", "sg_dirt/dirt_floor8"),
         "hill": "sg_grass/grass_phong", "hill_tex": ("sg_grass/grass_grass1", "sg_grass/grass_mc2"),
         "hill_size": [128, 128], "light": {"_color": "0.9 0.95 1.0", "_ambient": "24"},
-        "counts": {"ground": 146, "hills": 315, "volumes": 101, "lost": 20, "wheels": 8, "discs": 4},
+        "trough": "sg_water/water_water4",
+        "counts": {"ground": 146, "hills": 165, "volumes": 101, "lost": 20, "wheels": 8, "discs": 4, "troughs": 6},
     },
     "br": {
         "ground": "sg_blend/snow_to_dirt", "ground_tex": ("sg_snow/snow_sno1", "sg_dirt/dirt_floor8"),
         "hill": "sg_snow/snow_phong", "hill_tex": ("sg_snow/snow_sno1", "sg_snow/snow_sno3"),
         "hill_size": [128, 86.5], "light": {"_color": "0.8 0.9 1.0", "_ambient": "28"},
-        "counts": {"ground": 158, "hills": 315, "volumes": 101, "lost": 19, "wheels": 8, "discs": 4},
+        "trough": "sg_glass/glass_nolight2x",
+        "counts": {"ground": 158, "hills": 165, "volumes": 101, "lost": 19, "wheels": 8, "discs": 4, "troughs": 6},
     },
 }
 V = VARIANTS["dm"]
@@ -72,8 +76,9 @@ GROUND_CFG = {
 # their footprint (trim), under the town's ground. 1.1's ground brushes stay the collision, so where players
 # walk (the foot of the southern hills) the seen ground keeps within 8 units of them; the rest lies in 1.1's
 # clip boxes
-# the hills' brushes from here east with an upright side are cliffs (is_cliff)
-CLIFF_X, CLIFFS = 2600, 6
+# hill brushes that stay brushes (cliffs_of): their number, and the north hill's from y BANDS[0] on and the
+# south hill's up to BANDS[1]
+CLIFFS, BANDS = 156, (1550, -2400)
 TERRAIN = {
     "brushes": "any", "trim": 32, "axial": True,
     "step": 16, "sigma": 56, "limit": 8, "limit_out": 40, "lock_blend": 96,
@@ -97,6 +102,10 @@ LOST = {
     "remap": {"sg_plant/plant_pinebranch_nowind": PINE},
     "discs": {"sg_metal/metal_cartwheel": {"tex_centre": [0.5, 0.5], "tex_radius": 0.465}},
 }
+# the saloon's swing doors: 1.1 squeezed their louvres (wood_fence3b, three slats per tile) to a 2.56-unit
+# tile, a slat every 0.85 units, far finer than a pixel at any distance, which shimmers in Daemon (moire).
+# At 0.04 a slat comes every 3.4 units, seven across the door's 24-unit panel.
+LOUVRES = ("sg_wood1/wood_fence3b", 0.01, 0.04)
 RING_SHADER = "sg_wood1/wood_crate2"  # the coach's wheels' rings in 1.1's baked models
 
 # joekari's painted wheel (12 spokes) as in dm_fort; layout measured on wood_wheel1_trans. The four wheels
@@ -119,6 +128,9 @@ ROOFS = [("sg_wood3/wood_roof", "sg_wood3/sgmaps_nnc_roof", None),
 
 BUILDINGS = {
     "bevel_min_edge": 16, "fast_occlusion": True, "position_seed": True,
+    # SG's tool shaders that are trans as well (q3map2 culled no face against them): a donotenter brush
+    # against the stilt house's wall took the wall and half its floor
+    "not_occluders": ["common/donotenter", "common/weapclip", "common/nodraw"],
     # boards: wide vertical planks; column 117 of the 248 texels lies in the middle of one plank
     "trim": {"shader": "sg_wood2/wood_wood28c", "scale": 0.25, "plank": 117},
     "window": r"window", "door": r"door",
@@ -185,7 +197,6 @@ def blend_shader(name, a, b, dust):
 
 def game_shaders():
     """the map's shaders (the same file for both variants: each map uses its own ground and hill shaders)"""
-    import glass
     out = f"// tools/maps/dm_nonamecity/map.py: shaders of the rebuilt dm_nonamecity and br_nonamecity\n"
     for k, v in VARIANTS.items():
         suffix = "" if k == "dm" else "_" + k
@@ -249,7 +260,7 @@ textures/{WHEEL}_edge
 	}}
 }}
 """
-    return out + glass.shader(NAME)
+    return out
 
 
 def variant_suffix():
@@ -258,12 +269,11 @@ def variant_suffix():
 
 def tex_aliases():
     """shaders of new surfaces that take another shader's line in maps/<map>.tex (material, colour)"""
-    import glass
     s = variant_suffix()
     return {GROUND + s: "textures/" + V["ground"], HILLS + s: "textures/" + V["hill"],
             "textures/" + PINE: "textures/sg_plant/plant_pinebranch_nowind",
             "textures/" + FERN_COPY: "textures/" + FERN,
-            **{"textures/" + b: "textures/" + a for a, b, _ in ROOFS}, **glass.tex_alias(NAME)}
+            **{"textures/" + b: "textures/" + a for a, b, _ in ROOFS}}
 
 
 def blender(work, script, cfg, name=None):
@@ -295,6 +305,21 @@ def replace_brushes(text, remove, replace):
         last = z
     out.append(text[last:])
     return "".join(out)
+
+
+def hide_faces(brush_text, faces):
+    """the brush with the faces of these indexes given the unseen copy of their shader (dm_lake's)"""
+    import mapfile
+    k = -1
+
+    def one(m):
+        nonlocal k
+        k += 1
+        if k not in faces:
+            return m.group(0)
+        a = m.start(10) - m.start()
+        return m.group(0)[:a] + HIDDEN + m.group(0)[a:]
+    return mapfile.FACE.sub(one, brush_text)
 
 
 def end_of_world(text):
@@ -427,18 +452,33 @@ def wheels_in_rings(out, lost, discs_map):
     return discs, int(gone.sum())
 
 
-def is_hill(b):
-    """a hand-made hill brush (terrain.py smooths them), but the cliffs (see is_cliff)"""
+def cliffs_of(brushes):
+    """the spans of the hill brushes that stay 1.1's brushes. A height field has no upright walls: a cliff
+    comes out with teeth, a wall at the terrain's edge drops to its foot and leaves a notch to the sky, and
+    a row of upright and steep columns between smoothed ones looks like a comb. So these stay: the north and
+    the south hills (BANDS: walls of three stepped tiers in 64-unit columns, upright or nearly so in the
+    middle), every other hill brush with an upright side (the cliffs at the ends of the ridge along the
+    railway), and what is stacked on the same ground with them or with a wall of the hills' shader that is
+    no terrain (caulk on top: the south hill's base)"""
     from terrain import is_ground
-    return is_ground(b, V["hill"], True) and not is_cliff(b)
+    hill = [b for b in brushes if is_ground(b, V["hill"], True)]
+    walls = [b for b in brushes if V["hill"] in b.shaders and not is_ground(b, V["hill"], True)
+             and V["ground"] not in b.shaders]
+    box = {b.span: (b.verts().min(0), b.verts().max(0)) for b in hill + walls}
 
-
-def is_cliff(b):
-    """the ends of the stepped ridge along the railway (by the tunnel and at the south end): upright walls,
-    which a height field draws with teeth, so they stay 1.1's brushes"""
-    from terrain import is_ground
-    return is_ground(b, V["hill"], True) and b.verts()[:, 0].min() >= CLIFF_X and \
-        any(s == V["hill"] and abs(n[2]) < 0.05 for n, _, s in b.faces)
+    def stacked(a, b):
+        (a0, a1), (b0, b1) = box[a.span], box[b.span]
+        shared = np.clip(np.minimum(a1[:2], b1[:2]) - np.maximum(a0[:2], b0[:2]), 0, None).prod()
+        return shared > 0.25 * min(np.prod(a1[:2] - a0[:2]), np.prod(b1[:2] - b0[:2])) and \
+            a0[2] <= b1[2] + 16 and b0[2] <= a1[2] + 16
+    kept = [b for b in hill if box[b.span][0][1] >= BANDS[0] or box[b.span][1][1] <= BANDS[1] or
+            any(s == V["hill"] and abs(n[2]) < 0.05 for n, _, s in b.faces)]
+    grown = True
+    while grown:
+        more = [b for b in hill if b not in kept and any(stacked(b, w) for w in walls + kept)]
+        kept += more
+        grown = bool(more)
+    return {b.span for b in kept}
 
 
 def base_edit(text, work):
@@ -446,14 +486,15 @@ def base_edit(text, work):
     (models show them), what stands on the hills sunk into them, a box of caulk around everything and the
     author's credit"""
     import mapfile
-    from terrain import sink_grounded
+    from terrain import is_ground, sink_grounded
     text = tamed(text)
     brushes = mapfile.world_brushes(text)
     ground = [b for b in brushes if V["ground"] in b.shaders]
     assert len(ground) == V["counts"]["ground"], len(ground)
-    hills = [b for b in brushes if is_hill(b)]
+    kept = cliffs_of(brushes)
+    hills = [b for b in brushes if is_ground(b, V["hill"], True) and b.span not in kept]
     assert len(hills) == V["counts"]["hills"], len(hills)
-    cliffs = [b for b in brushes if is_cliff(b)]
+    cliffs = [b for b in brushes if b.span in kept]
     assert len(cliffs) == CLIFFS, len(cliffs)
     every = [mapfile.Brush(m.group(0), (m.start(), m.end())) for m in mapfile.BRUSH.finditer(text)]
     volumes = [b.span for b in every if set(b.shaders) & set(VOLUMES)]
@@ -518,8 +559,9 @@ def models(work):
     at = end_of_world(text)
     locked = work / f"{NAME}_terrain.map"
     # (the cliffs under another name: brushes that the terrain keeps its height at, as at the feet)
+    kept = cliffs_of(mapfile.world_brushes(text))
     cliffs = {b.span: b.text.replace(f" {V['hill']} ", " sgmaps_lock/cliff ")
-              for b in mapfile.world_brushes(text) if is_cliff(b)}
+              for b in mapfile.world_brushes(text) if b.span in kept}
     locked.write_text(replace_brushes(text[:at] + lock + text[at:], [], cliffs))
     blender(work, "terrain", dict(TERRAIN, shader=V["hill"], texsize=V["hill_size"], map=str(locked),
                                   out=str(out)))
@@ -529,9 +571,33 @@ def models(work):
                                     skip_shaders=[V["ground"], V["hill"]]))
 
 
+def troughs(text):
+    """the horse troughs' fills (water or ice) with only their top face seen. Their sides lie inside the
+    troughs' slanted walls, 0.9 units within the outer face, their ends and bottom on the walls' inner faces;
+    1.1 culled them against the wall brushes. The walls are models now, which cull nothing: the water's
+    wave (deformVertexes, up to 2 units out) came through the outside of the walls as a slanted band, and
+    the ends z-fought. Returns the map text and the hidden copies' extra surfaceparms (the brushes keep
+    their contents: q3map2 gives a brush the union of its faces' contents, so the water stays nonsolid)"""
+    import mapfile
+    fill = {b.span: hide_faces(b.text, [i for i, (n, _, _) in enumerate(b.faces) if n[2] < 0.9])
+            for b in mapfile.world_brushes(text) if set(b.shaders) == {V["trough"]} and
+            abs(b.verts()[:, 2].min() + 54) < 1 and abs(b.verts()[:, 2].max() + 32) < 1}
+    assert len(fill) == V["counts"]["troughs"], len(fill)
+    parms = {"sg_water/water_water4": ["nonsolid", "water"], "sg_glass/glass_nolight2x": []}[V["trough"]]
+    return replace_brushes(text, [], fill), {V["trough"]: parms}
+
+
+def louvres(text):
+    """the saloon doors' louvres at LOUVRES' scale (their faces' first texture scale)"""
+    shader, old, new = LOUVRES
+    face = re.compile(rf"( {re.escape(shader)} \S+ \S+ \S+ )(-?){old:.8f}( )")
+    text, n = face.subn(lambda m: f"{m.group(1)}{m.group(2)}{new:.8f}{m.group(3)}", text)
+    assert n == 2, n
+    return text
+
+
 def edit(text, work):
     import mapfile
-    import glass
     text = base_edit(text, work)
     out = work / f"base/smokinguns/models/sgmaps/{NAME}"
     bld = json.loads((out / "buildings.json").read_text())
@@ -543,15 +609,16 @@ def edit(text, work):
     hidden = {s: hide(brushes[s].text, {x for x in brushes[s].shaders if not x.startswith("common/")})
               for s in spans}
     text = replace_brushes(text, [], hidden)
-    # (after buildings.py, which takes 1.1's glass shader as see-through)
-    text = glass.swap(text, NAME).replace(f" {FERN} ", f" {FERN_COPY} ")
+    text = louvres(text.replace(f" {FERN} ", f" {FERN_COPY} "))
+    text, parms = troughs(text)
     # compile-only shaders of the hidden brushes: solid, unseen, no shadow (the models cast it)
     used = sorted({l.split()[15] for l in text.splitlines() if f" {HIDDEN}" in l and l.strip().startswith("(")})
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "sgmaps_nonamecity.shader").write_text(game_shaders())
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
-        f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n}}\n" for s in used))
+        f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n" +
+        "".join(f"\tsurfaceparm {x}\n" for x in parms.get(s[len(HIDDEN):], [])) + "}\n" for s in used))
     path = f"models/sgmaps/{NAME}"
     s = variant_suffix()
     lit = {"classname": "misc_model", "origin": "0 0 0", "spawnflags": "4", "_castshadows": "1"}
