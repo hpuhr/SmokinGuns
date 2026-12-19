@@ -464,4 +464,6 @@ def package(work, out):
     """the game shaders go into the package with the map (the same file for dm_lago and br_lago); the deluxe
     maps are mended by build.py's light stage (deluxefix.py, first written here)"""
     (out / "scripts").mkdir(exist_ok=True)
-    shutil.copy(work / "base/smokinguns/scripts/sgmaps_lago.shader", out / "scripts")
+    # from the recipe, not copied from the edit stage's compile copy: a change to the game shaders alone
+    # (glass.py's window glass) then needs only `build.py --from package`
+    (out / "scripts" / "sgmaps_lago.shader").write_text(GAME_SHADERS)

@@ -515,4 +515,6 @@ def edit(text, work):
 def package(work, out):
     """the game shaders go into the package with the map"""
     (out / "scripts").mkdir(exist_ok=True)
-    shutil.copy(work / f"base/smokinguns/scripts/sgmaps_{NAME}.shader", out / "scripts")
+    # from the recipe, not copied from the edit stage's compile copy: a change to the game shaders alone
+    # (glass.py's window glass) then needs only `build.py --from package`
+    (out / "scripts" / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS)

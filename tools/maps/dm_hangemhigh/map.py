@@ -55,7 +55,8 @@ LOST = {
 
 # the windows' glass (world and func_breakable brushes): 1.1's shader darkens what lies behind by its
 # lightmap in a third stage, which Daemon draws white with the relit map's lightmaps (1.1's own BSP shows
-# no glass at all there); a copy in Daemon's terms, lit by the lightmap, with 1.1's light emission for q3map2
+# no glass at all there); a copy under the map's own name, now the global glass_factory (glass.py, legacy)
+import glass  # noqa: E402 (tools/maps is on sys.path)
 GLASS = "sg_glass/glass_factory"
 GLASS_COPY = "sg_glass/sgmaps_hh_glass"
 
@@ -133,26 +134,7 @@ GAME_SHADERS = f"""// tools/maps/dm_hangemhigh/map.py: shaders of the rebuilt dm
 		alphaGen vertex
 	}}
 }}
-
-textures/{GLASS_COPY}
-{{
-	qer_editorimage textures/{GLASS}.tga
-	qer_trans 0.5
-	q3map_surfacelight 300
-	surfaceparm alphashadow
-	surfaceparm trans
-	{{
-		map textures/effects/sg_tinfx
-		tcGen environment
-		blendFunc GL_ONE GL_ONE
-		rgbGen const ( 0.2 0.2 0.2 )
-	}}
-	{{
-		diffuseMap textures/{GLASS}
-		blendFunc blend
-	}}
-}}
-""" + "".join(roof_shader(new, old, norm) for old, new, norm in ROOFS) + """
+""" + glass.shader(NAME, GLASS_COPY) + "".join(roof_shader(new, old, norm) for old, new, norm in ROOFS) + """
 textures/joekari_wood/sgmaps_wheel1
 {
 	qer_editorimage textures/joekari_wood/wood_wheel1_trans.tga
@@ -415,4 +397,6 @@ def edit(text, work):
 def package(work, out):
     """the game shaders go into the package with the map (the same file for dm_ and br_hangemhigh)"""
     (out / "scripts").mkdir(exist_ok=True)
-    shutil.copy(work / "base/smokinguns/scripts/sgmaps_hangemhigh.shader", out / "scripts")
+    # from the recipe, not copied from the edit stage's compile copy: a change to the game shaders alone
+    # (glass.py's window glass) then needs only `build.py --from package`
+    (out / "scripts" / "sgmaps_hangemhigh.shader").write_text(GAME_SHADERS)
