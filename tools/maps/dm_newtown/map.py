@@ -108,8 +108,12 @@ BUILDINGS = {
                            "sg_wood1/wood_crate3b": {"post": 0.164, "rail": 0.16, "depth": 0.04}}},
 }
 
-# 1.1's misc_models, from its BSP; the pine trees' back sides q3map_backShader makes again
-BSPMODELS = {"skip": ["textures/sg_plant/plant_pinebranch_back_nowind"]}
+# 1.1's misc_models, from its BSP; the pine trees' back sides q3map_backShader makes again. Some of 1.1's
+# sloped rock faces (and a roof face, four small iron plates) lie up to 27 units off their decompiled brush
+# face, so they pass for models, and drawn on the rock and building models they flickered: drop_on leaves
+# out what lies on those models
+BSPMODELS = {"skip": ["textures/sg_plant/plant_pinebranch_back_nowind"],
+             "drop_on": ["rocks.ply", "ground.ply", "bld_*.obj", "bld_*.ply"]}
 
 
 def roof_shader(new, old, norm):
@@ -249,13 +253,14 @@ def models(work):
     out = work / f"base/smokinguns/models/sgmaps/{NAME}"
     src = work / f"{NAME}_decompiled.map"
     paks = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fanpak0.pk3")]
-    blender(work, "bspmodels", dict(BSPMODELS, bsp=str(work / f"orig/{NAME}.bsp"), map=str(src), out=str(out)))
     blender(work, "wheels", dict(WHEELS, map=str(src), out=str(out)))
     blender(work, "ground", dict(GROUND_CFG, map=str(src), out=str(out), paks=paks))
     blender(work, "ground", dict(ROCKS_CFG, map=str(src), out=str(out), paks=paks), "rocks")
     base = work / f"{NAME}_base.map"
     base.write_text(base_edit(src.read_text(), work))
     blender(work, "buildings", dict(BUILDINGS, map=str(base), out=str(out), paks=paks, fields=None))
+    # last: what lies on the models made from brush faces is left out (BSPMODELS's drop_on)
+    blender(work, "bspmodels", dict(BSPMODELS, bsp=str(work / f"orig/{NAME}.bsp"), map=str(src), out=str(out)))
 
 
 def edit(text, work):
