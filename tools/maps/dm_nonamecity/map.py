@@ -195,6 +195,22 @@ def blend_shader(name, a, b, dust):
 """
 
 
+def glass_compile():
+    """compile-only (loaded before the pk3's shaders, never packaged): 1.1's glass_factory with 1% backsplash.
+    q3map2's default (5% of the glass's q3map_surfacelight 300, 23 units off it) lit the windows by themselves:
+    glass lightmap 57 against the wall's 23 (glass/wall median 2.47; 1.1's 1.18) and the windows milky. Without
+    it 1.24, but the glass 22 (sunlit 38) against 1.1's 28-30 (48), the relit walls here being darker than 1.1's
+    (18 against 24), and the windows dimmer than 1.1's in pictures (29 against 41) than the default was bright."""
+    import zipfile
+    text = zipfile.ZipFile(PAK).read("scripts/sg.shader").decode("latin-1").replace("\r\n", "\n")
+    start = text.index("\ntextures/sg_glass/glass_factory\n") + 1
+    end = text.index("\n}\n", start) + 3
+    body = text[start:end]
+    light = "\tq3map_surfacelight 300\n"
+    assert body.count("{") == body.count("}") and light in body
+    return body.replace(light, light + "\tq3map_backsplash 1 23\n")
+
+
 def game_shaders():
     """the map's shaders (the same file for both variants: each map uses its own ground and hill shaders)"""
     out = f"// tools/maps/dm_nonamecity/map.py: shaders of the rebuilt dm_nonamecity and br_nonamecity\n"
@@ -619,6 +635,7 @@ def edit(text, work):
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n" +
         "".join(f"\tsurfaceparm {x}\n" for x in parms.get(s[len(HIDDEN):], [])) + "}\n" for s in used))
+    (scripts / "aa_sgmaps_nonamecity_glass.shader").write_text(glass_compile())
     path = f"models/sgmaps/{NAME}"
     s = variant_suffix()
     lit = {"classname": "misc_model", "origin": "0 0 0", "spawnflags": "4", "_castshadows": "1"}
