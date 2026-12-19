@@ -1407,9 +1407,11 @@ int BotWantsToChase(bot_state_t *bs) {
 	if (gametype == GT_BR) {
 		if (BotBRCarryingMoneyBag(bs)) return qfalse;
 	}
-	if (BotAggression(bs) > 50)
-		return qtrue;
-	return qfalse;
+	// an enemy out of sight is chased: before, only with BotAggression above 50 (not below 60
+	// health, nor with a Schofield or Remington 58 only), and the others went back to their long
+	// term goal, so most fights ended after about 2 s and began anew with the reaction time.
+	// Wounded and reloading bots take cover before this is asked (AINode_Battle_Fight)
+	return qtrue;
 }
 
 /*
