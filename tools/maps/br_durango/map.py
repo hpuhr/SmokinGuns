@@ -41,7 +41,13 @@ CLIFFS_CFG = {
     # 1.1's settings of most rock faces: scale 0.5
     "tex": {"size": [512, 512], "tex": [0, 0, 0, 0.5, 0.5]},
     "blend": {"noise": [[700, 1.0], [260, 0.6], [90, 0.25]], "bias": 0.4, "softness": 0.35},
-    "tris": 45000,
+    # (the foot's curve takes triangles: 45000 left long slivers on the faces)
+    "tris": 60000,
+    # a sloped foot into the sand (the user: "ground to rock transition should be flatter") instead of the face
+    # standing on it in decimated teeth: 8 units up at 10 out from the brush, 3 at 15 (a player's edge), into the
+    # sand at 20
+    "foot": {"shaders": ["sg_hrl/sand_ground1_hrl", "sg_hrl/sand_ground1_phong_hrl", "sg_hrl/sand_ground1b_hrl"],
+             "radius": 40, "sink": 7},
 }
 
 # the ground: name -> (1.1 shaders, game shader, base image, second image). 1.1's ground shaders double their
@@ -98,7 +104,10 @@ BUILDINGS = {
     "not_occluders": ["common/weapclip", "common/nodraw", "common/ladder", "common/donotenter"],
     # boards: wide vertical planks; column 117 of the 248 texels lies in the middle of one plank (dm_fort's)
     "trim": {"shader": "sg_wood2/wood_wood28c", "scale": 0.25, "plank": 117},
-    "window": r"window", "door": r"door",
+    # trim only on wooden walls: the windows and doors set in plaster, brick and stone walls have 1.1's painted
+    # recesses, and boards stood off those walls like loose frames
+    "window": r"^(?!.*(window33|window12$|window9$)).*window",
+    "door": r"^(?!.*(door11$|wood_door1$|metal_door1$)).*door",
     "wall": r"^sg_wood",
     "not_wall": r"crate1|crate3|cratec|cratelong|door|window|roof|furniture|ladder|fence|filling|shelf|books|"
                 r"food|bank|genstore|tree|gib",
@@ -380,7 +389,9 @@ def edit(text, work):
         for s in used))
     path = f"models/sgmaps/{NAME}"
     lit = {"classname": "misc_model", "origin": "0 0 0", "spawnflags": "4", "_castshadows": "1"}
-    ents = [dict(lit, model=f"{path}/cliffs.ply", _remap=f"*;{CLIFFS}", _receiveshadows="1")]
+    # the rock model casts no shadow: its bulges stand out of the rock brushes' shadow, and in the narrow passages
+    # they shaded the sand 1.1 has in sun but for sunlit blotches through their gaps (the user's issue 074812)
+    ents = [dict(lit, model=f"{path}/cliffs.ply", _remap=f"*;{CLIFFS}", _receiveshadows="1", _castshadows="0")]
     for name, (_, new, _, _) in GROUND.items():
         ents.append(dict(lit, model=f"{path}/{name}.ply", _remap=f"*;textures/{new}", _receiveshadows="1"))
     lost = json.loads((out / "lostmodels.json").read_text())
