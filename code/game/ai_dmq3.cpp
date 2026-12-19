@@ -1605,25 +1605,51 @@ void BotRoamGoal(bot_state_t *bs, vec3_t goal) {
 	VectorCopy(bestorg, goal);
 }
 
+/*
+==================
+BotMoveInDir
+
+Moves the bot towards the point distance away in direction, as far as a player can walk there in a
+straight line (a trace with a crouching player's box, its bottom 18 units up for steps; players
+are not in the way). Returns false, blocked, when that is less than BOT_DIR_MIN. The goal carries the area of that point: botlib routes to the goal's area and heads
+for the point itself only inside it, so with the enemy's area, as before, every fight move (backing
+off, strafing, keeping off a shotgun) walked the bot towards its enemy unless both stood in one area.
+Where the point has no area, botlib's BotMoveInDirection walks the direction.
+==================
+*/
+#define BOT_DIR_MIN 40
+
 int BotMoveInDir(bot_moveresult_t *moveresult, bot_state_t *bs, vec3_t direction, int distance, int movetype, int tfl) {
-	vec3_t newpoint;
-	aas_entityinfo_t entinfo;
+	vec3_t end, mins = {-15, -15, -24 + 18}, maxs = {15, 15, 16};
+	bsp_trace_t trace;
 	bot_goal_t goal;
 
-
-	//get the enemy entity info
-	BotEntityInfo(bs->enemy, &entinfo);
-
-	VectorNormalize(direction);
-	VectorMA(bs->origin,distance,direction,newpoint);
-
-	goal.entitynum = bs->enemy;
-	goal.areanum = bs->lastenemyareanum;
-	VectorCopy(newpoint, goal.origin);
-	VectorSet(goal.mins, -8, -8, -8);
-	VectorSet(goal.maxs, 8, 8, 8);
+	*moveresult = {};
+	direction[2] = 0;
+	if (VectorNormalize(direction) < 0.01f)
+		return qfalse;
+	VectorMA(bs->origin, distance, direction, end);
+	BotAI_Trace(&trace, bs->origin, mins, maxs, end, bs->entitynum, MASK_SOLID | CONTENTS_PLAYERCLIP);
+	if (trace.startsolid || trace.fraction * distance < BOT_DIR_MIN) {
+		moveresult->blocked = qtrue;
+		return qfalse;
+	}
 	//initialize the movement state
 	BotSetupForMovement(bs);
+	const int areanum = BotPointAreaNum(trace.endpos);
+	if (!areanum) {
+		if (!bx.ai.BotMoveInDirection(bs->ms, direction, 400, movetype)) {
+			moveresult->blocked = qtrue;
+			return qfalse;
+		}
+		return qtrue;
+	}
+	goal = {};
+	goal.entitynum = bs->enemy;
+	goal.areanum = areanum;
+	VectorCopy(trace.endpos, goal.origin);
+	VectorSet(goal.mins, -8, -8, -8);
+	VectorSet(goal.maxs, 8, 8, 8);
 	//move towards the goal
 	bx.ai.BotMoveToGoal(moveresult, bs->ms, &goal, tfl);
 	return !moveresult->blocked;
