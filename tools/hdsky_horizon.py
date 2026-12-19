@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
-"""Lower the terrain of the HD skies to a common height above the horizon ("floating ground").
+"""Lower the terrain of the HD skies to a common height above the horizon ("floating ground"), paint over spots,
+and draw the suns and moons (tools/hdsky_sun.py).
 
-    tools/hdsky_horizon.py fix [SKY...] [--install]   remap the skies over the cap (all when none given)
+    tools/hdsky_horizon.py fix [SKY...] [--install]   fix the skies (all when none given)
     tools/hdsky_horizon.py install SKY...             install what fix wrote
     tools/hdsky_horizon.py crops SKY...               1:1 check crops of a fixed sky
     tools/hdsky_horizon.py levels SKY... [--src hd|11]  bands for reading off the level line by eye
     tools/hdsky_horizon.py measure [SKY...] [--src hd|11]   terrain tops of the HD or the 1.1 skies
     tools/hdsky_horizon.py pano SKY... --out DIR [--src hd|11]  band panoramas -30..+50 degrees
+
+After a rebuild of the HD sky package run `tools/hdsky_horizon.py fix --install`: it does all of the below to every
+sky that needs it.
 
 The image generator drew several HD skies with their level ground or water (lake, far shore, plain) and their
 hills far above eye level, so that in game the ground shows above the maps' walls and roofs. The fix moves the
@@ -17,24 +21,30 @@ faces' own size, bicubic, the cube's neighbours padded in, so the face edges sta
     squeezing the ground below it down to E0 (-60 degrees; nothing lower moves),
   - moves the terrain between H and its top T down with it, unchanged in size, squeezed only where T would still
     be above CAP (20 degrees),
-  - stretches the sky above T down to close the gap, easing out by the band's top S (at least SKY_TOP, 40
-    degrees; higher where the stretch would exceed MAX_STRETCH); nothing above S moves.
+  - zooms the sky above T out from the zenith to close the gap (column_map_sky): tan(z'/2) = K tan(z/2) for the
+    zenith angle z, K per azimuth such that T goes to its new place and the zenith stays. The map is conformal:
+    clouds keep their shape and only grow (by K, 1.6-1.8 at most, at the zenith), where recipe 1 stretched the
+    band above the terrain in elevation only (up to 2.5x: towering, streaked clouds). The skies in SKY_MODE_OF
+    keep recipe 1, where the zoom was no better in game.
 
 T is the terrain's top from SegFormer (ADE20K, on the CPU: sky against land, the land connected to the ground),
 taken as a smooth upper envelope over azimuth, so the remap has no shear between columns. Night skies (NIGHT)
-also get their land above the level line darkened to the mean luminance of 1.1's land.
+also get their land above the level line darkened to the mean luminance of 1.1's land, darker still towards the
+moon (backlit slopes) and less saturated, bluer (moonlight). SPOTS: things the generator left in a sky (valley2's
+leaf) painted over first. Then hdsky_sun.draw() draws the sky's sun or moon where the maps' light comes from.
 
 The cap: 1.1's distant mountain ranges top out at 17-25 degrees (valley 20, drydesertsky 19, rock 18,
 alamosky 17.5, nrock 25), its level ground and water at or below 0; its 34-37 degree tops are near cliffs and
 hillsides (dasky1, sorbin512, wald). CAP = 20 keeps every HD sky that matched 1.1 as it is.
 
 fix reads the installed faces (build/hdpkg/.../sghd_src.dpkdir), or the HD sky pipeline's lossless PNGs where
-they are the same picture, writes WORK/out/<sky>/, measures the result again (WORK/check/<sky>/band_*.jpg) and
-keeps the numbers in WORK/state.json; install backs the installed faces up to WORK/backup/<sky>/<sha>/ (never
-overwritten) and copies the new ones in. A sky whose installed faces are this tool's output is skipped, so the
-tool can be run again after a rebuild of the skies: a new drawing has no LEVEL entry and gets only its top
-capped until its level line is read off the bands of the levels command and added to LEVEL. Needs torch, transformers, cv2,
-scipy (the image_ai venv).
+they are the same picture, writes WORK/out/<sky>/, measures a remapped sky again (WORK/check/<sky>/band_*.jpg) and
+keeps the numbers in WORK/state.json; install backs the installed faces up to WORK/backup/<sky>/<sha of rt>/ (never
+overwritten) and copies the new ones in. A sky whose installed faces are this tool's output of the current RECIPE
+is skipped; one of an older recipe is made again from its originals (state: "backup"), so the tool can be run
+again after a rebuild of the skies or a change of the recipe: a new drawing has no LEVEL (or SPOTS) entry and gets
+only its top capped until its level line is read off the bands of the levels command and added to LEVEL. Needs
+torch, transformers, cv2, scipy (the image_ai venv).
 """
 import argparse, io, json, sys, zipfile
 from pathlib import Path
@@ -377,10 +387,57 @@ def column_map(e, H, T):
     return e + sum(ck * Ik for ck, Ik in zip(c, I))
 
 
-def forward(env, H):
+SKY_MODE = "zoom"  # the sky above the terrain: zoomed out from the zenith (column_map_sky), or "stretch"
+SKY_MODE_OF = {  # skies kept on the stretch (recipe 1): the zoom did not make them better in game
+    "alamosky": "stretch",  # a thin strip of sky stretched; the zoom changed next to nothing
+    "nrock": "stretch",  # a clear night sky: nothing to unstretch, the zoom only made the moon bigger
+}
+SKY_P = 2.0  # the sky above the terrain: tan(z' / SKY_P) = K tan(z / SKY_P) for zenith angles z; 2 is conformal
+
+
+def sky_slope(e, K, p=None):
+    """d new elevation / d old elevation of the sky map tan(z' / p) = K tan(z / p), z = 90 - e (degrees)"""
+    p = p or SKY_P
+    t = np.tan(np.radians(np.clip(90 - e, 0, 179) / p))
+    return K * (1 + t * t) / (1 + K * K * t * t)
+
+
+def column_map_sky(e, H, T):
+    """as column_map, but the sky above the terrain's top is zoomed out from the zenith, not stretched in elevation
+    only: tan(z' / SKY_P) = K tan(z / SKY_P) for the zenith angle z, conformal for SKY_P 2 (clouds keep their shape,
+    get bigger the nearer the zenith: K there), K such that the zenith stays; the terrain band as in column_map"""
+    T = max(T, H + 4 * TOP_EASE)
+    H2, T2, _ = targets(H, T)
+    if H2 >= H - 1e-6 and T2 >= T - 1e-6:
+        return e.copy()
+    up = lambda x, w: smoothstep((e - (x - w)) / (2 * w))
+    w1 = smoothstep((e - E0) / E0_EASE) * (1 - up(H, TOP_EASE))
+    w2 = up(H, TOP_EASE) * (1 - up(T, TOP_EASE))
+    u3 = up(T, TOP_EASE)
+    cum = lambda s: np.concatenate([[0], np.cumsum((s[1:] + s[:-1]) / 2) * EL_STEP])
+    I1, I2 = cum(w1), cum(w2)
+    at = lambda I, x: np.interp(x, e, I)
+
+    def solve(K):
+        base = (1 - u3) + u3 * sky_slope(e, K)
+        I0 = cum(base)
+        M = np.array([[at(I1, x), at(I2, x)] for x in (H, T)])
+        c = np.linalg.solve(M, [H2 - (EL_LO + at(I0, H)), T2 - (EL_LO + at(I0, T))])
+        return EL_LO + I0 + c[0] * I1 + c[1] * I2
+
+    p = SKY_P; k0 = np.tan(np.radians((90 - T2) / p)) / np.tan(np.radians((90 - T) / p))
+    lo, hi = k0 / 2, k0 * 2
+    for _ in range(50):  # the zenith stays: F(90) = 90 (F(90) grows with K)
+        K = (lo + hi) / 2; F = solve(K)
+        lo, hi = (K, hi) if F[-1] < EL_HI else (lo, K)
+    return solve((lo + hi) / 2)
+
+
+def forward(env, H, mode=SKY_MODE):
     """forward map old elevation -> new elevation per azimuth bin: (AZN, NE) on the grid EL_LO..EL_HI"""
     e = np.arange(EL_LO, EL_HI + EL_STEP / 2, EL_STEP)
-    F = np.stack([column_map(e, H, T) for T in env])
+    cm = column_map_sky if mode == "zoom" else column_map
+    F = np.stack([cm(e, H, T) for T in env])
     slope = np.diff(F, axis=1) / EL_STEP
     assert slope.min() > 0.1, f"remap folds over (slope {slope.min():.3f})"
     return e, F
@@ -486,10 +543,10 @@ def sha(p):
     return hashlib.sha1(Path(p).read_bytes()).hexdigest()
 
 
-def source(name):
-    """the installed HD faces (GL order) and their paths; the HD sky pipeline's lossless PNGs instead when they are
-    the same picture (one WebP encoding less)"""
-    paths = hd_paths(name)
+def source(name, paths=None):
+    """the HD faces (GL order) at paths (default: the installed ones) and the paths; the HD sky pipeline's lossless
+    PNGs instead when they are the same picture (one WebP encoding less)"""
+    paths = paths or hd_paths(name)
     faces = load_files(paths)
     stem = Path(SKIES[name]).name; pngs = [SKYPY_OUT / stem / "4096g" / f"{stem}_{s}.png" for s, _ in SIDES]
     if all(p.exists() for p in pngs):
@@ -518,48 +575,79 @@ def level_line(name, m, top, paths):
     return 0.0, f"not set (detection: {hint})"
 
 
+RECIPE = 2  # what fix() does; faces installed by an older recipe are made again from the ones it started from
+           # 1: the sky above the terrain stretched in elevation (up to MAX_STRETCH); 2: zoomed out from the
+           # zenith (column_map_sky), spots, suns and moons (hdsky_sun.py)
+
+
+def recipe_of(name):
+    """the recipe a sky gets: 1 for the skies SKY_MODE_OF keeps on the stretch"""
+    return 1 if SKY_MODE_OF.get(name, SKY_MODE) == "stretch" else RECIPE
+
+
 def fix(name, install=False):
+    """the sky's faces remapped (floating ground), its spots painted over, a night sky's land darkened, its sun or
+    moon drawn (tools/hdsky_sun.py): WORK/out/<sky>/, the numbers in STATE"""
+    import hdsky_sun
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     paths = hd_paths(name)
     if not all(p.exists() for p in paths):
         print(f"{name}: no HD faces"); return
-    if "faces" in state.get(name, {}) and all(sha(p) == state[name]["faces"].get(s) for p, (s, _) in zip(paths, SIDES)):
+    entry = state.get(name, {})
+    now = {s: sha(p) for p, (s, _) in zip(paths, SIDES)}
+    ours = "faces" in entry and now == entry["faces"]
+    recipe, mode = recipe_of(name), SKY_MODE_OF.get(name, SKY_MODE)
+    if ours and entry.get("installed_recipe", entry.get("recipe", 1)) == recipe:
         print(f"{name}: already fixed (the installed faces are this tool's)"); return
-    if name in NO_GROUND:
-        print(f"{name}: no ground, left as it is"); return
-    faces, paths, kind = source(name)
-    m = cached_sky_map(name, "hd", faces, paths); top = terrain_top(m)
-    env = envelope(top); night = name in NIGHT
-    H, how = level_line(name, m, top, paths)
-    print(f"{name} ({kind}): terrain top {' '.join(f'{k} {v:+.1f}' for k, v in stats(top).items())}; "
-          f"level line {H:+.1f} ({how})", flush=True)
-    if H <= FLAT_CAP + TOL and env.max() <= CAP + TOL and not night:
-        print(f"{name}: under the cap, left as it is"); return
-    G = inverse(*forward(env, H)); new = remap_faces(faces, G)
-    night_info = None
-    if night:
-        new, night_info = darken(name, faces, new, G, m, top, H)
+    # an older recipe's faces: start again from the ones it started from (its backup)
+    start = [Path(entry["backup"]) / p.name for p in paths] if ours else paths
+    faces, start, kind = source(name, start)
+    key = f"{name}:{sha(start[0])[:10]}"
+    work = [f.copy() for f in faces]; did = []
+    if key in SPOTS:
+        work = clean_spots(work, SPOTS[key]); did.append("spots")
+    G = None; info = {"recipe": recipe, "source": kind}
+    if name not in NO_GROUND:
+        m = cached_sky_map(name, "hd", faces, start); top = terrain_top(m)
+        env = envelope(top); night = name in NIGHT
+        H, how = level_line(name, m, top, start)
+        print(f"{name} ({kind}): terrain top {' '.join(f'{k} {v:+.1f}' for k, v in stats(top).items())}; "
+              f"level line {H:+.1f} ({how})", flush=True)
+        if H > FLAT_CAP + TOL or env.max() > CAP + TOL or night:
+            G = inverse(*forward(env, H, mode)); new = remap_faces(work, G)
+            work = [n if n is not None else f for n, f in zip(new, work)]; did.append("remap")
+            if night:
+                new, info["night"] = darken(name, faces, work, G, m, top, H); work = new; did.append("night")
+            info |= {"cap": CAP, "flat_cap": FLAT_CAP, "level_line": H, "level_how": how,
+                     "level_after": targets(H, H + 10)[0], "before": stats(top), "envelope": env.round(3).tolist(),
+                     "profile_before": top[::4].round(2).tolist(), "sky_mode": mode, "sky_p": SKY_P}
+    if name in hdsky_sun.SUNS:
+        work, info["sun"] = hdsky_sun.draw(name, work, face_dirs, sample); did.append("sun")
+        info["sun_spec"] = {k: v for k, v in hdsky_sun.SUNS[name].items()}
+    changed = [i for i, (w, f) in enumerate(zip(work, faces)) if np.abs(w - f).max() > 0.5]
+    if not changed:
+        print(f"{name}: nothing to change"); return
     out = WORK / "out" / name; out.mkdir(parents=True, exist_ok=True)
     written = {}
-    for (s, r), f, p in zip(SIDES, new, paths):
-        if f is None:
-            continue
+    for i in changed:
+        (s, r), p = SIDES[i], paths[i]
         dst = out / p.name
-        Image.fromarray(np.clip(from_gl(f, r), 0, 255).round().astype(np.uint8)).save(dst, quality=95, method=6)
+        Image.fromarray(np.clip(from_gl(work[i], r), 0, 255).round().astype(np.uint8)).save(dst, quality=95, method=6)
         written[s] = dst
-    # the result measured again, from the written WebP files
-    res = [read_rgb(written[s]) if s in written else None for s, _ in SIDES]
-    after = [to_gl(a, r) if a is not None else f for a, (s, r), f in zip(res, SIDES, faces)]
-    m2 = sky_map(after); top2 = terrain_top(m2); ft2 = flat_top(m2, top2)
-    print(f"{name}: after {' '.join(f'{k} {v:+.1f}' for k, v in stats(top2).items())}", flush=True)
-    overlay(faces, top, WORK / "check" / name / "band_before.jpg", lines=(CAP, FLAT_CAP), flat=flat_top(m, top))
-    overlay(after, top2, WORK / "check" / name / "band_after.jpg", lines=(CAP, FLAT_CAP), flat=ft2)
-    entry = {"source": kind, "cap": CAP, "flat_cap": FLAT_CAP, "level_line": H, "level_how": how,
-             "level_after": targets(H, H + 10)[0], "before": stats(top), "after": stats(top2),
-             "envelope": env.round(3).tolist(),
-             "profile_before": top[::4].round(2).tolist(), "profile_after": top2[::4].round(2).tolist(),
-             "written": {s: str(p) for s, p in written.items()}, "night": night_info,
-             "source_faces": {s: sha(p) for p, (s, _) in zip(paths, SIDES)}}
+    print(f"{name}: {', '.join(did)}; wrote {', '.join(written)}", flush=True)
+    if G is not None:  # the result measured again, from the written WebP files
+        after = [to_gl(read_rgb(written[s]), r) if s in written else f for (s, r), f in zip(SIDES, faces)]
+        m2 = sky_map(after); top2 = terrain_top(m2); ft2 = flat_top(m2, top2)
+        print(f"{name}: after {' '.join(f'{k} {v:+.1f}' for k, v in stats(top2).items())}", flush=True)
+        overlay(faces, top, WORK / "check" / name / "band_before.jpg", lines=(CAP, FLAT_CAP), flat=flat_top(m, top))
+        overlay(after, top2, WORK / "check" / name / "band_after.jpg", lines=(CAP, FLAT_CAP), flat=ft2)
+        info |= {"after": stats(top2), "profile_after": top2[::4].round(2).tolist()}
+    kept = {k: v for k, v in entry.items() if k in ("faces", "backup", "backups", "installed_recipe")}
+    if "faces" in entry:  # what is installed now (an entry of recipe 1 did not say)
+        kept.setdefault("installed_recipe", entry.get("recipe", 1))
+    entry = kept | info | {
+        "did": did, "written": {s: str(p) for s, p in written.items()},
+        "source_faces": {s: sha(p) for p, (s, _) in zip(start, SIDES)}, "replaces": now}
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
     state[name] = entry; STATE.write_text(json.dumps(state, indent=1))
     if install:
@@ -567,15 +655,15 @@ def fix(name, install=False):
 
 
 def install_fix(name):
-    """the faces fix() wrote for a sky into the HD package, its installed faces backed up first (WORK/backup/<sky>/
-    <sha of the face rt>/, never overwritten); only if the installed faces are still the ones fix() started from"""
+    """the faces fix() wrote for a sky into the HD package, the installed faces backed up first (WORK/backup/<sky>/
+    <sha of the face rt>/, never overwritten); only if the installed faces are still the ones fix() saw"""
     import shutil
     state = json.loads(STATE.read_text()); entry = state[name]; paths = hd_paths(name)
     now = {s: sha(p) for p, (s, _) in zip(paths, SIDES)}
-    if now == entry.get("faces"):
+    if now == entry.get("faces") and entry.get("installed_recipe") == entry.get("recipe", 1):
         print(f"{name}: already installed"); return
-    if now != entry["source_faces"]:
-        sys.exit(f"{name}: the installed faces are not the ones the fix was made from; run fix again")
+    if now != entry.get("replaces", entry["source_faces"]):
+        sys.exit(f"{name}: the installed faces are not the ones the fix saw; run fix again")
     bdir = WORK / "backup" / name / now["rt"][:10]
     bdir.mkdir(parents=True, exist_ok=True)
     for p in paths:
@@ -584,13 +672,70 @@ def install_fix(name):
         assert sha(bdir / p.name) == now[p.stem.rsplit("_", 1)[1]], f"backup {bdir / p.name} differs"
     for s, src in entry["written"].items():
         shutil.copyfile(src, HD / f"{SKIES[name]}_{s}.webp")
-    entry["faces"] = {s: sha(p) for p, (s, _) in zip(paths, SIDES)}; entry["backup"] = str(bdir)
+    entry["faces"] = {s: sha(p) for p, (s, _) in zip(paths, SIDES)}
+    entry["installed_recipe"] = entry.get("recipe", 1)
+    if now == entry["source_faces"] or "backup" not in entry:  # the originals' backup (a recipe's own stays)
+        entry["backup"] = str(bdir)
+    entry.setdefault("backups", [])
+    if str(bdir) not in entry["backups"]:
+        entry["backups"].append(str(bdir))
     STATE.write_text(json.dumps(state, indent=1))
-    print(f"{name}: installed {', '.join(entry['written'])}; originals in {bdir}")
+    print(f"{name}: installed {', '.join(entry['written'])}; the faces it replaced in {bdir}")
 
 
-# night skies whose terrain is to be as dark as 1.1's (the HD drawing lit its hills like a moonlit day)
-NIGHT = {"danight"}
+# small things the image generator left in a sky, per drawing (keyed as LEVEL): (azimuth, elevation, radius in
+# degrees) around each; painted over from the sky around them (before the remap)
+SPOTS = {
+    "valley2:4b8feee88d": [(161.0, 54.9, 1.2)],  # a dark leaf in the storm cloud
+}
+
+
+def clean_spots(faces, spots, dark=5.0):
+    """the faces with what stands out darker than its surroundings (by `dark` of 255, against a median over twice
+    the spot's size) inside each spot painted over from the pixels around it (cv2.inpaint, on a gnomonic view at
+    the faces' resolution, so a spot on a face edge comes out the same on both faces)"""
+    import cv2
+    from scipy.ndimage import median_filter, binary_dilation
+    out = [f.copy() for f in faces]; n0 = faces[0].shape[0]; ppd = n0 / 90
+    for az, el, rad in spots:
+        half = rad * 1.6; n = int(2 * half * ppd) | 1
+        fov = 2 * np.degrees(np.arctan(np.radians(half)))
+        d = view_dirs(az, el, n, fov)
+        img = sample(faces, d.reshape(-1, 3), 1).reshape(n, n, 3)
+        lum = img.mean(-1)
+        bg = median_filter(lum, size=int(rad * ppd) | 1, mode="nearest")
+        yy, xx = np.mgrid[:n, :n]; inside = np.hypot(yy - n / 2, xx - n / 2) < rad * ppd
+        mask = binary_dilation((bg - lum > dark) & inside, iterations=6)
+        if not mask.any():
+            continue
+        fill = cv2.inpaint(np.clip(img, 0, 255).astype(np.uint8), mask.astype(np.uint8) * 255, 6, cv2.INPAINT_TELEA)
+        soft = cv2.GaussianBlur(mask.astype(np.float32), (0, 0), 1.5)
+        res = img * (1 - soft[..., None]) + fill.astype(np.float32) * soft[..., None]
+        a, e = np.radians(az), np.radians(el)
+        fwd = np.array([np.cos(e) * np.cos(a), np.cos(e) * np.sin(a), np.sin(e)])
+        left = np.array([-np.sin(a), np.cos(a), 0.0]); up = np.cross(fwd, left); f = 1 / np.tan(np.radians(fov / 2))
+        for i, face in enumerate(out):
+            dd = face_dirs(i, face.shape[0]); z = dd @ fwd
+            ok = z > np.cos(np.radians(half * 1.5))
+            if not ok.any():
+                continue
+            idx = np.nonzero(ok.ravel())[0]; q = dd.reshape(-1, 3)[idx]; zz = q @ fwd
+            u = -(q @ left) / zz * f; v = (q @ up) / zz * f
+            col = (u + 1) / 2 * n - 0.5; row = (1 - v) / 2 * n - 0.5
+            w = map_coordinates(soft, [row, col], order=1, mode="constant", cval=0)
+            sel = w > 1e-3
+            if not sel.any():
+                continue
+            new = np.stack([map_coordinates(res[..., c], [row[sel], col[sel]], order=1) for c in range(3)], -1)
+            flat = face.reshape(-1, 3); flat[idx[sel]] = new
+        print(f"  spot at {az:g}/{el:g}: {int(mask.sum())} pixels painted over", file=sys.stderr, flush=True)
+    return out
+
+
+# night skies whose terrain is to be as dark as 1.1's (the HD drawing lit its hills like a moonlit day); then, as
+# moonlight: the land towards the moon (whose slopes face away from it) darker still, by up to `back` (linear), and
+# all of it less saturated (`desat`) and bluer (`tint`, linear factors)
+NIGHT = {"danight": {"moon_az": 266.5, "back": 0.6, "back_reach": 70.0, "desat": 0.55, "tint": (0.85, 0.95, 1.2)}}
 
 
 NIGHT_FADE = 3.0  # degrees: the darkening fades in over this much below the level line (the plain is dark enough)
@@ -671,7 +816,13 @@ def darken(name, faces, new, G, m, top, H):
         if not len(idx):
             out.append(new[i]); continue
         lin = (np.clip(f.reshape(-1, 3)[idx], 0, 255) / 255) ** 2.2
-        lin *= (1 - k + k * g)[:, None]
+        p = NIGHT[name]
+        da = np.radians((A[keep] - p["moon_az"] + 180) % 360 - 180)
+        toward = smoothstep((np.cos(da) - np.cos(np.radians(p["back_reach"]))) / (1 - np.cos(np.radians(p["back_reach"]))))
+        lin *= (1 - k + k * g * (1 - p["back"] * toward))[:, None]
+        y = lin @ np.array([0.2126, 0.7152, 0.0722])
+        mono = y[:, None] * np.array(p["tint"])[None]
+        lin = lin * (1 - k * p["desat"])[:, None] + mono * (k * p["desat"])[:, None]
         r = f.reshape(-1, 3).copy(); r[idx] = lin ** (1 / 2.2) * 255
         out.append(r.reshape(f.shape))
     return out, {"land_lum_hd": have, "land_lum_11": target, "gain": g}
@@ -702,7 +853,7 @@ def crops(name):
     face edges and the four face middles around the azimuth: at +3 degrees (the new horizon and terrain), +25 (the
     stretched sky) and +45 (the edge of the face up); the ones after also with boosted contrast (seams, steps)"""
     before, after, st = after_faces(name)
-    G = inverse(*forward(np.array(st["envelope"]), st["level_line"]))
+    G = inverse(*forward(np.array(st["envelope"]), st["level_line"], st.get("sky_mode", "stretch")))
     d = WORK / "check" / name; d.mkdir(parents=True, exist_ok=True)
     for az in range(0, 360, 45):
         kind = "edge" if az % 90 else "mid"
