@@ -98,3 +98,92 @@ textures/pardner/glass_hotel
 	}
 }
 
+
+// ****** Water ******
+// 1.1: the water image as an environment map added, all times the lightmap (dark where the light is low).
+// Here: the water image lit by the lightmap, laid at 60% over the bed. An unlit shine on top would brighten
+// water in the shade (coyote bluff's trough) above 1.1's.
+
+// Lake Water by L3th4l (dm_lake, br_lake, br_comanchecanyon, du_highnoon)
+textures/sg_water/lake_water
+{
+	qer_editorimage textures/sg_water/water_lakewater.tga
+	qer_trans 0.75
+	sort banner
+	surfaceparm water
+	surfaceparm nonsolid
+	surfaceparm nomarks
+	surfaceparm trans
+	cull disable
+	q3map_tessSize 512
+	deformVertexes normal 0.1 0.1
+	deformVertexes wave 128 sin 1 1 .5 .5
+	{
+		diffuseMap textures/sg_water/water_lakewater
+		blendFunc blend
+		alphaGen const 0.6
+		tcMod scroll 0.006 0.004
+	}
+}
+
+// Lake Water without the waves (dm_coyotebluff, br_coyotebluff, br_durango, dm_ghosttown, br_ghosttown,
+// du_highnoon)
+textures/sg_water/water_lakewater_nomove
+{
+	qer_editorimage textures/sg_water/water_lakewater.tga
+	qer_trans 0.75
+	sort banner
+	surfaceparm water
+	surfaceparm nonsolid
+	surfaceparm nomarks
+	surfaceparm trans
+	cull disable
+	q3map_material water
+	{
+		diffuseMap textures/sg_water/water_lakewater
+		blendFunc blend
+		alphaGen const 0.6
+	}
+}
+
+// Lake Water with underwater fog (dm_lago, br_lago)
+textures/sg_water/lake_water_fog
+{
+	qer_editorimage textures/sg_water/water_lakewater.tga
+	qer_trans 0.75
+	sort banner
+	surfaceparm water
+	surfaceparm nonsolid
+	surfaceparm nomarks
+	surfaceparm trans
+	cull disable
+	q3map_tessSize 512
+	fogparms ( 0 0 0 ) 250
+	{
+		diffuseMap textures/sg_water/water_lakewater
+		blendFunc blend
+		alphaGen const 0.6
+	}
+}
+
+// Breli's animated water (dm_backwater, br_backwater)
+textures/sg_water/water_water001
+{
+	qer_editorimage textures/sg_water/water_water001.tga
+	qer_trans 0.75
+	sort banner
+	surfaceparm water
+	surfaceparm nonsolid
+	surfaceparm nomarks
+	surfaceparm trans
+	cull disable
+	q3map_tessSize 512
+	deformVertexes normal 0.1 0.1
+	deformVertexes wave 128 sin 1 1 .5 .5
+	{
+		diffuseMap textures/sg_water/water_water001
+		blendFunc blend
+		alphaGen const 0.6
+		tcMod scroll 0.006 0.004
+	}
+}
