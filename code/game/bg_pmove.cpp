@@ -111,10 +111,10 @@ int PM_AnimLength( int anim, qboolean weapon2) {
 	return length;
 }
 
-// how long a reload step takes: its animation, times the weapon's reloadFactor
+// how long a reload step takes (weapons file): the first or only step, or a further round
 static int PM_ReloadLength( int anim, qboolean weapon2 ) {
 	const int weapon = weapon2 ? pm->ps->weapon2 : pm->ps->weapon;
-	return (int)( PM_AnimLength( anim, weapon2 ) * bg_weaponlist[weapon].reloadFactor + 0.5f );
+	return anim == WP_ANIM_RELOAD ? bg_weaponlist[weapon].reloadTime : bg_weaponlist[weapon].reloadRound;
 }
 //Spoon functions END
 

@@ -1069,8 +1069,11 @@ typedef struct wpinfo_s {
 	float	duelDamage;
 	// spread factor of a pistol when the player holds two of them
 	float	akimboSpread;
-	// factor on the length of every reload step (the animation keeps its speed)
-	float	reloadFactor;
+	// set by BG_InitWeaponConfig: ms of a reload all at once, or of its first step when the
+	// weapon is loaded round by round; ms of each further round, or of one shell into a
+	// double-barrel with one barrel spent
+	int		reloadTime;
+	int		reloadRound;
 } wpinfo_t;
 
 // Balance values that are not per weapon, set by the weapons file
