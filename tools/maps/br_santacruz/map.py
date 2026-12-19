@@ -42,7 +42,8 @@ PAKS = EP.PAKS
 
 # the ground: cobbles and dust, on floor slabs (z -8 up) and raised terraces, steps and ramps
 COBBLES, DUST = "sg_hrl/stone_ground1a_hrl", "sg_hrl/dirt_brown5_hrl"
-COUNTS = {"ground": 75, "ground_faces": 134, "slabs": 30, "lost": 1, "candles": 2, "weathered_patches": 92}
+COUNTS = {"ground": 75, "ground_faces": 134, "slabs": 30, "lost": 1, "candles": 2, "weathered_patches": 92,
+          "patches": 397}
 # the floor slabs carry the ground's shaders on their tops and close the map below; as unseen (trans) brushes
 # they would seal nothing, so each keeps a structural caulk copy cut off at SEAL_TOP, under the seen ground
 SEAL_TOP = -4
@@ -278,6 +279,23 @@ def patch_weather(text, out, bld):
     return "".join(parts) + text[at:], used
 
 
+def unshadowed_patches(text):
+    """the worldspawn's patches moved into a func_group that casts no shadow (q3map2 merges it into the world):
+    1.1 was lit without -patchshadows, so its palms, trees and arches cast none, and the sun lit the cantina
+    street, the crate courtyard, the cemetery and the church floor through them; build.py lights with
+    -patchshadows, under which they shaded all of those (traced through the BSP to plant_palm1/2,
+    wood_treetropic and dirt_wall5d patches)"""
+    import re
+    end = EP.end_of_world(text)
+    pat = re.compile(r"[ \t]*(?://[^\n]*\n[ \t]*)?\{\s*patchDef2\s*\{[^{}]*\}\s*\}\n?")
+    found = list(pat.finditer(text, 0, end))
+    assert len(found) == COUNTS["patches"], len(found)
+    group = "".join(m.group(0) for m in found)
+    for m in reversed(found):
+        text = text[:m.start()] + text[m.end():]
+    return text + '{\n"classname" "func_group"\n"_castshadows" "0"\n' + group + "}\n"
+
+
 def models(work):
     out = work / f"base/smokinguns/models/sgmaps/{NAME}"
     src = work / f"{NAME}_decompiled.map"
@@ -322,7 +340,7 @@ def edit(text, work):
         ents.append(dict({"classname": "light", "origin": f"{x:g} {y:g} {z:g}"}, **CANDLE))
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
-    return text
+    return unshadowed_patches(text)
 
 
 def package(work, out):
