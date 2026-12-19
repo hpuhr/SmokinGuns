@@ -2,8 +2,8 @@
 
 A town above a river gorge between rock cliffs. The ground is about 1,200 hand-made brushes whose tops
 carry four of 1.1's terrain blend shaders (two textures mixed by a vertex alpha from alphaMod volumes); the
-topmost become one smoothed mesh per shader with the same blend and a coarser invisible collision copy
-(blendground.py). The cliffs (sg_stone/stone_mc2) stay brushes. The wooden houses, the stone church, the
+topmost become one smoothed mesh per shader with the same blend (blendground.py); the brushes stay, unseen,
+as the collision. The cliffs (sg_stone/stone_mc2) stay brushes. The wooden houses, the stone church, the
 bridges and the train become bevelled models with trim; the shingle roofs get weathered patches. 1.1's
 baked models (trees, bushes, wagons, piles of crates), which decompiling loses, come back from its BSP
 (lostmodels.py), and the wagons' flat wheels become modelled ones. Brushes a model replaces stay as unseen
@@ -19,7 +19,6 @@ TOOLS = HERE.parent
 BPY = os.environ.get("BPY_PYTHON", str(Path.home() / "tools/stunts_remaster/env/bin/python"))
 SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 NAME = "dm_backwater"
-CLIP_SHADER = "textures/sg_sand/sgmaps_clip"
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 MESSAGE = "Backwater - By Breli, remastered by hpuhr"
 # br_backwater's BSP is byte for byte this one's
@@ -33,7 +32,8 @@ BLENDGROUND = {
     "alpha": {f"sg_alphamap/alpha_{v:03d}": v / 100 for v in (0, 25, 50, 75, 85, 100)},
     # alphaMod volumes and the river's water don't hold the ground in place
     "ignore": r"^sg_alphamap/|^sg_water/",
-    "step": 16, "sigma": 64, "limit": 16, "limit_out": 40, "lock_blend": 96,
+    # limit: the most the seen ground lies off 1.1's, which stays the collision, where players walk
+    "step": 16, "sigma": 64, "limit": 8, "limit_out": 40, "lock_blend": 96,
     # wavelength, amplitude on flat ground, on slopes (units)
     "noise": [[600, 2, 10], [240, 1, 5], [90, 0.5, 2]], "noise_out": 2.0,
     "edge_step": 48, "tris": 16000, "clip_edge_step": 64, "clip_tris": 6000,
@@ -145,8 +145,7 @@ textures/joekari_wood/sgmaps_wheel1_edge
 """ + "".join(weathered_shader(*v) for v in WEATHERED.values())
 
 # shaders of new surfaces that take another shader's line in maps/dm_backwater.tex (material, colour)
-TEX_ALIASES = {CLIP_SHADER: "textures/sg_blend/sand_ter_grass001_dirt001_blend",
-               "textures/sg_plant/sgmaps_pinebranch": "textures/sg_plant/plant_pinebranch_nowind",
+TEX_ALIASES = {"textures/sg_plant/sgmaps_pinebranch": "textures/sg_plant/plant_pinebranch_nowind",
                **{"textures/" + v[0]: "textures/" + k for k, v in WEATHERED.items()}}
 
 
@@ -220,8 +219,8 @@ def replace_brushes(text, remove, replace):
 
 
 def base_edit(text, work):
-    """the decompiled map without the replaced ground, with what stood on the old ground sunk into the new
-    one"""
+    """the decompiled map with the replaced ground unseen, and what stood on the old ground sunk into the
+    new one"""
     import mapfile
     from terrain import sink_grounded
     out = work / f"base/smokinguns/models/sgmaps/{NAME}"
@@ -243,10 +242,17 @@ def base_edit(text, work):
     sunk = sink_grounded([b for b in every if b.span not in skip], fields)
     print("sunk into the ground:", len(sunk))
     hidden.update(sunk)
+    # the replaced ground brushes stay as they were for collision, all faces unseen (trans: the new ground
+    # lies in and over them), each with a sealing caulk copy under the new ground. A collision mesh of the
+    # new ground instead made the bots' AAS four times 1.1's areas, past mbspc's reachability limit.
     seals = {s: seal(brushes[s]) for s in remove}
     print("ground brushes kept as sealing caulk under the new ground:", sum(1 for t in seals.values() if t))
-    hidden.update({s: t for s, t in seals.items() if t})
-    text = replace_brushes(text, [s for s, t in seals.items() if not t], hidden)
+    for s in remove:
+        b = brushes[s]
+        top = next(sh for n, _, sh in b.faces if sh in GROUND and n[2] > 0.05)
+        kept = mapfile.FACE.sub(lambda m: m.group(0).replace(f" {m.group(10)} ", f" {HIDDEN}{top} ", 1), b.text)
+        hidden[s] = kept + ("\n" + seals[s] if seals[s] else "")
+    text = replace_brushes(text, [], hidden)
     old = '"message" "Backwater - By Breli"'
     assert old in text
     return text.replace(old, f'"message" "{MESSAGE}"', 1)
@@ -280,7 +286,7 @@ def edit(text, work):
     # shadow) makes q3map2 take a brush as detail, which no longer seals the map: the cellar leaked through
     # its converted floor. So the buildings' brushes stay structural and opaque, as in 1.1; their bevels,
     # inside the brush, take their light where q3map2 nudges a sample in solid to (a corner, out along the
-    # normal). The ground tops stay trans: the new ground can lie under them.
+    # normal). The ground brushes stay trans: the new ground lies in and over them.
     used = sorted({l.split()[15] for l in text.splitlines() if f" {HIDDEN}" in l and l.strip().startswith("(")})
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
@@ -293,9 +299,6 @@ def edit(text, work):
     ents = [{"classname": "misc_model", "origin": "0 0 0", "model": f"{path}/{m['model']}",
              "_remap": f"*;textures/{m['shader']}", "spawnflags": "4", "_castshadows": "1",
              "_receiveshadows": "1"} for m in ground["models"]]
-    # collision: brushes extruded down from each triangle (CLIPMODEL + EXTRUDE_DOWNWARDS)
-    ents.append({"classname": "misc_model", "origin": "0 0 0", "model": f"{path}/ground_clip.obj",
-                 "_remap": f"*;{CLIP_SHADER}", "spawnflags": str(2 | 512), "_clipdepth": "32"})
     lost = json.loads((out / "lostmodels.json").read_text())
     assert 9000 < lost["report"]["tris_total"] < 10000 and lost["report"]["discs"] == 12, lost["report"]
     for m in lost["models"]:
