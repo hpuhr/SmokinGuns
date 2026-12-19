@@ -21,11 +21,14 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
                  unit into it, so the rock meets it without a slit or a shared plane
     displace     {"noise": [[wavelength across, wavelength up, weight], ...], "amp": full push (units),
                  "low": push near other solids, "near": [d0, d1, d2, d3]}: the surface goes out along its
-                 normal by amp times a noise of 0..1 (each octave and the sum
-                 brought to zero mean and unit deviation, then 0.5 + 0.3 x, cut to 0..1; never in: the brushes stay the collision and the seal).
+                 normal by amp times a noise of 0..1 (each octave and the sum brought to zero mean and unit
+                 deviation, then 0.5 + 0.3 x, cut to 0..1); never in: the brushes stay the collision and the seal.
                  The push is 0 within d0 of another solid (ground, houses, sky), grows to low at d1 and to
                  amp from d2 to d3, so that where players walk the rock stays near the brushes; faces looking
-                 up or down get at most low (ledges, ceilings)
+                 up or down get at most low (ledges, ceilings).
+                 Optional "reach": {"eye", "floor": [lo, hi], "max", "fade"}: where a player's eye can be
+                 eye units in front of the rock (a vis cluster there, no brush, a floor lo..hi below), the
+                 push is at most max, fading back to the full push over fade units (rock-top ledges)
     tex          {"size": [w, h] of 1.1's image, "tex": [shift s, shift t, rotation, scale s, scale t]}:
                  Quake's brush projection per triangle along the axis nearest its normal, with 1.1's texture
                  settings of the rock (a vertex is split where triangles of different axes meet)
@@ -143,6 +146,24 @@ def axial_uv(v, f, n, size, tex):
     return p, inv.reshape(-1, 3), uv, n[src]
 
 
+def reach_cap(V, N, amp, rc, bsp, solids, report):
+    """amp capped at rc["max"] where a player's eye can be: the point rc["eye"] units out along the normal is
+    in a vis cluster, in no brush, and has a brush rc["floor"] = [lo, hi] units below it; the cap fades out
+    over rc["fade"] units from those vertices"""
+    from scipy.spatial import cKDTree
+    E = V + N * rc["eye"]
+    ok = (clusters(bsp, E) >= 0) & (point_field(E, solids, 16, 16) > 0)
+    floor = np.zeros(len(V), bool)
+    for dz in np.arange(rc["floor"][0], rc["floor"][1] + 1, 6):
+        floor |= point_field(E - [0, 0, dz], solids, 8, 8) <= 0
+    at = ok & floor & (amp > rc["max"])
+    report["reach_capped"] = int(at.sum())
+    if not at.any():
+        return amp
+    dist, _ = cKDTree(V[at]).query(V)
+    return np.minimum(amp, rc["max"] + (amp - rc["max"]) * smoothstep(0, rc["fade"], dist))
+
+
 def main():
     cfg = json.load(open(sys.argv[1]))
     out = Path(cfg["out"])
@@ -171,7 +192,8 @@ def main():
     brush_field(R, origin, step, rock, margin)
     O = np.full(shape, margin, np.float32)
     lo, hi = v.min(0) - margin, v.max(0) + margin
-    near = [b for b in others if len(b.verts()) and (b.verts().max(0) >= lo).all() and (b.verts().min(0) <= hi).all()]
+    near = [b for b in others
+            if len(b.verts()) and (b.verts().max(0) >= lo).all() and (b.verts().min(0) <= hi).all()]
     brush_field(O, origin, step, near, margin)
     A = np.minimum(R, O)
 
@@ -217,6 +239,8 @@ def main():
     flat = smoothstep(0.5, 0.8, np.abs(N[used, 2]))
     amp = np.minimum(amp, dc["low"] * smoothstep(d0, d1, d_other) * flat + amp * (1 - flat))
     rock_side = dr[used] <= do[used]
+    if dc.get("reach") and cfg.get("bsp"):
+        amp = reach_cap(V[used], N[used], amp, dc["reach"], cfg["bsp"], rock + others, report)
     V[used] += (N[used] * (amp * noise * rock_side)[:, None])
     # the other side: one unit into the solid it lies on, along that solid's gradient
     o = used[~rock_side]
