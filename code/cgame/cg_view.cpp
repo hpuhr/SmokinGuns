@@ -790,7 +790,9 @@ static int CG_CalcViewValues( void ) {
 
 	ps = &cg.predictedPlayerState;
 
-	// debug camera for scripted fly-throughs: "x y z pitch yaw" renders from there
+	// debug camera for scripted fly-throughs: "x y z pitch yaw" renders from there. It moves only
+	// the camera: the server still sends the entities in the PVS of the player, so set sv_novis 1
+	// to see the movers and breakables near the camera
 	if ( cg_flyView.string[0] ) {
 		vec3_t angles = { 0, 0, 0 };
 		if ( sscanf( cg_flyView.string, "%f %f %f %f %f", &cg.refdef.vieworg[0], &cg.refdef.vieworg[1],

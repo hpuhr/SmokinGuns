@@ -23,7 +23,9 @@ map, camera and field of view, or a camera "x y z pitch yaw" (then --map is need
 
 The client runs on a virtual screen (Xvfb) without sound, from build/sgpx, with the native cgame,
 whose cg_flyView debug camera places the view; devmap gives the cheats it needs. The game runs once
-per map and package set.
+per map and package set. cg_flyView moves only the camera: the player stays at the spawn point, and
+the server sends the entities in the PVS of the player, so the doors, breakables and other movers
+near the camera would be missing. sv_novis 1 makes the server send all entities.
 """
 import argparse, json, os, shutil, subprocess, sys, tempfile, zipfile
 from pathlib import Path
@@ -99,6 +101,7 @@ def run(map_, views, size, paks, hud, load, out, tag, cvars=(), added=(), cmds=(
         args += ["-set", "fs_extrapaks", " ".join(extra)]
     args += ["-set", "server.private", "1", "-set", "fs_legacypaks", "1", "-set", "fs_basepak", "smokinguns/sgpx",
              "-set", "vm.cgame.type", "3", "-set", "vm.sgame.type", "3", "-set", "bot_minplayers", "0",
+             "-set", "sv_novis", "1",
              "-set", "r_fullscreen", "0", "-set", "r_mode", "-1", "-set", "r_customwidth", str(w),
              "-set", "r_customheight", str(h), "-set", "cg_draw2D", "1" if hud else "0",
              "-set", "cg_drawGun", "1" if hud else "0", "-set", "con_notifytime", "-1",
