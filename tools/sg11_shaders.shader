@@ -7,9 +7,9 @@
 // so the result was at most as bright as the scene behind: dark glass indoors, a blue-grey film on water
 // in the sun. Daemon blends in a float buffer with the overbright-scaled lightmap (up to 4), so the same
 // stage brightens what lies behind: lake water in the sun draws white, coyote bluff's trough pale grey.
-// On a relit map, whose lightmaps are brighter at the glass, windows come out milky. These versions cover
-// the scene behind by a constant share and light the surface's own texture with the lightmap
-// (diffuseMap), which Daemon does as 1.1 did.
+// On a relit map, whose lightmaps are brighter at the glass, windows come out milky. These versions light
+// the surface's own texture with the lightmap (diffuseMap), which Daemon does as 1.1 did, and cover the
+// scene behind by a constant share (water) or by the vertex light (window glass, see there).
 //
 // Not here, as Daemon draws them as 1.1 does: the glasses that only add an environment map without a
 // lightmap stage (sg_glass/glass_glass, glass_clear, clear_glass_darker, glass_nolight, glass_nolight2,
@@ -23,8 +23,20 @@
 
 
 // ****** Window glass ******
-// 1.1: environment map + half see-through glass texture, all times the lightmap.
-// Here: what lies behind dimmed to 35%, a faint environment shine, the glass texture lit.
+// 1.1: environment map + half see-through glass texture that writes depth, all times the lightmap.
+// Here: what lies behind times the vertex light, the environment map times 0.8 the vertex light, the
+// glass texture lit by the lightmap.
+// q3map2's vertex light is the lightmap at the corners. Daemon keeps it in bytes, clamped to 1 as 1.1's
+// lightmap was, and rgbGen vertex doesn't scale it by the overbright factor: so the glass is dark from
+// the shaded side and pale where the sun lies on it, as in 1.1, and never brighter than what lies
+// behind it on a relit map. With 1.1's own bsps, glass area mean 1.1 vs here: br_durango 36/38/32 vs
+// 31/34/31 (a constant 35% gave 28/31/28), dm_newtown skylights 140/114 from the roof and 47/32 from
+// below vs 130/108 and 40/35 (71/62 and 52/46), br_elpaso 97/57/90 vs 88/56/93 (55/40/55).
+// The glass texture writes depth (alphaFunc GT0, as 1.1's depthwrite) so that a window behind it in the
+// same sort, drawn later, is hidden: br_durango's brick houses showed the room's far window and its
+// grid through the near one (issue 20261219-074630). As in 1.1, which of two windows comes first is
+// the draw order, not the distance. depthWrite on the first stage would make it a depth pre-pass
+// shader, drawn before everything else, and the glass opaque.
 
 textures/sg_glass/glass_factory
 {
@@ -36,17 +48,20 @@ textures/sg_glass/glass_factory
 	{
 		map $whiteimage
 		blendFunc GL_ZERO GL_SRC_COLOR
-		rgbGen const ( 0.35 0.35 0.35 )
+		rgbGen vertex
 	}
 	{
 		map textures/effects/sg_tinfx
 		tcGen environment
-		blendFunc GL_ONE GL_ONE
-		rgbGen const ( 0.12 0.12 0.12 )
+		blendFunc GL_SRC_ALPHA GL_ONE
+		rgbGen vertex
+		alphaGen const 0.8
 	}
 	{
 		diffuseMap textures/sg_glass/glass_factory
 		blendFunc blend
+		depthWrite
+		alphaFunc GT0
 	}
 }
 
@@ -60,17 +75,20 @@ textures/pardner/glass_saloon
 	{
 		map $whiteimage
 		blendFunc GL_ZERO GL_SRC_COLOR
-		rgbGen const ( 0.35 0.35 0.35 )
+		rgbGen vertex
 	}
 	{
 		map textures/effects/sg_tinfx
 		tcGen environment
-		blendFunc GL_ONE GL_ONE
-		rgbGen const ( 0.12 0.12 0.12 )
+		blendFunc GL_SRC_ALPHA GL_ONE
+		rgbGen vertex
+		alphaGen const 0.8
 	}
 	{
 		diffuseMap textures/sg_glass/glass_factory
 		blendFunc blend
+		depthWrite
+		alphaFunc GT0
 	}
 	{
 		diffuseMap textures/pardner/glass_saloon
@@ -87,17 +105,20 @@ textures/pardner/glass_hotel
 	{
 		map $whiteimage
 		blendFunc GL_ZERO GL_SRC_COLOR
-		rgbGen const ( 0.35 0.35 0.35 )
+		rgbGen vertex
 	}
 	{
 		map textures/effects/sg_tinfx
 		tcGen environment
-		blendFunc GL_ONE GL_ONE
-		rgbGen const ( 0.12 0.12 0.12 )
+		blendFunc GL_SRC_ALPHA GL_ONE
+		rgbGen vertex
+		alphaGen const 0.8
 	}
 	{
 		diffuseMap textures/sg_glass/glass_factory
 		blendFunc blend
+		depthWrite
+		alphaFunc GT0
 	}
 	{
 		diffuseMap textures/pardner/glass_hotel
