@@ -7,7 +7,17 @@
 # BOT_COUNTS ("4 6 8"), SKILLS ("2 4 5"), TIMESCALE (64), MAPS (all deathmatch maps),
 # OPEN_MAPS and OPEN_WEIGHT: the maps with the most fights beyond 40 m are played OPEN_WEIGHT
 # times, as bots fight at shorter range than humans.
+# QUICK=1, for head-to-head tests of a bot behaviour (TACTICS=2 and the like): 8 bots at skill 5,
+# every map once, 16 servers at a time, the combination with by far the most kills per wall
+# second (round rt2: 23,000 kills against 2,300 for 4 bots at skill 2). With 80 s a server it
+# took 160 s on crunch for 14,000 kills, 8,000 fights between even and odd bots (+-1.1 points),
+# against 23 minutes for the full grid.
+# The servers stay in the script's process group: kill -- -<its pgid> stops them all.
 set -u
+if [ "${QUICK:-0}" = 1 ]; then
+	BOT_COUNTS=${BOT_COUNTS:-8} SKILLS=${SKILLS:-5} OPEN_WEIGHT=${OPEN_WEIGHT:-1}
+	set -- "${1:-80}" "${2:-16}"
+fi
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 SECS=${1:-180}
 PARALLEL=${2:-14}

@@ -63,7 +63,7 @@ run_map() {
 	home=$OUT/$(echo "$1" | tr @ -); mkdir -p "$home"
 	# devmap: timescale is a cheat cvar, and "map" turns cheats off. With the game module in the
 	# server process, a crash in it hangs the server, so kill it if SIGINT doesn't end it.
-	timeout -s INT -k 10 "$SECS" nice -n 19 "$BUILD/daemonded" -homepath "$home" \
+	timeout --foreground -s INT -k 10 "$SECS" nice -n 19 "$BUILD/daemonded" -homepath "$home" \
 		-set server.private 1 -set net_port "$port" -set fs_legacypaks 1 \
 		-set fs_basepak smokinguns/sgpx -set vm.sgame.type 3 -set g_log games.log \
 		$BOTPAK \
