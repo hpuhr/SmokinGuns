@@ -48,8 +48,8 @@ TERRAIN = {
               "bias": 1.8, "softness": 0.3, "max_edge": 96, "tol": 0.12},
 }
 # the second sand at most at this weight: at full weight a patch stood out as an orange blob on 1.1's pale
-# street; at partial weight it only tints the sand
-BLEND_MAX = 0.6
+# street, at 0.6 a patch still turned the street in front of the hotel orange; at 0.3 it only tints the sand
+BLEND_MAX = 0.3
 # (1.1's ground shader doubles its lightmap, q3map_lightmapBrightness 2, because its compile drew it as a
 # plain texture stage, which no engine scales by overbright; the model's shader has a real lightmap stage,
 # which Daemon scales: without the doubling its lightmap is 0.58 of 1.1's and looks as 1.1 did, with it the
