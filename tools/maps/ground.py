@@ -20,7 +20,11 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     blend        weight of the second texture (the vertex alpha): {"noise": [[wavelength, weight], ...],
                  "bias", "softness", "volumes": shader of 1.1's alphaMod volumes (their inside gets the second
                  texture fully, as in 1.1), "volume_blur": units, "volume_weight"}; the noise is a function of
-                 x, y (ground) or with "all_faces" of x, y, z (walls)
+                 x, y (ground) or with "all_faces" of x, y, z (walls). Optional, for ground: "bsp" (1.1's BSP,
+                 a file or "PAK.pk3:maps/x.bsp"), "bsp_shader" (the ground's shader name in that BSP),
+                 "bsp_weight", "bsp_invert", "bsp_soft": adds bsp_weight times the second texture's weight as
+                 1.1 drew it, from the vertex alpha of those surfaces (1 - alpha with bsp_invert, for
+                 alphaGen oneminusvertex), softened over bsp_soft units (default 16)
 
 The model lies exactly on the old brush faces, so nothing that stands on them floats or sinks; the brushes
 stay as unseen collision. Faces covered by other brushes are dropped, coplanar overlaps cut.
@@ -68,7 +72,27 @@ def weight_2d(V, brushes, blend):
             inside |= (X >= v[:, 0].min()) & (X <= v[:, 0].max()) & (Y >= v[:, 1].min()) & (Y <= v[:, 1].max())
         vol = ndimage.gaussian_filter(inside.astype(float), blend["volume_blur"] / step)
         x += blend["volume_weight"] * vol
+    if blend.get("bsp"):
+        x += blend.get("bsp_weight", 1.0) * bsp_weight(blend, X, Y)
     return sample(x, X, Y, V)
+
+
+def bsp_weight(blend, X, Y):
+    """the second texture's weight as 1.1 drew it: the vertex alpha of blend["bsp_shader"]'s upward surfaces
+    in 1.1's BSP, across their triangles (0 where it has none), softened over bsp_soft units"""
+    from bspmodels import read_bsp, surfaces
+    from terrain import rasterize
+    tris = []
+    for s, V, I in surfaces(read_bsp(blend["bsp"])):
+        if s != blend["bsp_shader"] or not len(I):
+            continue
+        a = V["c"][:, 3][I] / 255.0
+        a = 1 - a if blend.get("bsp_invert") else a
+        up = V["n"][I][:, :, 2].mean(1) > 0.3
+        tris.append(np.concatenate([V["p"][I][up][:, :, :2].astype(float), a[up][..., None]], 2))
+    B = rasterize(np.concatenate(tris), X, Y)
+    B = np.where(np.isnan(B), 0.0, B)
+    return ndimage.gaussian_filter(B, blend.get("bsp_soft", 16) / (X[0, 1] - X[0, 0]), mode="nearest")
 
 
 def main():
