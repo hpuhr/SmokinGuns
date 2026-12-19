@@ -19,6 +19,8 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
                   faster on big maps)
     not_occluders    optional: tool shaders (prefixes) of brushes that hide nothing, besides clip, hint and
                   the like: lightgrid, weapclip, slick
+    position_seed    optional: the trim boards' random texture offsets come from their positions, not from
+                  one running sequence, so a part two maps share (dm_ and br_) comes out the same in both
 
 What becomes a model: world brushes whose seen faces all have plain opaque shaders (no alpha, blending,
 light emission, sky, deformation). They stay in the map as unseen collision (tools/maps/<map>/map.py gives
@@ -192,6 +194,13 @@ def seen_faces(solid, occ, fields):
 
 COVERED = {"faces": 0}
 FAST = {"on": False}  # fast_occlusion: the same test, all points of a face at once
+SEED = {"position": False}  # position_seed
+
+
+def position_random(p, lo, hi):
+    """a random number seeded by a position (to a tenth of a unit)"""
+    k = np.round(np.asarray(p, float) * 10).astype(np.int64) % 2 ** 20
+    return np.random.default_rng([int(x) for x in k]).uniform(lo, hi)
 
 
 def face_samples(poly, c, spacing=4.0, inset=0.25):
@@ -415,7 +424,8 @@ def board_tex(n, across, centre, trim):
         if abs(sa @ across) > 0.9:
             break
     shift_s = trim["plank"] - vecs[0, :3] @ centre
-    return (float(shift_s), float(np.random.uniform(0, 300)), rot, scale, scale)
+    shift_t = position_random(centre, 0, 300) if SEED["position"] else np.random.uniform(0, 300)
+    return (float(shift_s), float(shift_t), rot, scale, scale)
 
 
 def opening_trims(solid, i, trim, kind):
@@ -680,6 +690,7 @@ def main():
     cfg = json.load(open(sys.argv[1]))
     np.random.seed(11)
     FAST["on"] = cfg.get("fast_occlusion", False)
+    SEED["position"] = cfg.get("position_seed", False)
     out = Path(cfg["out"])
     out.mkdir(parents=True, exist_ok=True)
     shaders = Shaders(cfg["paks"])

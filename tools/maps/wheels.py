@@ -8,7 +8,8 @@ Settings: map (decompiled .map), out (folder), brush_shader (the discs' shader),
 edge_shader (the models' shaders), layout (the painted wheel in units of its outer radius R: rim, hub,
 nut, spoke width and the spokes' angles in the image, measured clockwise from the image's x axis; the
 texture's centre and outer radius in texture units), width (the rim's thickness along the axle, per R,
-where no brush rim gives it), segments (around the rim).
+where no brush rim gives it), segments (around the rim), position_seed (optional: each wheel's turn comes
+from its position, not from one running sequence, so a wheel two maps share comes out the same).
 A disc that sits in a ring of brushes (1.1's wagons: 16 boxes) takes the ring's radius, width and centre,
 and the ring is listed as `rims` for the map to hide (it stays solid).
 Writes wheels_face.obj, wheels_edge.obj and wheels.json {report, models, brushes (the discs), rims}."""
@@ -148,7 +149,11 @@ def main():
             w = np.ptp(ax)
             c = c + a * (ax.max() + ax.min()) / 2
             rims += [o.span for o in rim]
-        spin = rng.uniform(0, 2 * np.pi)
+        if cfg.get("position_seed"):
+            k = np.round(np.asarray(c, float) * 10).astype(np.int64) % 2 ** 20
+            spin = np.random.default_rng([int(x) for x in k]).uniform(0, 2 * np.pi)
+        else:
+            spin = rng.uniform(0, 2 * np.pi)
         e1, e2 = np.cos(spin) * e1 + np.sin(spin) * e2, -np.sin(spin) * e1 + np.cos(spin) * e2
         wheel(face, edge, c, a, e1, e2, R, cfg["layout"], w, cfg["segments"])
         spans.append(b.span)
