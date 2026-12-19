@@ -232,8 +232,12 @@ textures/joekari_wood/sgmaps_wheel1_edge
 """
 
 # the windows' glass (world and func_breakable brushes): 1.1's shader draws milky white in Daemon with the
-# relit lightmaps; glass.py's copy in Daemon's terms (the same for both maps: the copy's name drops the prefix)
-GAME_SHADERS += glass.shader(NAME)
+# relit lightmaps; glass.py's copy in Daemon's terms (the same for both maps: the copy's name drops the prefix).
+# q3map2's default backsplash (5% of the glass's surface light, 23 units off it) lit the glass to twice 1.1's
+# (the window east of the camp's door: 49 against 22, the wall around it 48 against 50), and the window milky.
+# 1.1's glass lightmaps match 2-3%; the windows' mean in pictures, 1.1 / 5% / 2% / 3%: from the porch 28/54/39/44,
+# from inside 27/33/15/21 and 21/31/14/20 (the relit rooms are darker than 1.1's); 3% is nearest over all
+GAME_SHADERS += glass.shader(NAME, backsplash="3 23")
 
 # the water in the camp's trough and the mine's pool: 1.1's shader adds an environment map and multiplies by
 # the lightmap, which Daemon draws pale grey; a see-through lightmapped layer of the same image instead
