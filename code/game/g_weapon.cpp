@@ -69,7 +69,7 @@ static int Weapon_Trace( trace_t *results, const vec3_t start, const vec3_t end,
 	if((results->contents & CONTENTS_SOLID) || (results->contents & CONTENTS_PLAYERCLIP)){
 		// Spoon stuff to decompress surfaceFlags
 		shaderNum = results->surfaceFlags;
-		results->surfaceFlags = shaderInfo[shaderNum].surfaceFlags;
+		results->surfaceFlags = BG_ShaderInfo(shaderNum).surfaceFlags;
 	} else
 		shaderNum= -1;
 

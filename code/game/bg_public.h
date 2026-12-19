@@ -1269,8 +1269,12 @@ int BG_AnimLength( int anim, int weapon);
 #define NUM_GIBS	9
 
 #define NUM_PREFIXINFO		12 //very important
-#define	MAX_TEXINFOFILE		10000
-#define	MAX_BRUSHSIDES		200
+// maps/<map>.tex: the surface flags and colour of each shader of the map. The compiler puts the
+// shader's index in the .tex in place of the surface flags of the BSP, and a func_breakable's
+// EV_FUNCBREAKABLE sends it in eventParm, which has 8 bits on the wire: 256 shaders at most.
+// tools/maps/sgbsp.py keeps the new maps at 200, the limit of the 1.1 servers.
+#define	MAX_TEXINFOFILE		32768	// bytes
+#define	MAX_TEXINFO_SHADERS	256
 
 // ai nodes for the bots
 #define MAX_AINODES			100
@@ -1430,8 +1434,13 @@ typedef struct shaderInfo_s {
 #endif
 } shaderInfo_t;
 
-extern	shaderInfo_t shaderInfo[MAX_BRUSHSIDES];
+extern	shaderInfo_t shaderInfo[MAX_TEXINFO_SHADERS];
 extern	int	shaderInfoNum;
+
+// The .tex entry of a shader index from a trace or an event; an index outside 0..shaderInfoNum-1
+// (no .tex, a rejected one, or a breakable whose shader is unknown) gives one with no surface flags
+// and a white colour
+const shaderInfo_t &BG_ShaderInfo( int shaderNum );
 
 #ifdef QAGAME
 extern	vmCvar_t	g_maxMoney;

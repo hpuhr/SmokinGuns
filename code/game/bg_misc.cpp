@@ -3713,3 +3713,15 @@ int BG_LegsCycleStartIndex( const lerpFrame_t *lf, int newAnimation, const anima
 	int index = newAnim->reversed ? n - (int)ceilf( pose ) : (int)floorf( pose ) + 1;
 	return ( ( index % n ) + n ) % n;
 }
+
+const shaderInfo_t &BG_ShaderInfo( int shaderNum ) {
+#ifdef CGAME
+	static const shaderInfo_t none = { 0, { 1.0f, 1.0f, 1.0f, 1.0f } };
+#else
+	static const shaderInfo_t none = { 0 };
+#endif
+	if ( shaderNum < 0 || shaderNum >= shaderInfoNum ) {
+		return none;
+	}
+	return shaderInfo[shaderNum];
+}

@@ -471,7 +471,7 @@ void CG_LaunchDefault( vec3_t mins, vec3_t maxs, int surfaceFlags, int shaderNum
 
 				if(shaderNum != -1){
 
-					Vector4Copy(shaderInfo[shaderNum].color, le->color);
+					Vector4Copy(BG_ShaderInfo(shaderNum).color, le->color);
 				}
 			}
 
@@ -514,7 +514,7 @@ void CG_LaunchFuncBreakable( centity_t *cent) {
 		surfaceFlags = (int)cent->currentState.angles2[0];
 		shaderNum = -1;
 	} else {
-		surfaceFlags = shaderInfo[cent->currentState.eventParm].surfaceFlags;
+		surfaceFlags = BG_ShaderInfo(cent->currentState.eventParm).surfaceFlags;
 		shaderNum = cent->currentState.eventParm;
 	}
 
@@ -961,9 +961,9 @@ void CG_LaunchImpactParticle( vec3_t origin, vec3_t dir, int surfaceFlags
 
 		if(shaderNum != -1){
 
-			Vector4Copy(shaderInfo[shaderNum].color, le->color);
+			Vector4Copy(BG_ShaderInfo(shaderNum).color, le->color);
 
-			if(shaderInfo[shaderNum].surfaceFlags & SURF_WATER)
+			if(BG_ShaderInfo(shaderNum).surfaceFlags & SURF_WATER)
 				le->color[3] = 0.5f;
 
 		}
@@ -982,7 +982,7 @@ void CG_LaunchImpactParticle( vec3_t origin, vec3_t dir, int surfaceFlags
 			cgs.media.bulletFlashModel, cgs.media.bulletExplosionShader,
 			375, qfalse, 8, qfalse);
 
-		Vector4Copy(shaderInfo[shaderNum].color, color);
+		Vector4Copy(BG_ShaderInfo(shaderNum).color, color);
 		VectorSet(normal, 0, 0, 1);
 
 		CG_LightForPoint(origin, dir, light);
@@ -1030,7 +1030,7 @@ int	trap_CM_TransformedBoxTrace_New( trace_t *results, const vec3_t start, const
 	//added by Spoon to decompress surfaceFlags
 	if((results->contents & CONTENTS_SOLID) || (results->contents & CONTENTS_PLAYERCLIP)){
 		shaderNum = results->surfaceFlags;
-		results->surfaceFlags = shaderInfo[shaderNum].surfaceFlags;
+		results->surfaceFlags = BG_ShaderInfo(shaderNum).surfaceFlags;
 	} else {
 		shaderNum = -1;
 	}
@@ -1050,7 +1050,7 @@ int	trap_CM_BoxTrace_New( trace_t *results, const vec3_t start, const vec3_t end
 	//added by Spoon to decompress surfaceFlags
 	if((results->contents & CONTENTS_SOLID) || (results->contents & CONTENTS_PLAYERCLIP)){
 		shaderNum = results->surfaceFlags;
-		results->surfaceFlags = shaderInfo[shaderNum].surfaceFlags;
+		results->surfaceFlags = BG_ShaderInfo(shaderNum).surfaceFlags;
 	} else
 		shaderNum = -1;
 

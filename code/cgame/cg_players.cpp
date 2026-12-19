@@ -81,7 +81,7 @@ CLIENT INFO
 */
 
 //map infos added by Spoon
-shaderInfo_t shaderInfo[MAX_BRUSHSIDES];
+shaderInfo_t shaderInfo[MAX_TEXINFO_SHADERS];
 int	texInfoNum;
 int	shaderInfoNum;
 
@@ -106,7 +106,7 @@ Read length and path of present music track
 qboolean CG_ParseMusicFile(void){
 	int	len, i;//, j;
 	fileHandle_t f;
-	char buf[MAX_TEXINFOFILE];
+	static char buf[MAX_TEXINFOFILE];
 	const char **p, *ptr;
 	const char *token;
 
@@ -175,10 +175,11 @@ Read texture information of a map using map.tex
 qboolean CG_ParseTexFile(const char *filename){
 	int	len, i;//, j;
 	fileHandle_t f;
-	char buf[MAX_TEXINFOFILE];
+	static char buf[MAX_TEXINFOFILE];
 	const char **p, *ptr;
 	const char *token;
 
+	shaderInfoNum = 0;
 	len = myOpenPakFile( filename, f );
 	if ( !f ) {
 		trap_Print( va( S_COLOR_RED "tex file not found: %s\n", filename ) );
@@ -213,8 +214,8 @@ qboolean CG_ParseTexFile(const char *filename){
 	/*token = COM_ParseExt(p, qtrue);
 	texInfoNum = atoi(token);
 	trap_Print( va( S_COLOR_RED "%i surfaces\n", texInfoNum ) );
-	if(texInfoNum > MAX_BRUSHSIDES){
-		trap_Print( va( S_COLOR_RED "Tex-file: %i brushsides max allowed %i brushsides\n", shaderInfoNum, MAX_BRUSHSIDES ) );
+	if(texInfoNum > MAX_TEXINFO_SHADERS){
+		trap_Print( va( S_COLOR_RED "Tex-file: %i brushsides max allowed %i brushsides\n", shaderInfoNum, MAX_TEXINFO_SHADERS ) );
 		return qfalse;
 	}
 
@@ -248,8 +249,9 @@ qboolean CG_ParseTexFile(const char *filename){
 	//READ HEADER
 	token = COM_ParseExt(p, qtrue);
 	shaderInfoNum = atoi(token);
-	if(shaderInfoNum > MAX_BRUSHSIDES){
-		trap_Print( va( S_COLOR_RED "Tex-file: %ishaders max allowed %i shaders\n", shaderInfoNum, MAX_BRUSHSIDES ) );
+	if(shaderInfoNum < 0 || shaderInfoNum > MAX_TEXINFO_SHADERS){
+		trap_Print( va( S_COLOR_RED "Tex-file: %i shaders, max allowed %i shaders\n", shaderInfoNum, MAX_TEXINFO_SHADERS ) );
+		shaderInfoNum = 0;
 		return qfalse;
 	}
 	//parse surfaces

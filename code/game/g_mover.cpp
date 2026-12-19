@@ -1222,7 +1222,9 @@ void func_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t *attac
 	temp->r.svFlags |= SVF_BROADCAST;
 
 	// set surfaceType // with the torsoAnim set to 1 it transfers a surfaceFlag
-	if(self->trio){
+	// An unknown shader (count -1) also sends surface flags, 0: as an 8-bit eventParm, -1 would
+	// arrive as shader 255
+	if(self->trio || self->count < 0){
 		// save in float because of more memory
 		temp->s.angles2[0] = self->trio;
 		temp->s.torsoAnim = 1;

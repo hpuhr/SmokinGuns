@@ -69,7 +69,7 @@ def material(name):
     return 0
 
 
-MAX_TEX_LINES = 200  # MAX_BRUSHSIDES in code/game/bg_public.h
+MAX_TEX_LINES = 200  # the limit of the 1.1 servers; the port reads MAX_TEXINFO_SHADERS (256, code/game/bg_public.h)
 BRUSHES, BRUSHSIDES, SURFACES = 8, 9, 13
 
 
@@ -97,8 +97,8 @@ def fix_shader_flags(bsp, orig_bsp, orig_tex, colour_of=None, aliases=None):
     known = {}
     for (name, _, _), line in zip(orig_bsp.shaders(), orig_tex):
         known.setdefault(name.lower(), line)
-    # the game reads at most MAX_TEX_LINES lines (MAX_BRUSHSIDES in bg_public.h) and rejects the whole file
-    # above that, and a breakable sends its index in an 8-bit event parameter. A remaster adds many shaders
+    # 1.1 reads at most MAX_TEX_LINES lines (the port MAX_TEXINFO_SHADERS in bg_public.h) and rejects the
+    # whole file above that, and a breakable sends its index in an 8-bit event parameter. A remaster adds many shaders
     # (models, terrain), so the lines are shared: the shaders traces can hit (brush sides, patches) keep
     # their own material and colour, a line per distinct one; every other shader only needs its flags
     hit = collision_shaders(bsp)

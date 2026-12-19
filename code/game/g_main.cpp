@@ -553,7 +553,7 @@ void G_UpdateCvars( void ) {
 
 }
 
-shaderInfo_t shaderInfo[MAX_BRUSHSIDES];
+shaderInfo_t shaderInfo[MAX_TEXINFO_SHADERS];
 int	shaderInfoNum;
 
 qboolean Keyword( const char *key, const char *token, const char* filename){
@@ -575,10 +575,11 @@ Read texture information of a map using map.tex
 qboolean G_ParseTexFile(const char *filename){
 	int	len, i;
 	fileHandle_t f;
-	char buf[MAX_TEXINFOFILE];
+	static char buf[MAX_TEXINFOFILE];
 	const char **p, *ptr;
 	const char *token;
 
+	shaderInfoNum = 0;
 	len = trap_FS_OpenPakFile( filename, f );
 	if ( !f ) {
 		G_Printf(  "tex file not found: %s\n", filename  );
@@ -612,8 +613,9 @@ qboolean G_ParseTexFile(const char *filename){
 	//READ HEADER
 	token = COM_ParseExt(p, qtrue);
 	shaderInfoNum = atoi(token);
-	if(shaderInfoNum > MAX_BRUSHSIDES){
-		G_Printf( "Tex-file: %ishaders max allowed %i shaders\n", shaderInfoNum, MAX_BRUSHSIDES  );
+	if(shaderInfoNum < 0 || shaderInfoNum > MAX_TEXINFO_SHADERS){
+		G_Printf( "Tex-file: %i shaders, max allowed %i shaders\n", shaderInfoNum, MAX_TEXINFO_SHADERS  );
+		shaderInfoNum = 0;
 		return qfalse;
 	}
 	//parse surfaces
@@ -3784,7 +3786,7 @@ void trap_Trace_New( trace_t *results, const vec3_t start, const vec3_t mins, co
 	//added by Spoon to decompress surfaceFlags
 	if((results->contents & CONTENTS_SOLID) || (results->contents & CONTENTS_PLAYERCLIP)){
 		shaderNum = results->surfaceFlags;
-		results->surfaceFlags = shaderInfo[shaderNum].surfaceFlags;
+		results->surfaceFlags = BG_ShaderInfo(shaderNum).surfaceFlags;
 	}
 
 	//G_Printf("%i %i \n", shaderNum, results->surfaceFlags);
@@ -3799,7 +3801,7 @@ int trap_Trace_New2( trace_t *results, const vec3_t start, const vec3_t mins, co
 
 		//added by Spoon to decompress surfaceFlags
 		shaderNum = results->surfaceFlags;
-		results->surfaceFlags = shaderInfo[shaderNum].surfaceFlags;
+		results->surfaceFlags = BG_ShaderInfo(shaderNum).surfaceFlags;
 	} else
 		shaderNum= -1;
 

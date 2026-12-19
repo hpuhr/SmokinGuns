@@ -2186,7 +2186,7 @@ void CG_MissileHitWall( int weapon, int clientNum, vec3_t origin, vec3_t dir,
 			vec4_t	light, color;
 			int		i;
 
-			Vector4Copy(shaderInfo[shaderNum].color, color);
+			Vector4Copy(BG_ShaderInfo(shaderNum).color, color);
 			CG_LightForPoint(origin, dir, light);
 
 			for(i=0;i<3;i++){
