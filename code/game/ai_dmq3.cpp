@@ -2995,15 +2995,18 @@ qboolean BotCoverGoal(bot_state_t *bs, const vec3_t enemyorigin, bot_goal_t *goa
 BotRetreatGoal, BotRetreating
 
 With bot_retreat, a wounded bot falls back to cover: below BOT_RETREAT_HEALTH, hit in the last
-BOT_RETREAT_HIT ms and skilled enough to aim on the run, it runs for the nearest spot its enemy
-cannot see (as BotCoverGoal), for at most BOT_RETREAT_RUN s, while battle fight keeps aiming and
-firing. Out of sight it waits in battle cover for BOT_RETREAT_WAIT s (AINode_Battle_Fight) and
-fights whoever shows up. An enemy nearer than BOT_RETREAT_STAND, or no such spot: it fights on.
-It starts only on a hit, so a wounded bot still takes on new enemies. Before, bots fought on
-whatever their health (1.1 had Quake 3's retreat compiled out; it ran for items such as health).
+BOT_RETREAT_HIT ms, skilled enough to aim on the run, and up against an enemy with
+BOT_RETREAT_ENEMY_HEALTH or more (its enemy, or another one with a clear line to it that faces or
+hears it), it runs for the nearest spot its enemy cannot see (as BotCoverGoal), for at most
+BOT_RETREAT_RUN s, while battle fight keeps aiming and firing. Out of sight it waits in battle cover
+for BOT_RETREAT_WAIT s (AINode_Battle_Fight) and fights whoever shows up. An enemy nearer than
+BOT_RETREAT_STAND, or no such spot: it fights on. It starts only on a hit, so a wounded bot still
+takes on new enemies, and against wounded enemies it fights on. Before, bots fought on whatever
+their health (1.1 had Quake 3's retreat compiled out; it ran for items such as health).
 ==================
 */
 #define BOT_RETREAT_HEALTH 40
+#define BOT_RETREAT_ENEMY_HEALTH 70
 #define BOT_RETREAT_HIT 2000
 #define BOT_RETREAT_RUN 4
 #define BOT_RETREAT_STAND 250		// about 8.7 m
@@ -3013,8 +3016,30 @@ static qboolean BotRetreats(bot_state_t *bs) {
 		return qfalse;
 	if (bs->cur_ps.stats[STAT_HEALTH] >= BOT_RETREAT_HEALTH || bs->cur_ps.weapon == WP_KNIFE)
 		return qfalse;
-	return bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_ATTACK_SKILL, 0, 1) > 0.3f ?
-		qtrue : qfalse;
+	if (bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_ATTACK_SKILL, 0, 1) <= 0.3f)
+		return qfalse;
+	// up against a healthy enemy: its own, or another that can see it
+	for (int i = 0; i < level.maxclients; i++) {
+		const gentity_t *ent = &g_entities[i];
+		if (i == bs->client || !ent->inuse || !ent->client || ent->client->ps.stats[STAT_HEALTH] <= 0 ||
+				ent->client->ps.stats[STAT_HEALTH] < BOT_RETREAT_ENEMY_HEALTH ||
+				ent->client->sess.sessionTeam == TEAM_SPECTATOR || BotSameTeam(bs, i))
+			continue;
+		if (i == bs->enemy)
+			return qtrue;
+		vec3_t eye, angles, dir;
+		VectorCopy(ent->client->ps.origin, eye);
+		eye[2] += ent->client->ps.viewheight;
+		VectorSubtract(bs->origin, eye, dir);
+		vectoangles(dir, angles);
+		if (!InFieldOfVision(ent->client->ps.viewangles, 90, angles, bs->client))
+			continue;
+		bsp_trace_t trace;
+		BotAI_Trace(&trace, eye, NULL, NULL, bs->eye, i, MASK_SOLID);
+		if (trace.fraction >= 1.0f)
+			return qtrue;
+	}
+	return qfalse;
 }
 
 qboolean BotRetreating(bot_state_t *bs) {
