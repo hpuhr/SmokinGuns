@@ -109,6 +109,32 @@ GAME_SHADERS = (f"// tools/maps/{NAME}/map.py: shaders of the rebuilt {NAME}\n" 
 TEX_ALIASES = {"textures/" + b: "textures/" + a for a, b, _ in ROOFS}
 
 
+# compile-only (loaded before the pk3's shaders, never packaged): the lit windows (wood_window3c_glow,
+# q3map_surfacelight 1000) without q3map2's default backsplash, which lit a halo on the planks round every
+# window where 1.1's lightmaps have none (dm_dry, dm_canyon)
+GLOW_COMPILE = """textures/sg_wood2/wood_window3c_glow
+{
+	qer_editorimage textures/sg_wood2/wood_window3c.tga
+	q3map_surfacelight 1000
+	q3map_backsplash 0 0
+	{
+		map $lightmap
+		rgbGen identity
+		tcGen lightmap
+	}
+	{
+		map textures/sg_wood2/wood_window3c.tga
+		blendfunc filter
+		rgbGen identity
+	}
+	{
+		map textures/sg_wood2/wood_window3d.blend.tga
+		blendfunc add
+	}
+}
+"""
+
+
 def rotating_models(bsp, out):
     """1.1's paddle wheels and engine: misc_models that 1.1's compile attached to the func_rotatings (wheel1,
     wheel2, mech; their own brushes are clip and origin only), so decompiling lost them. Their surfaces from
@@ -221,6 +247,7 @@ def edit(text, work):
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS)
+    (scripts / f"aa_{NAME}_glow.shader").write_text(GLOW_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n}}\n" for s in used))
     path = f"models/sgmaps/{NAME}"
