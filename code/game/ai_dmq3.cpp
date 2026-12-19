@@ -86,6 +86,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define BOT_BLAST_RADIUS 300		// dynamite blasts up to 250 units (8.6 m) around
 #define BOT_FIRE_RADIUS 100		// a burning molotov pool burns whoever touches it
 #define BOT_ESCAPE_TIME 250		// hundredths of a second: how far a bot runs from dynamite at most
+#define BOT_SHOTGUN_KEEPOFF 400	// about 14 m: pistols and rifles keep this far from a shotgun
 #define BOT_ANCHOR_TIME 200		// hundredths of a second: the cover a bot fights near is at most 2 s away
 #define BOT_ANCHOR_LEASH 160	// about 5.5 m: how far from that cover it strays while fighting
 #define BOT_COVER_TIME				300
@@ -108,6 +109,9 @@ vmCvar_t bot_grapple;
 // fight near cover (BotFightNearCover): 1 all bots, 2 even client numbers only (a test), 0 none.
 // Off: in bot tests it won no more fights (50.2% against a 50.2% control) and cut kills by a quarter.
 vmCvar_t bot_tactics;
+// pistols and rifles keep out of a shotgun's reach (BotKeepsOffShotgun): 1 all bots, 2 even
+// client numbers only (a test), 0 none
+vmCvar_t bot_keepoff;
 vmCvar_t bot_rocketjump;
 vmCvar_t bot_fastchat;
 vmCvar_t bot_nochat;
@@ -1517,6 +1521,21 @@ int BotMoveInDir(bot_moveresult_t *moveresult, bot_state_t *bs, vec3_t direction
 	return !moveresult->blocked;
 }
 
+static qboolean IsShotgun(int weapon) {
+	return weapon == WP_SAWEDOFF || weapon == WP_REMINGTON_GAUGE || weapon == WP_WINCH97 ? qtrue : qfalse;
+}
+
+// whether the bot, with a pistol or a rifle, keeps out of the reach of an enemy's shotgun
+static qboolean BotKeepsOffShotgun(bot_state_t *bs, int enemyweapon) {
+	const int weapon = bs->cur_ps.weapon;
+
+	if (!(bot_keepoff.integer == 1 || (bot_keepoff.integer == 2 && !(bs->client & 1))))
+		return qfalse;
+	return enemyweapon && IsShotgun(enemyweapon) && (bg_weaponlist[weapon].wp_sort == WPS_PISTOL ||
+		bg_weaponlist[weapon].wp_sort == WPS_GUN) && !IsShotgun(weapon) && weapon != WP_GATLING ?
+		qtrue : qfalse;
+}
+
 /*
 ==================
 BotFightingBand
@@ -1524,10 +1543,13 @@ BotFightingBand
 The distances a bot keeps to its enemy with a weapon, in units (about 29 a metre): it moves
 in when further away than *maxdist and backs off when nearer than *mindist. They follow the real
 effective ranges of the guns, so riflemen hold whatever distance the map gives them.
-A bot that fans its pistol in g_balanceTest moves in to fanning distance instead.
+Against an enemy with a shotgun, pistols and rifles keep at least BOT_SHOTGUN_KEEPOFF and back off
+mostly straight (BotAttackMove): before, a dual-pistol bot backed off diagonally while it strafed,
+and the shotgun walked straight in. A bot that fans its pistol in g_balanceTest moves in to fanning
+distance instead.
 ==================
 */
-static void BotFightingBand(bot_state_t *bs, float *mindist, float *maxdist) {
+static void BotFightingBand(bot_state_t *bs, int enemyweapon, float *mindist, float *maxdist) {
 	const int weapon = bs->cur_ps.weapon;
 
 	if (g_balanceTest.integer && g_entities[bs->client].client->balanceFan &&
@@ -1575,6 +1597,12 @@ static void BotFightingBand(bot_state_t *bs, float *mindist, float *maxdist) {
 		*mindist = BOT_MOLOTOV_MIN;
 		*maxdist = BOT_THROW_MAX;
 		break;
+	}
+	// a pistol or a rifle against a shotgun: out of its reach (full pellet damage up to about
+	// 12 m), never in. A single pistol that fans in g_balanceTest moves in, above
+	if (BotKeepsOffShotgun(bs, enemyweapon)) {
+		*mindist = std::max(*mindist, (float)BOT_SHOTGUN_KEEPOFF);
+		*maxdist = std::max(*maxdist, *mindist + 150);
 	}
 }
 
@@ -1716,7 +1744,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 		return moveresult;
 	}
 
-	BotFightingBand(bs, &mindist, &maxdist);
+	BotFightingBand(bs, entinfo.weapon, &mindist, &maxdist);
 	//increase the strafe time
 	bs->attackstrafe_time += bs->thinktime;
 	//get the strafe change time
@@ -1749,6 +1777,9 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 	} else {
 		if (dist > maxdist || !goback) {
 			VectorAdd(sideward, forward, sideward);
+		} else if (dist < mindist && BotKeepsOffShotgun(bs, entinfo.weapon)) {
+			// from a shotgun mostly straight back, or it closes in while the bot strafes
+			VectorMA(backward, 0.35f, sideward, sideward);
 		} else if (dist < mindist) {
 			VectorAdd(sideward, backward, sideward);
 		}
@@ -5000,6 +5031,7 @@ void BotSetupDeathmatchAI(void) {
 	trap_Cvar_Register(&bot_rocketjump, "bot_rocketjump", "1", 0);
 	trap_Cvar_Register(&bot_grapple, "bot_grapple", "0", 0);
 	trap_Cvar_Register(&bot_tactics, "bot_tactics", "0", 0);
+	trap_Cvar_Register(&bot_keepoff, "bot_keepoff", "1", 0);
 	trap_Cvar_Register(&bot_fastchat, "bot_fastchat", "0", 0);
 	trap_Cvar_Register(&bot_nochat, "bot_nochat", "0", 0);
 	trap_Cvar_Register(&bot_testrchat, "bot_testrchat", "0", 0);

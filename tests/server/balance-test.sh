@@ -6,6 +6,7 @@
 # Environment: SKILL (bot skill 1-5, default 4), BOTS (6), TIMESCALE (32), MATCH_MINUTES (5),
 # MAPS, PORT (28100), BALANCE (1; 0 for plain deathmatch, where bots buy their weapons),
 # TACTICS (bot_tactics: 0 default, 1 bots fight near cover, 2 only those with an even client number),
+# KEEPOFF (bot_keepoff: 1 default, pistols and rifles keep out of shotgun reach; 2 even clients only; 0),
 # LADDERS (1: the bot files with ladders of build/hdpkg/smokinguns/sgbots_src.dpkdir if there; 0: 1.1's).
 # Each match restarts the same map with the same bots. A map given as map@n is played once
 # more, with its results in <map>-n.
@@ -63,7 +64,7 @@ run_map() {
 		-set fs_basepak smokinguns/sgpx -set vm.sgame.type 3 -set g_log games.log \
 		$BOTPAK \
 		-set g_weaponConfig "$CONFIG" -set g_balanceTest "${BALANCE:-1}" -set g_botLog 1 \
-		-set bot_tactics "${TACTICS:-0}" \
+		-set bot_tactics "${TACTICS:-0}" -set bot_keepoff "${KEEPOFF:-1}" \
 		-set bot_minplayers 0 -set g_gametype 0 -set fraglimit 0 \
 		-set timelimit "$MATCH_MINUTES" -set nextmap "map_restart 0" \
 		+devmap "$map" $ADDBOTS +set timescale "$TIMESCALE" > "$home/server.log" 2>&1 < /dev/null
