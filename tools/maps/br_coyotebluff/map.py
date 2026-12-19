@@ -1,0 +1,47 @@
+"""br_coyotebluff: dm_coyotebluff's mining camp for bank robbery, at night. 1.1 compiled it from a different
+source, so it is built on its own, from dm_coyotebluff's recipe (dm_coyotebluff/map.py), which this file loads
+and changes only where br_coyotebluff differs.
+
+What differs in 1.1 (decompiled maps compared, brushes by their planes; 5,060 world brushes against 4,858):
+- the sky: sg_sky/danight, a moonlit night, instead of dasky1's sunset (and 1.1's night light was blue:
+  SKY_COMPILE below);
+- a black fog volume (sg_sfx/fog_black) fills the canyon below the camp up to z 872, over its deadly floor;
+- a cave room of rock in the north-east (x 1650..2340, y 1690..2450) where a team starts, with its tunnel
+  (about 290 rock brushes more);
+- the gold vault under the camp (x 1110..1550, y 1280..1700, z 750..970: gold, crates, rock) and a rock fall
+  in the mine (x 390..690, y 730..940) are func_static brushes, so they keep 1.1's plain brushwork where
+  dm_coyotebluff's world brushes become models; a trigger_escape, money and team spawns instead of the
+  deathmatch items.
+The ground, the bluffs, the houses, the mine, the lights in the mine and 1.1's baked models are the same, so
+they come out the same in both maps (the trim boards' and wheels' random turns are seeded by their positions).
+"""
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("map_dm_coyotebluff_recipe", Path(__file__).resolve().parent.parent /
+                                              "dm_coyotebluff/map.py")
+recipe = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(recipe)
+recipe.NAME = "br_coyotebluff"
+recipe.COUNTS = {"rock": 2357, "boulders": 262, "volumes": 388, "wheels": 3, "lost_tris": 12000}
+
+models, edit, package = recipe.models, recipe.edit, recipe.package
+TEX_ALIASES = recipe.TEX_ALIASES
+
+# 1.1's night light is blue: relit with the shipped danight (sun .5 .37 .3, sky light of the sky image's colour)
+# the camp's up faces came out at a third of 1.1's light above the minimum and brown, the bluffs brown where
+# 1.1's are blue-grey (lightcheck.py). A compile-only copy with a bluer sun and sky light, found by relighting
+# and comparing the light per facing with 1.1's
+recipe.SKY_COMPILE = """textures/sg_sky/danight
+{
+	qer_editorimage env/danight/danight_ft.tga
+	surfaceparm noimpact
+	surfaceparm nolightmap
+	surfaceparm sky
+	q3map_lightRGB 0.33 0.32 1
+	q3map_sunExt .5 .42 .52 105 266.5 15 1 16
+	q3map_lightmapFilterRadius 0 8
+	q3map_skylight 150 5
+	skyparms env/danight/danight 128 -
+}
+"""
