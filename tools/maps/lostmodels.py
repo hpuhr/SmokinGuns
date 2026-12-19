@@ -16,6 +16,8 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
               takes the painted wheel's size (its centre and radius in texture units)
     lights    shaders of lost surfaces that mark a light (a camp fire's flames): their centres (within 16
               units merged) go to lostmodels.json "lights" (1.1's BSP keeps no light entities)
+    full_names  optional: shaders outside textures/ (models/misc/horse_brown) keep their whole name in
+              drop, remap and the models, instead of losing as many characters as "textures/" has
 Each model says whether it was a triangle soup ("soup": 1.1 lit it by vertex) or planar (lightmapped).
 No bpy needed. A surface counts as lost when none of its triangles lies in the plane of a brush face with
 its shader (within 0.5 units) with its centre inside that brush's bounds; surfaces partly on brushes
@@ -77,6 +79,9 @@ def main():
             for n, d, s in b.faces:
                 planes["textures/" + s].append((n, d, v.min(0) - 1, v.max(0) + 1))
     drop = {"textures/" + s for s in cfg.get("drop", [])}
+    full = cfg.get("full_names", False)
+    if full:
+        drop |= set(cfg.get("drop", []))
     remap = cfg.get("remap", {})
     discs = cfg.get("discs", {})
     by_shader = defaultdict(list)
@@ -91,7 +96,7 @@ def main():
                        for n, d, lo, hi in planes[shader])
         if any(on_brush(t) for t in P):
             continue
-        name = shader[len("textures/"):]
+        name = shader if full and not shader.startswith("textures/") else shader[len("textures/"):]
         report["surfaces"] += 1
         if name in cfg.get("lights", ()):
             p = dv["xyz"][fv:fv + nv].astype(float).mean(0)
