@@ -17,6 +17,10 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
                  it each face keeps its brush texture projection
     cell         the faces are cut into cells of this size, so the vertex alpha has vertices to vary on
     smooth       normals are averaged across creases up to this angle (degrees)
+    smooth_radius  optional: average instead the normals of all faces within this many units (weighted by
+                 area and nearness, up to the smooth angle), so that the light turns gradually across a wall
+                 of large facets, as 1.1's q3map_shadeAngle did across whole brush faces; without it only
+                 the corners where facets meet are averaged and the cells between keep their facet's light
     blend        weight of the second texture (the vertex alpha): {"noise": [[wavelength, weight], ...],
                  "bias", "softness", "volumes": shader of 1.1's alphaMod volumes (their inside gets the second
                  texture fully, as in 1.1), "volume_blur": units, "volume_weight"}; the noise is a function of
@@ -54,6 +58,30 @@ def smooth_normals(V, N, angle):
         n = N[ids]
         m = (n @ n.T >= cos).astype(float) @ n
         out[ids] = m / np.linalg.norm(m, axis=1, keepdims=True)
+    return out
+
+
+def smooth_normals_radius(V, F, N, angle, radius):
+    """per vertex: the mean of the normals of the triangles within radius whose normal is within angle of the
+    vertex's own, weighted by area and falling off linearly with distance"""
+    from scipy.spatial import cKDTree
+    A, B, C = V[F[:, 0]], V[F[:, 1]], V[F[:, 2]]
+    cross = np.cross(B - A, C - A)
+    area = 0.5 * np.linalg.norm(cross, axis=1)
+    fn = N[F[:, 0]]  # the faces' own normal (each piece's vertices carry it)
+    centre = (A + B + C) / 3
+    cos = np.cos(np.radians(angle))
+    out = N.copy()
+    near = cKDTree(centre).query_ball_point(V, radius)
+    for i, ids in enumerate(near):
+        if not ids:
+            continue
+        ids = np.array(ids)
+        w = area[ids] * (1 - np.linalg.norm(centre[ids] - V[i], axis=1) / radius)
+        w = w * (fn[ids] @ N[i] >= cos)
+        m = w @ fn[ids]
+        if np.linalg.norm(m) > 1e-9:
+            out[i] = m / np.linalg.norm(m)
     return out
 
 
@@ -141,7 +169,10 @@ def main():
                     UV += [((vec[0, :3] @ p + vec[0, 3]) / w, (vec[1, :3] @ p + vec[1, 3]) / h) for p in piece]
                 F += [(base, base + k, base + k + 1) for k in range(1, len(piece) - 1)]
     V, F, N, UV = np.array(V), np.array(F), np.array(N), np.array(UV)
-    N = smooth_normals(V, N, cfg.get("smooth", 40))
+    if cfg.get("smooth_radius"):
+        N = smooth_normals_radius(V, F, N, cfg.get("smooth", 40), cfg["smooth_radius"])
+    else:
+        N = smooth_normals(V, N, cfg.get("smooth", 40))
 
     if cfg.get("all_faces"):
         x = sum(w * value_noise(V, wl, 50 + k) for k, (wl, w) in enumerate(blend["noise"]))
