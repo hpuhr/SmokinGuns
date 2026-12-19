@@ -7,12 +7,13 @@ ledges, about 73k luxels per map). They get the surface's normal. Found and firs
 dm_lago/map.py; build.py runs it after every light.
 
 q3map2 also stores identical lightmap blocks once, and surfaces of different facing then share one deluxe
-block: br_farm's mine walls read the "up" of a sand floor elsewhere and render black in patches (and tiny
-curved surfaces, wheel rims, fit several facings into one luxel). A luxel is checked against every
-triangle on it. Where their normals differ by more than about 35 degrees and the direction leaves one of
-them under 0.3 (below which Daemon no longer restores the lightmap's brightness), or it is bad for any of
-them, it gets the mean of their normals, turned to one side (Daemon turns a normal that faces away from
-the light). Luxels that one flat surface or one triangle alone uses come out as before.
+block: br_farm's mine walls read the "up" of a sand floor elsewhere and render black in patches. So a
+luxel is checked against every triangle on it (tiny curved surfaces, wheel rims, fit several facings into
+one luxel). It gets the mean of their normals, turned to one side (Daemon turns a normal that faces away
+from the light), where the direction is bad for any of them, or where surfaces in different places share
+it, their normals differ by more than about 35 degrees and the direction leaves one of them under 0.3
+(below which Daemon no longer restores the lightmap's brightness). Luxels that one flat surface or one
+triangle alone uses come out as before.
 
     deluxefix.py MAP.bsp LIGHTMAP_DIR [--dry]
 """
@@ -22,6 +23,8 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw
+
+FAR = 4  # units between the world points two triangles map a luxel to, beyond which they share it by collapse
 
 
 def fix(bsp_path, lm_dir, dry=False):
@@ -51,15 +54,18 @@ def fix(bsp_path, lm_dir, dry=False):
         nsum = np.zeros((h, w, 3), np.float32)  # the normals on it, turned to the first's side
         count = np.zeros((h, w), np.int32)
         worst = np.ones((h, w), np.float32)  # the smallest |dot(direction, normal)| of those
+        where = np.zeros((h, w, 3), np.float32)  # the first one's point in the world at the luxel
+        far = np.zeros((h, w), bool)  # another surface's lies elsewhere: a collapsed lightmap block
+        owner = np.full((h, w), -1, np.int32)  # the first one's surface
         units = []  # a flat surface is drawn at once; a curved one triangle by triangle
-        for t in surfs:
+        for k, t in enumerate(surfs):
             normals = verts[t, 7:10].mean(1)
             normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-6)
             if np.abs(normals - normals[0]).max() < 1e-3:
-                units.append((t, normals))
+                units.append((k, t, normals))
             else:
-                units += [(t[i:i + 1], normals[i:i + 1]) for i in range(len(t))]
-        for t, normals in units:
+                units += [(k, t[i:i + 1], normals[i:i + 1]) for i in range(len(t))]
+        for k, t, normals in units:
             uv = verts[t, 5:7] * (w, h) - 0.5
             x0, y0 = np.maximum(np.floor(uv.reshape(-1, 2).min(0)).astype(int) - 1, 0)
             x1, y1 = np.minimum(np.ceil(uv.reshape(-1, 2).max(0)).astype(int) + 2, (w, h))
@@ -74,8 +80,22 @@ def fix(bsp_path, lm_dir, dry=False):
             if not on.any():
                 continue
             n = normals[ids[on] - 1]
+            # the world point each triangle maps the luxel to (its centroid where its lightmap is a dot)
+            tuv, txyz = (uv - (x0, y0))[ids[on] - 1], verts[t[ids[on] - 1], 0:3]
+            e1, e2, q = tuv[:, 1] - tuv[:, 0], tuv[:, 2] - tuv[:, 0], np.argwhere(on)[:, ::-1] - tuv[:, 0]
+            det = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
+            ok = np.abs(det) > 1e-6
+            det = np.where(ok, det, 1)
+            b1 = (q[:, 0] * e2[:, 1] - q[:, 1] * e2[:, 0]) / det
+            b2 = (e1[:, 0] * q[:, 1] - e1[:, 1] * q[:, 0]) / det
+            pos = np.where(ok[:, None], txyz[:, 0] + b1[:, None] * (txyz[:, 1] - txyz[:, 0])
+                           + b2[:, None] * (txyz[:, 2] - txyz[:, 0]), txyz.mean(1))
             sub = (slice(y0, y1), slice(x0, x1))
             new = on & (count[sub] == 0)
+            far[sub][on] |= ((count[sub][on] > 0) & (owner[sub][on] != k)
+                             & (np.linalg.norm(pos - where[sub][on], axis=1) > FAR))
+            where[sub][on] = np.where((count[sub][on] == 0)[:, None], pos, where[sub][on])
+            owner[sub][new] = k
             first[sub][new] = normals[ids[new] - 1]
             side = np.where((n * first[sub][on]).sum(1, keepdims=True) < 0, -1, 1)
             last[sub][on] = n
@@ -83,7 +103,7 @@ def fix(bsp_path, lm_dir, dry=False):
             count[sub] += on
             worst[sub][on] = np.minimum(worst[sub][on], np.abs((unit[sub][on] * n).sum(1)))
         spread = np.linalg.norm(nsum, axis=2)
-        bad = (count > 0) & ((length < 0.5) | (worst < 0.05) | ((spread < 0.95 * count) & (worst < 0.3)))
+        bad = (count > 0) & ((length < 0.5) | (worst < 0.05) | (far & (spread < 0.95 * count) & (worst < 0.3)))
         mean = nsum / np.maximum(spread, 1e-6)[..., None]
         n = np.where(((count > 1) & (spread > 0.5))[..., None], mean, last)
         out = pix.copy()
