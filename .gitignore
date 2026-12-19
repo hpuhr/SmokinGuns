@@ -3,6 +3,9 @@ build
 pkg/smokinguns/sgpx_src.dpkdir/models/grave/
 pkg/smokinguns/sgpx_src.dpkdir/models/ramington_58/
 pkg/smokinguns/sgpx_src.dpkdir/textures/donut/
+# 1.1's script files with tools/sg11_shaders.shader in them (tools/sg11_shaders.py)
+pkg/smokinguns/sgpx_src.dpkdir/scripts/sg.shader
+pkg/smokinguns/sgpx_src.dpkdir/scripts/pardner.shader
 Makefile.local
 # issue reports of F12 (tools/issue_packer.py)
 /issues/

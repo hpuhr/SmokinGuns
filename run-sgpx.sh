@@ -33,6 +33,9 @@ while read -r old new; do
   mkdir -p "$(dirname "$DPK/$new")"
   unzip -p "$PKG/included-fanpak0.pk3" "$old" > "$DPK/$new.tmp" && mv "$DPK/$new.tmp" "$DPK/$new"
 done
+# 1.1 shaders that Daemon draws wrong (see-through glass and water multiplied by their lightmap) in
+# Daemon's terms: tools/sg11_shaders.py writes copies of 1.1's script files with them replaced
+python3 "$REPO/tools/sg11_shaders.py" "$SG11/smokinguns/sg_pak0.pk3" "$DPK/scripts"
 
 COMMON="-homepath $BUILD/home -set server.private 1 -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set vm.sgame.type 3 -set vm.cgame.type 3"
 mode=${1:-server}; [ $# -gt 0 ] && shift

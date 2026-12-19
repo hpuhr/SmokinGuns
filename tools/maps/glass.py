@@ -6,6 +6,13 @@ relit map's lightmaps, so the windows look frosted where 1.1 shows dark or clear
 dm_dawnfort, dm_newtown, dm_hangemhigh). The copy keeps 1.1's light emission and see-through flags for
 q3map2, and draws the glass as a lightmapped diffuse map over a dimmed reflection.
 
+Per-map copies are no longer needed: tools/sg11_shaders.shader replaces 1.1's glass_factory itself (and
+lago's glass_saloon and glass_hotel) for every map, remastered or not; run-sgpx.sh links writes it into
+the sgpx package's copy of scripts/sg.shader. That version dims what lies behind to 35% and lights the
+glass texture, so windows look dark from inside as in 1.1, where this copy is clear. A rebuilt map can
+keep glass_factory on its brushes and drop the copy (and dm_hangemhigh its sgmaps_hh_glass); the copies
+in the map packages built so far keep working until then.
+
 Swap after buildings.py has run: it takes 1.1's glass shader as see-through. In a map.py:
 
     GAME_SHADERS += glass.shader(NAME)
