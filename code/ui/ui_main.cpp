@@ -832,6 +832,37 @@ static void UI_UpdateScreen( connstate_t state ) {
 	}
 }
 
+// The connect screen gives up on a server: on Escape, and after 30 seconds without an answer
+// to the challenge or connect packets. Daemon's client keeps sending them for ever.
+static const int UI_CONNECT_TIMEOUT = 30000;
+
+static bool UI_AwaitingServer( const cgClientState_t &cs ) {
+	return cs.connState >= connstate_t::CA_CONNECTING && cs.connState <= connstate_t::CA_CONNECTED
+		&& Q_stricmp( cs.servername, "localhost" );
+}
+
+// Escape on the connect screen, true when it gave up on the server
+bool UI_ConnectEscape( void ) {
+	if ( !UI_AwaitingServer( uiInfo.cstate ) ) {
+		return false;
+	}
+	trap_Cmd_ExecuteText( EXEC_APPEND, "disconnect\n" );
+	return true;
+}
+
+static void UI_ConnectTimeout( const cgClientState_t &cs, int realtime ) {
+	static int start;  // when the client began waiting for the server's answer, 0 when it isn't
+	if ( !UI_AwaitingServer( cs ) || cs.connState == connstate_t::CA_CONNECTED ) {
+		start = 0;
+	} else if ( !start ) {
+		start = realtime;
+	} else if ( realtime - start > UI_CONNECT_TIMEOUT ) {
+		Log::Warn( "No answer from %s in %d seconds", cs.servername, UI_CONNECT_TIMEOUT / 1000 );
+		trap_Cmd_ExecuteText( EXEC_APPEND, "disconnect\n" );
+		start = 0;
+	}
+}
+
 void _UI_Refresh( int realtime, cgClientState_t cstate )
 {
 	VMCvar_WriteArchive(SETTINGS_FILE);
@@ -841,6 +872,7 @@ void _UI_Refresh( int realtime, cgClientState_t cstate )
 
 	uiInfo.cstate = cstate;
 	UI_UpdateScreen( cstate.connState );
+	UI_ConnectTimeout( cstate, realtime );
 
 	//if ( !( trap_Key_GetCatcher() & KEYCATCH_UI ) ) {
 	//	return;

@@ -40,6 +40,7 @@ void CG_Shutdown( void );
 void _UI_Init( const WindowConfig & );
 void _UI_Shutdown( void );
 void _UI_KeyEvent( int key, qboolean down );
+bool UI_ConnectEscape( void );
 void _UI_MouseEvent( int pixelx, int pixely );
 void Controls_GetKeyBindings( const char *command, int *twokeys );
 void UI_SetBinding( int keynum, const char *command );
@@ -246,7 +247,9 @@ void VM::VMHandleSyscall(uint32_t id, Util::Reader reader) {
 						trap_SendConsoleCommand(cmd.c_str());
 						consumed = true;
 					} else if ( key == Keyboard::Key(K_ESCAPE) && !CG_Key_GetCatcher() ) {
-						trap_SendConsoleCommand("togglemenu");
+						if ( !UI_ConnectEscape() ) {
+							trap_SendConsoleCommand("togglemenu");
+						}
 						consumed = true;
 					} else {
 						RouteKeyEvent(key.AsLegacyInt(), true);
