@@ -11,6 +11,13 @@
 // the scene behind by a constant share and light the surface's own texture with the lightmap
 // (diffuseMap), which Daemon does as 1.1 did.
 //
+// Not here, as Daemon draws them as 1.1 does: the glasses that only add an environment map without a
+// lightmap stage (sg_glass/glass_glass, glass_clear, clear_glass_darker, glass_nolight, glass_nolight2,
+// glass_nolight2x, train_glass_nolight). With 1.1's br_cobber bsp their windows measure the same in both
+// engines (157 vs 157 from the street, 100 vs 103 from inside); their milky haze is 1.1's own look. A
+// relit map that wants them clearer needs its own dimmer copy (br_cobber/map.py), not a global change.
+// sg_glass/glass_trans and the lamps start with an opaque stage, which the lightmap only lights.
+//
 // q3map2 never sees these: maps compile against 1.1's scripts, so the keys that matter to it (light
 // emission, surfaceparms, tessellation) are kept only so that the two stay alike.
 
