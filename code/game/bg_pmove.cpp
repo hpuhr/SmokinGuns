@@ -110,6 +110,12 @@ int PM_AnimLength( int anim, qboolean weapon2) {
 
 	return length;
 }
+
+// how long a reload step takes: its animation, times the weapon's reloadFactor
+static int PM_ReloadLength( int anim, qboolean weapon2 ) {
+	const int weapon = weapon2 ? pm->ps->weapon2 : pm->ps->weapon;
+	return (int)( PM_AnimLength( anim, weapon2 ) * bg_weaponlist[weapon].reloadFactor + 0.5f );
+}
 //Spoon functions END
 
 /*
@@ -2000,10 +2006,10 @@ static qboolean PM_ReloadStart( qboolean weapon2, int *weaponTime, int *weaponst
 		// one shell to load: a shorter animation, and the reload lasts as long
 		if((weapon == WP_REMINGTON_GAUGE || weapon == WP_SAWEDOFF) &&
 			pm->ps->ammo[ammo] == 1) {
-			*weaponTime = PM_AnimLength(WP_ANIM_SPECIAL2, weapon2);
+			*weaponTime = PM_ReloadLength(WP_ANIM_SPECIAL2, weapon2);
 			PM_StartWeaponAnim(WP_ANIM_SPECIAL2, weapon2, reloadsound, qfalse);
 		} else {
-			*weaponTime = PM_AnimLength(WP_ANIM_RELOAD, weapon2);
+			*weaponTime = PM_ReloadLength(WP_ANIM_RELOAD, weapon2);
 			PM_StartWeaponAnim(WP_ANIM_RELOAD, weapon2, reloadsound, qfalse);
 		}
 
@@ -2014,12 +2020,12 @@ static qboolean PM_ReloadStart( qboolean weapon2, int *weaponTime, int *weaponst
 		if (reloading) {
 		// Successive reloads, here
 			PM_StartWeaponAnim(WP_ANIM_SPECIAL2, weapon2, qtrue, qtrue);
-			*weaponTime = PM_AnimLength(WP_ANIM_SPECIAL2, weapon2);
+			*weaponTime = PM_ReloadLength(WP_ANIM_SPECIAL2, weapon2);
 			pm->ps->ammo[ammo]++;
 			pm->ps->ammo[clip]--;
 		} else {
 			PM_StartWeaponAnim(WP_ANIM_RELOAD, weapon2, reloadsound, qfalse);
-			*weaponTime = PM_AnimLength(WP_ANIM_RELOAD, weapon2);
+			*weaponTime = PM_ReloadLength(WP_ANIM_RELOAD, weapon2);
 			pm->ps->eFlags |= reload;
 		}
 

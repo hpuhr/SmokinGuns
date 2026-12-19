@@ -207,6 +207,7 @@ std::vector<Section> Sections() {
 		}
 		if ( ws.keys & K_MAGAZINE ) {
 			s.values.push_back( { "magazine", &w.clipAmmo, nullptr } );
+			s.values.push_back( { "reloadFactor", nullptr, &w.reloadFactor } );
 		}
 		s.values.push_back( { "fireInterval", &w.fireInterval, nullptr } );
 		if ( ws.keys & K_ALT ) {
@@ -326,6 +327,7 @@ void BG_InitWeaponConfig( void ) {
 		bg_weaponlist[w].duelSpread = 1.0f;
 		bg_weaponlist[w].duelDamage = 1.0f;
 		bg_weaponlist[w].akimboSpread = 1.0f;
+		bg_weaponlist[w].reloadFactor = 1.0f;
 	}
 	for ( const WeaponSection &ws : weaponSections ) {
 		if ( ws.keys & K_DUEL ) {

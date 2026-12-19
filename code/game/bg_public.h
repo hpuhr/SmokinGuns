@@ -1069,6 +1069,8 @@ typedef struct wpinfo_s {
 	float	duelDamage;
 	// spread factor of a pistol when the player holds two of them
 	float	akimboSpread;
+	// factor on the length of every reload step (the animation keeps its speed)
+	float	reloadFactor;
 } wpinfo_t;
 
 // Balance values that are not per weapon, set by the weapons file
