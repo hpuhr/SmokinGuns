@@ -184,6 +184,11 @@ textures/joekari_wood/sgmaps_wheel1_edge
 
 # shaders of new surfaces that take another shader's line in maps/dm_newtown.tex (material, colour)
 TEX_ALIASES = {GROUND: "textures/" + GROUND_SHADER, ROCKS: "textures/" + ROCK}
+# 1.1's window glass draws milky white in Daemon with relit lightmaps: a copy (glass.py), swapped in
+# at the end of edit(), after buildings.py has taken the glass as see-through
+import glass  # noqa: E402 (tools/maps is on sys.path)
+GAME_SHADERS += glass.shader(NAME)
+TEX_ALIASES.update(glass.tex_alias(NAME))
 
 
 def blender(work, script, cfg, name=None):
@@ -282,7 +287,7 @@ def edit(text, work):
         ents.append(dict(lit, model=f"models/sgmaps/{NAME}/{m['model']}", _remap=f"*;textures/{shader}"))
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
-    return text
+    return glass.swap(text, NAME)
 
 
 def package(work, out):

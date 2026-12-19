@@ -183,6 +183,11 @@ TEX_ALIASES = {CLIP_SHADER: "textures/" + SHADER, GROUND: "textures/" + SHADER,
                PINE: "textures/sg_plant/plant_pinebranch_nowind",
                "textures/sg_wood3/sgmaps_roof001": "textures/sg_wood3/wood_roof001",
                "textures/sg_wood3/sgmaps_roof002": "textures/sg_wood3/wood_roof002"}
+# 1.1's window glass draws milky white in Daemon with relit lightmaps: a copy (glass.py), swapped in
+# at the end of edit(), after buildings.py has taken the glass as see-through
+import glass  # noqa: E402 (tools/maps is on sys.path)
+GAME_SHADERS += glass.shader(NAME)
+TEX_ALIASES.update(glass.tex_alias(NAME))
 
 # 1.1's misc_models, baked into its BSP, back as models
 BSPMODELS = {
@@ -504,7 +509,7 @@ def edit(text, work):
                      "_remap": f"*;textures/{m['shader']}", "spawnflags": "4", "_castshadows": "1"})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
-    return text
+    return glass.swap(text, NAME)
 
 
 def package(work, out):
