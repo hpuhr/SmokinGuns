@@ -95,6 +95,7 @@ cp "$REPO/tools/bundle/README-win.txt" "$OUT/README.txt"
 # Windows line ends for the batch files and the README
 sed -i 's/$/\r/' "$OUT/smokinguns.bat" "$OUT/server.bat" "$OUT/README.txt"
 
-# 4. one archive to copy; the packages are zip files already and are stored as they are
-(cd "$OUT/.." && zip -q -r -X -n .dpk:.pk3:.nexe "$NAME.zip" "$NAME")
+# 4. one archive to copy; the .dpk packages hold their files uncompressed, so they are deflated here
+# (3.1 to about 1.9 GB); the .pk3 ones are compressed already
+(cd "$OUT/.." && zip -q -r -X -6 -n .pk3 "$NAME.zip" "$NAME")
 du -sh "$OUT" "$OUT.zip"
