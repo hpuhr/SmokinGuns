@@ -5,14 +5,14 @@ A town for bank robbery in a desert valley under a rock-mountain sky: two long r
 brick block and a hotel along the main street, a grey plaster bank with a paved yard in the south, a railway
 along the west edge where the red team starts, the blue team at the east end. The ground is one GenSurf-like
 height field of 94 brushes (sg_hrl/sand_elpaso1_hrl, 1.1's sand with its own 1024 lightmap): it becomes a
-smoothed, finely noised mesh with 1.1's other El Paso sand (worn, with tracks) blended in broad patches
-(terrain.py); 1.1's brushes stay the collision, so the seen ground keeps within a few units of them. The
+smoothed, finely noised mesh with 1.1's other El Paso sand (yellower) faintly blended in rare broad
+patches (terrain.py); 1.1's brushes stay the collision, so the seen ground keeps within a few units of them. The
 opaque brushwork of the houses, the bank and the brick block becomes bevelled models with trim boards around
 doors and windows and on corners, raised crate frames and weathered roofs; the wagons' flat wheels become
-modelled ones; dry plants grow on the open sand. The railway, 1.1's brush plants, doors, windows
-(func_breakable) and all other entities keep their brushes and keys. Brushes a model replaces stay as unseen
-collision. The lamps of the hotel, the saloon and the bank light by light entities (LAMPS), the light's floor is raised
-to 1.1's (MINLIGHT). The original author stays credited in the map's message.
+modelled ones. The railway, 1.1's brush plants, doors, windows (func_breakable) and all other entities keep
+their brushes and keys. Brushes a model replaces stay as unseen collision. The lamps of the hotel, the saloon
+and the bank light by light entities (LAMPS), the light's floor is raised to 1.1's (MINLIGHT). The original
+author stays credited in the map's message.
 """
 import json, os, shutil, subprocess
 
@@ -42,11 +42,14 @@ TERRAIN = {
     # wavelength, amplitude on flat ground, on slopes (units)
     "noise": [[700, 2.5, 6], [300, 1.5, 3], [110, 0.8, 1.5], [40, 0.4, 0.6]], "noise_out": 1.0,
     "tris": 20000, "clip_tris": 2000, "clip_step": 64,
-    # 1.1's darker, yellower sand in broad patches over about a tenth of the ground (1.1's street is pale
-    # all over; a fifth turned whole stretches of it orange)
+    # 1.1's darker, yellower sand in rare broad patches, at most BLEND_MAX strong (1.1's street is pale
+    # all over; a fifth at full strength turned whole stretches of it orange)
     "blend": {"noise": [[1200, 1.0], [450, 0.6], [160, 0.3]], "slope": 0.2, "outside": 0,
               "bias": 1.8, "softness": 0.3, "max_edge": 96, "tol": 0.12},
 }
+# the second sand at most at this weight: at full weight a patch stood out as an orange blob on 1.1's pale
+# street; at partial weight it only tints the sand
+BLEND_MAX = 0.6
 # (1.1's ground shader doubles its lightmap, q3map_lightmapBrightness 2, because its compile drew it as a
 # plain texture stage, which no engine scales by overbright; the model's shader has a real lightmap stage,
 # which Daemon scales: without the doubling its lightmap is 0.58 of 1.1's and looks as 1.1 did, with it the
@@ -114,18 +117,9 @@ WHEELS = {
     "width": 0.12, "segments": 40,
 }
 
-# 1.1's dry plants on the open sand (copies with forced sunlight, see dm_fort), few and small where players
-# walk, so they hide no one; the railway's strip behind the clip is the only part players can't reach
-PLANTS = {"sgmaps_elpaso_dryplant1": "sg_plant/plant_dryplant1",
-          "sgmaps_elpaso_dryplant2": "sg_plant/plant_dryplant2"}
-SCATTER = {
-    "keep_off": 48,
-    "rocks": {"shaders": ["sg_stone/stone_rock4e"], "count": 0, "size": [24, 48], "repeat": 96},
-    "plants": [
-        {"shader": "sg_plant/sgmaps_elpaso_dryplant2", "inside": 70, "outside": 20, "size": [28, 34]},
-        {"shader": "sg_plant/sgmaps_elpaso_dryplant1", "inside": 30, "outside": 10, "size": [40, 48]},
-    ],
-}
+# (no scattered plants: crossed cards of 1.1's dry plants came out as black specks under Daemon's deluxe
+# shading, and with their normals turned up as pale grey ones, the HD images' transparent texels being white;
+# 1.1 had none on the open sand, its own brush plants stay)
 
 
 def roof_shader(new, old, norm):
@@ -143,25 +137,6 @@ textures/{new}
 		alphaGen vertex
 	}
 }
-"""
-
-
-def plant_shader(name, image):
-    return f"""
-textures/sg_plant/{name}
-{{
-	qer_editorimage textures/{image}.tga
-	surfaceparm trans
-	surfaceparm alphashadow
-	surfaceparm nonsolid
-	surfaceparm nomarks
-	cull none
-	q3map_forceSunlight
-	{{
-		diffuseMap textures/{image}
-		alphaFunc GE128
-	}}
-}}
 """
 
 
@@ -203,8 +178,7 @@ textures/{WHEEL}_edge
 		diffuseMap textures/joekari_wood/wood_wheel1_edge
 	}}
 }}
-""" + "".join(roof_shader(new, old, norm) for old, new, norm in ROOFS) + \
-    "".join(plant_shader(n, i) for n, i in PLANTS.items())
+""" + "".join(roof_shader(new, old, norm) for old, new, norm in ROOFS)
 
 # compile-only (loaded before the pk3's shaders, never packaged): the bank's and the houses' windows
 # (func_breakable brushes of sg_glass/glass_glass) light nothing in 1.1's lightmaps, but today's q3map2 lights
@@ -267,7 +241,6 @@ MINLIGHT = "17"
 # shaders of new surfaces that take another shader's line in maps/<map>.tex (material, colour)
 TEX_ALIASES = {GROUND: "textures/" + SHADER,
                **{"textures/" + b: "textures/" + a for a, b, _ in ROOFS},
-               **{f"textures/sg_plant/{n}": "textures/" + i for n, i in PLANTS.items()},
                "textures/" + WHEEL: "textures/" + CARTWHEEL, "textures/" + WHEEL + "_edge": "textures/" + CARTWHEEL}
 
 
@@ -421,6 +394,18 @@ def base_edit(text, work):
     return text.replace('"_minLight" "14"', f'"_minLight" "{MINLIGHT}"', 1)
 
 
+def weaken(ply, k):
+    """the second sand's vertex alpha (terrain.ply's last vertex property) times k"""
+    lines = ply.read_text().splitlines(True)
+    nv = int(next(l for l in lines if l.startswith("element vertex")).split()[2])
+    at = lines.index("end_header\n") + 1
+    for i in range(at, at + nv):
+        p = lines[i].split()
+        p[-1] = str(round(int(p[-1]) * k))
+        lines[i] = " ".join(p) + "\n"
+    ply.write_text("".join(lines))
+
+
 def models(work):
     out = work / f"base/smokinguns/models/sgmaps/{NAME}"
     src = work / f"{NAME}_decompiled.map"
@@ -434,8 +419,7 @@ def models(work):
     locked.write_text(text[:at] + lock + text[at:])
     blender(work, "terrain", dict(TERRAIN, map=str(locked), out=str(out)))
     blender(work, "wheels", dict(WHEELS, map=str(src), out=str(out)))
-    blender(work, "scatter", dict(SCATTER, fields=str(out / "terrain_fields.npz"), ground=str(out / "terrain.ply"),
-                                  out=str(out)))
+    weaken(out / "terrain.ply", BLEND_MAX)
     base = work / f"{NAME}_base.map"
     base.write_text(base_edit(src.read_text(), work))
     blender(work, "buildings", dict(BUILDINGS, map=str(base), out=str(out), paks=PAKS,
@@ -475,8 +459,7 @@ def edit(text, work):
     for m in lost["models"]:
         sh = m["shader"] if m["shader"].startswith(("textures/", "models/")) else "textures/" + m["shader"]
         ents.append(dict(lit, model=f"{path}/{m['model']}", _remap=f"*;{sh}"))
-    scatter = json.loads((out / "scatter.json").read_text())["models"]
-    for m in bld["models"] + wheels["models"] + scatter:
+    for m in bld["models"] + wheels["models"]:
         ents.append(dict(lit, model=f"{path}/{m['model']}", _remap=f"*;textures/{m['shader']}"))
     for c, (x, y, z) in lights.items():
         if LAMPS[c]:
