@@ -7,12 +7,12 @@ round it all, and low dunes of the same cracked mud between the wall and the sky
 no one walks; cacti stand on them). The ground is 15 large brushes of sg_sand/sand_erosion4c, flat in the town
 and wedge-shaped in the dunes. It becomes one mesh (terrain.py): within a few units of the old flat where
 players walk, the dunes rounded and rippled; 1.1's sand (sg_sand/sand_ground1) lies on the mud in broad
-patches against the tiling of the cracks, more of it on the dunes; 1.1's brushes stay the collision, with lowered caulk copies
-sealing the cellars. The opaque brushwork of the buildings becomes bevelled models with trim boards round
-doors and on wooden corners, raised crate frames and weathered roofs. The cacti, which decompiling loses,
-come back from 1.1's BSP (lostmodels.py). The windows (func_breakable), the lamps (func_flare), 1.1's brush
-plants and all other entities keep their brushes and keys; the lamps light by light entities, the panes by
-unseen area-light brushes in their planes.
+patches against the tiling of the cracks, more of it on the dunes; 1.1's brushes stay the collision, with
+lowered caulk copies sealing the cellars. The opaque brushwork of the buildings becomes bevelled models with
+trim boards round doors and on wooden corners, raised crate frames and weathered roofs. The cacti, which
+decompiling loses, come back from 1.1's BSP (lostmodels.py). The windows (func_breakable), the lamps
+(func_flare), 1.1's brush plants and all other entities keep their brushes and keys; the lamps and the
+doorways light by light entities, the panes by unseen area-light brushes in their planes.
 Brushes a model replaces stay as unseen collision. The original author stays credited in the map's message.
 
 Helpers come from the maps of the same kind (loaded by path, not copied): br_mexico (cull_unseen) and with it
@@ -111,6 +111,21 @@ BUILDINGS = {
 LAMP_COLOUR = EP.LAMP_COLOUR
 LAMP_LIGHT = 10
 
+# the doorways: 1.1's open door leaves (sg_wood2/wood_door1/2) glow on the face that looks into their doorway,
+# brightest at the hinge and about 45 units up, and the floor glows round the doorway's middle, falling off alike
+# indoors and out (porch door: 192 under it, 170 at 20 units either side, 101 at 40 sideways): a light stood in
+# each doorway (1.1's map had light entities there; the BSP keeps none, and no brush is there). Each doorway
+# whose leaf reads over 100 (the others reach 13-65) gets a point light of 1.1's colour there, half a leaf out
+# from the hinge (a pair of leaves: between their hinges), 49 units above the leaf's foot
+# (~/tmp/sgmaps/dry/doorways.py); strength so that rays from it find 1.1's light round it
+# (~/tmp/sgmaps/dry/lampprobe.py). {position: strength}
+DOOR_COLOUR = "1 1 0.63"
+DOORWAYS = {(885, 371, 45): 74, (224, 0, 45): 66, (192, -704, 45): 68, (990, -696, 45): 81,
+             (768, -1012, 45): 72, (1450, -696, 149): 72, (840, 0, 45): 62, (2056, 188, 45): 69,
+             (2056, -290, 45): 70, (2048, 194, 149): 75, (200, -1024, 145): 75, (1411, 131, 53): 70,
+             (1411, 131, 149): 72, (1208, 847, 145): 83, (1528, 855, 45): 70, (497, 760, 49): 90,
+             (-60, 266, 145): 72}
+
 # the windows (func_breakable panes of sg_glass/glass_glass, q3map_surfacelight 600): 1.1's compile lit the rooms
 # and the porches on both sides of each pane from them, today's q3map2 lights nothing from brush entities'
 # faces. Each pane gets an unseen world brush of WINDOW_SHADER in its middle plane (window_lights()), an area
@@ -181,11 +196,13 @@ textures/{WINDOW_SHADER}
 }}
 """
 
-GAME_SHADERS = (f"// tools/maps/{NAME}/map.py: shaders of the rebuilt {NAME}\n" + ground_shader() + WINDOW_GAME_SHADER +
+GAME_SHADERS = (f"// tools/maps/{NAME}/map.py: shaders of the rebuilt {NAME}\n" + ground_shader() +
+                WINDOW_GAME_SHADER +
                 "".join(C.roof_shader(new, FA.image(old), norm) for old, new, norm in ROOFS))
 
 # shaders of new surfaces that take another shader's line in maps/<map>.tex (material, colour)
-TEX_ALIASES = {GROUND: "textures/" + SHADER, "textures/" + WINDOW_SHADER: "textures/sg_glass/glass_glass", **{"textures/" + b: "textures/" + a for a, b, _ in ROOFS}}
+TEX_ALIASES = {GROUND: "textures/" + SHADER, "textures/" + WINDOW_SHADER: "textures/sg_glass/glass_glass",
+               **{"textures/" + b: "textures/" + a for a, b, _ in ROOFS}}
 
 
 def ground(brushes):
@@ -384,6 +401,8 @@ def edit(text, work):
     for x, y, z in lights.values():
         ents.append({"classname": "light", "origin": f"{x:g} {y:g} {z:g}", "light": str(LAMP_LIGHT),
                      "_color": LAMP_COLOUR})
+    for (x, y, z), s in DOORWAYS.items():
+        ents.append({"classname": "light", "origin": f"{x} {y} {z}", "light": str(s), "_color": DOOR_COLOUR})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return text
