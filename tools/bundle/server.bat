@@ -1,0 +1,28 @@
+@echo off
+rem Start a dedicated Smokin' Guns server on UDP port 27960:
+rem   server.bat [map] [engine arguments]       for example  server.bat dm_fort +set g_gametype 3
+rem "set BOTS=4" before it keeps the server filled up to 4 players with bots.
+setlocal EnableDelayedExpansion
+set "DIR=%~dp0"
+set "DIR=%DIR:~0,-1%"
+set "MAP=%~1"
+if "%MAP%"=="" set "MAP=dm_fort"
+if not defined BOTS set "BOTS=0"
+rem The HD packages, as for the game: the server runs the rebuilt maps' BSP files from them
+rem hd\extrapaks.txt lists them in the order of the Linux bundle's launcher
+set "HD="
+if exist "%DIR%\hd\extrapaks.txt" set /p HD=<"%DIR%\hd\extrapaks.txt"
+set "HDARGS="
+if defined HD set HDARGS=-pakpath "%DIR%\hd" -set fs_extrapaks "!HD!"
+endlocal & set "DIR=%DIR%" & set "MAP=%MAP%" & set "BOTS=%BOTS%" & set "HDARGS=%HDARGS%"
+rem the engine arguments after the map
+set "REST="
+if not "%~1"=="" shift
+:args
+if "%~1"=="" goto run
+set REST=%REST% %1
+shift
+goto args
+:run
+rem server.private 1: not listed on the internet, but found by the LAN list of the game
+"%DIR%\daemonded.exe" -libpath "%DIR%" -homepath "%DIR%\home-server" -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set server.private 1 -set bot_minplayers %BOTS% %HDARGS% %REST% +map %MAP%
