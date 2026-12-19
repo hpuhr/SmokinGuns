@@ -65,6 +65,36 @@ textures/sg_glass/glass_factory
 	}
 }
 
+// lago's pardner/glass_factory (the hut west of the bank, the saloon's upper window): 1.1 draws it opaque, the
+// glass image times the lightmap, on solid blocks with no room behind. Daemon's lightmapped image came out twice
+// 1.1's (glass mean 31/103/56 against 15/49/34); here black where the window glass shows what lies behind, the
+// reflection and the glass image as glass_factory: 23/70/40. Only dm_lago and br_lago use the name.
+textures/pardner/glass_factory
+{
+	qer_editorimage textures/sg_glass/glass_factory.tga
+	qer_trans 0.5
+	q3map_surfacelight 300
+	surfaceparm alphashadow
+	surfaceparm trans
+	{
+		map $whiteimage
+		rgbGen const ( 0 0 0 )
+	}
+	{
+		map textures/effects/sg_tinfx
+		tcGen environment
+		blendFunc GL_SRC_ALPHA GL_ONE
+		rgbGen vertex
+		alphaGen const 0.8
+	}
+	{
+		diffuseMap textures/sg_glass/glass_factory
+		blendFunc blend
+		depthWrite
+		alphaFunc GT0
+	}
+}
+
 // the glass_factory windows with "Saloon" and "Hotel" in lago: the lettering is cut out with alphaFunc
 textures/pardner/glass_saloon
 {
