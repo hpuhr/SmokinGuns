@@ -763,6 +763,9 @@ void CG_RegisterCvars( void ) {
 	trap_Cvar_Register(NULL, "headmodel", DEFAULT_MODEL, CVAR_USERINFO | CVAR_ARCHIVE );
 	trap_Cvar_Register(NULL, "team_model", DEFAULT_TEAM_MODEL, CVAR_USERINFO | CVAR_ARCHIVE );
 	trap_Cvar_Register(NULL, "team_headmodel", DEFAULT_TEAM_HEAD, CVAR_USERINFO | CVAR_ARCHIVE );
+	// ioq3's client made it, Daemon doesn't: without it the menu showed handicap 5 and a handicap
+	// set there never reached the server
+	trap_Cvar_Register(NULL, "handicap", "100", CVAR_USERINFO | CVAR_ARCHIVE );
 }
 
 /*
