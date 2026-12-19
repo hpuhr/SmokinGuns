@@ -21,6 +21,8 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
                   the like: lightgrid, weapclip, slick
     position_seed    optional: the trim boards' random texture offsets come from their positions, not from
                   one running sequence, so a part two maps share (dm_ and br_) comes out the same in both
+    skip_boxes    optional: [[x0, y0, z0], [x1, y1, z1]] boxes; brushes wholly inside one stay brushes (parts
+                  whose shader is a wall elsewhere but that are no building: br_elpaso's leaning fence boards)
     bands         optional: {shader: {"s": [[u0, u1], ...], "t": [[v0, v1], ...], "depth", "min_face"}}:
                   the bands a texture paints across each tile (a banded crate's rails, a box car's posts), in
                   tile units of s or t, raised as boards where 1.1 drew them (no refit, unlike crates)
@@ -751,10 +753,17 @@ def main():
         return not any(s for s in set(b.shaders) if not s.startswith(TOOL) and not shaders.suitable(s)) \
             and not all(s.startswith(unseen) for s in b.shaders)
 
+    boxes = [(np.array(a, float), np.array(z, float)) for a, z in cfg.get("skip_boxes", [])]
+
+    def boxed(b):
+        v = b.verts()
+        return len(v) and any((v >= a).all() and (v <= z).all() for a, z in boxes)
+
     def convertible(b):
         seen = [s for s in b.shaders if not s.startswith(TOOL)]
         return seen and not (set(seen) & skip) and all(shaders.suitable(s) for s in seen) \
-            and not any(s.startswith(HIDDEN) for s in seen)  # another generator's (palisade walls)
+            and not any(s.startswith(HIDDEN) for s in seen) \
+            and not (boxes and boxed(b))  # HIDDEN: another generator's (palisade walls)
 
     occ_solids = [b for b in brushes if opaque(b) and not (set(b.shaders) & skip)] + \
                  [b for b in brushes if set(b.shaders) & skip and opaque(b)]
