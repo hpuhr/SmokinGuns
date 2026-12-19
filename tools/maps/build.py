@@ -54,9 +54,11 @@ def run(cmd, log, cwd=None):
     if r.returncode:
         sys.exit(f"failed ({r.returncode}), see {log}")
     text = Path(log).read_text(errors="replace")
-    for bad in ("LEAKED", "************ ERROR"):
-        if bad in text:
-            sys.exit(f"{bad.strip('* ')} in {log}")
+    # q3map2 prints "******* leaked *******" without -leaktest, "MAP LEAKED" with it
+    if "leaked" in text.lower():
+        sys.exit(f"LEAKED in {log}")
+    if "************ ERROR" in text:
+        sys.exit(f"ERROR in {log}")
 
 
 def load_map_module(name):
