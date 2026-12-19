@@ -59,13 +59,15 @@ HULL = [(LO, (HI[0], HI[1], LO[2] + 16)), ((LO[0], LO[1], HI[2] - 16), HI),
 GROUNDS = {COBBLES: ("sg_stone/sgmaps_mexico_cobbles", "sg_stone/stone_ground1b", "sg_stone/stone_ground1c"),
            DUST: ("sg_dirt/sgmaps_mexico_dust", "sg_dirt/dirt_brown5", "sg_dirt/dirt_brown4")}
 
-# weathered copies, darkened by the vertex alpha: (1.1 shader, copy, image, normal map or None)
+# weathered copies, darkened by the vertex alpha: (1.1 shader, copy, image, normal map or None). No normal map
+# for the plaster: Daemon draws 1.1's own dirt_Wall5d (the arches, parapets and other patches beside the models)
+# without the HD package's dirt_wall5d_norm, and with it the models' walls came out a grey, blotchy wash of deep
+# relief next to the beige patches (the arcade's wall in the east, ~/tmp/sgmaps/mexico/rarch*)
 WEATHERED = [("sg_stone/Stone_Roof2g", "sg_stone/sgmaps_mexico_roof2g", "sg_stone/stone_Roof2g", None),
              ("sg_wood1/Wood_Roof1f", "sg_wood1/sgmaps_mexico_roof1f", "sg_wood1/wood_Roof1f", None),
              ("sg_wood1/Wood_Roof1e", "sg_wood1/sgmaps_mexico_roof1e", "sg_wood1/wood_Roof1e", None),
              ("sg_wood2/Wood_Wood21", "sg_wood2/sgmaps_mexico_wood21", "sg_wood2/wood_wood21", None),
-             ("sg_dirt/dirt_Wall5d", "sg_dirt/sgmaps_mexico_wall5d", "sg_dirt/dirt_wall5d",
-              "textures/sg_dirt/dirt_wall5d_norm")]
+             ("sg_dirt/dirt_Wall5d", "sg_dirt/sgmaps_mexico_wall5d", "sg_dirt/dirt_wall5d", None)]
 WALL_NOISE = {"cell": 48, "noise": [[320, 1.0], [130, 0.6], [50, 0.3]], "cover": 0.45, "strength": 0.25}
 GROUND_NOISE = {"cell": 64, "noise": [[800, 1.0], [300, 0.6], [100, 0.3]], "cover": 0.45, "strength": 0.7}
 
