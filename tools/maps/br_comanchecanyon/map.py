@@ -119,18 +119,32 @@ SKY_COMPILE = f"""textures/sg_sky/silvercitysky_skewed
 """
 
 # the flames (sg_sfx/sgfire on 1.1's baked models): 27 torches and two camp fires. Today's q3map2 takes no surface
-# light from a misc_model's surfaces: a light at each (lostmodels.py's "lights"). 1.1's torches light a pool
-# that fades slowly (1.1's lightmaps within 40 units of a torch 22 to 50, within 150 about 26, the shade's floor
-# 17; the floor 90 units below a torch up to 74): a point light bright enough for the far pool burns the wall
-# behind it, so the torches are linear with a long fade, like dm_coyotebluff's lights; and without _deviance,
-# which splits the light into _samples lights that each lose the whole fade per unit (they reached a tenth as
-# far). The camp fires are soft point lights. Strengths: the light near each about 1.1's (diag: torchlight.py)
-FLAME = {"_color": "1 0.72 0.42"}
-TORCH = {"light": "45", "spawnflags": "1", "fade": "0.12"}
+# light from a misc_model's surfaces: a point light for each (lostmodels.py's "lights"). 1.1's torches light little
+# of the wall at their back and a pool 60 to 110 units out and below them (excess over this map lit without flames
+# 15 to 25, out to 200 units); a light at the flame burns the wall to orange before the pool is lit. So each light
+# sits off its flame, toward 1.1's pool: the place an unshadowed point light fits 1.1's pool best (cos/d^2 against
+# 1.1's lightmaps), its strength brought to the pool's mean in light runs (pool ratios 0.98 to 1.03). The pools'
+# peaks come out brighter than 1.1's; lights raised to 20 under the flame evened them but doubled the camp's back
+# wall around its torches. Low values fall off faster than linear (-fast drops dim light).
+# ~/tmp/sgmaps/comanchecanyon/torch: poolstat.py, fit.py, poolcal.py. The torch at -962 -603 has
+# none: 1.1 lit nothing within 96 units of it, and no light placement matched its far pool without the wall burning
+FLAME = {"_color": "1 0.88 0.36"}  # 1.1's pools: green 0.8 of red, blue 0.32
+FLAMES = {  # flame: (offset of the light, strength)
+    (1552, 251, -280): (-50, 75, -40, 52), (1552, 251, -496): (-50, 50, -40, 44),
+    (1548, 2055, -304): (-50, -50, -40, 30), (1548, 503, -496): (-75, -75, -20, 40),
+    (1483, 152, 46): (-50, 0, -20, 61), (1483, -336, 46): (-75, 0, -20, 72), (1468, -589, 6): (-50, 50, -20, 37),
+    (1377, -87, 44): (50, 0, -40, 65), (1325, 803, -252): (75, 0, -40, 53), (1287, 552, -280): (50, -50, -40, 54),
+    (1286, 1797, -264): (75, 75, -60, 32), (1286, 1173, -280): (50, 50, -60, 25),
+    (1283, 1510, -280): (50, -50, -40, 53), (1224, 279, -280): (50, 50, -20, 84),
+    (1224, 279, -496): (75, 50, -40, 46), (912, 2083, -263): (0, -45, -55, 48), (468, 2083, -290): (0, -50, -60, 42),
+    (349, 2075, 204): (75, 0, -40, 54), (146, 2055, -267): (15, -30, -40, 61), (-286, 579, -248): (-50, -25, 0, 49),
+    (-286, 187, -248): (-50, 25, -20, 60), (-756, 1792, 119): (-75, 0, 0, 67), (-805, 1024, -56): (-100, 0, -20, 65),
+    (-916, 1407, 42): (75, 0, -20, 63), (-962, -603, -176): (25, 40, -20, 0), (-1036, 587, -108): (75, -75, -80, 39),
+    (-1036, 185, -108): (50, 75, -80, 41),
+    (-48, 2430, -223): (0, -25, 20, 95), (-446, 386, -87): (0, 0, 20, 81)}  # the camp fires
 # the torches' heads and the fires' logs: the light sits in the flame just above them, and their shadow left
 # the floor below a torch dark where 1.1's flames lit it
 FLAME_PARTS = {"sg_sfx/wood1burnt", "sg_sfx/wood1toplit"}
-FIRES = {(-48, 2430, -223): 75, (-446, 386, -87): 65}
 
 # joekari's painted wheel (12 spokes) as in dm_fort; layout measured on wood_wheel1_trans
 WHEELS = {
@@ -700,12 +714,12 @@ def edit(text, work):
     for m in bld["models"] + wheels["models"]:
         ents.append(dict(lit, model=f"{path}/{m['model']}", _remap=f"*;textures/{m['shader']}"))
     assert len(lost["lights"]) == COUNTS["flames"], lost["lights"]
-    for p in FIRES:
-        assert min(np.linalg.norm(np.array(q) - p) for q in lost["lights"]) < 1, p
-    for x, y, z in lost["lights"]:
-        light = next(({"light": str(v), "_deviance": "4", "_samples": "8"} for p, v in FIRES.items()
-                      if np.linalg.norm(np.array(p) - (x, y, z)) < 1), TORCH)
-        ents.append(dict(FLAME, classname="light", origin=f"{x:.0f} {y:.0f} {z:.0f}", **light))
+    flames = {tuple(int(round(c)) for c in q): q for q in lost["lights"]}
+    assert set(flames) == set(FLAMES), set(flames) ^ set(FLAMES)
+    for k, (dx, dy, dz, v) in FLAMES.items():
+        if v:
+            ents.append(dict(FLAME, classname="light", origin="%d %d %d" % (k[0] + dx, k[1] + dy, k[2] + dz),
+                             light=str(v)))
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return text
