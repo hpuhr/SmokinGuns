@@ -65,17 +65,19 @@ SEAL_DEPTH = 16
 LOST = {"drop": ["br_elpaso/014F3441102FE5F4D702F9DF4ABBB5EA"], "remap": {}, "full_names": True}
 
 # roofs (up faces, ranked by area high up): (1.1 shader, weathered copy, normal map or None)
+# no normal map on planks1b, crate2 and wood29b: on the large roofs and floors they drew light and dark facets
+# along the triangles of the weathering grid (normal-map audit, /home/sk/tmp/sgmaps/normals/elpaso/)
 ROOFS = [("sg_wood2/Wood_Wood3", "sg_wood2/sgmaps_elpaso_wood3", "textures/sg_wood2/Wood_Wood3_norm"),
          ("sg_wood2/wood_wood13b", "sg_wood2/sgmaps_elpaso_wood13b", "textures/sg_wood2/wood_wood13b_norm"),
-         ("sg_wood2/wood_planks1b", "sg_wood2/sgmaps_elpaso_planks1b", "textures/sg_wood2/wood_planks1b_norm"),
+         ("sg_wood2/wood_planks1b", "sg_wood2/sgmaps_elpaso_planks1b", None),
          ("sg_wood1/wood_crate", "sg_wood1/sgmaps_elpaso_crate", "textures/sg_wood1/wood_crate_norm"),
          ("sg_wood2/wood_wood15", "sg_wood2/sgmaps_elpaso_wood15", "textures/sg_wood2/wood_wood15_norm"),
          ("sg_wood1/wood_gibwood", "sg_wood1/sgmaps_elpaso_gibwood", "textures/sg_wood1/Wood_Gibwood_norm"),
-         ("sg_wood1/wood_crate2", "sg_wood1/sgmaps_elpaso_crate2", "textures/sg_wood1/wood_crate2_norm"),
+         ("sg_wood1/wood_crate2", "sg_wood1/sgmaps_elpaso_crate2", None),
          ("sg_wood2/wood_wood27", "sg_wood2/sgmaps_elpaso_wood27", None),
          ("sg_wood2/wood_wood17b", "sg_wood2/sgmaps_elpaso_wood17b", None),
          ("sg_wood2/wood_wood29c", "sg_wood2/sgmaps_elpaso_wood29c", "textures/sg_wood2/wood_wood29c_norm"),
-         ("sg_wood2/wood_wood29b", "sg_wood2/sgmaps_elpaso_wood29b", "textures/sg_wood2/wood_wood29b_norm")]
+         ("sg_wood2/wood_wood29b", "sg_wood2/sgmaps_elpaso_wood29b", None)]
 
 # the bank's plinth (shader, lowest corner, highest corner): its top is caulked (base_edit)
 PLINTH = ("sg_dirt/dirt_wall3f", (-192, -488, -80), (608, 320, -64))
@@ -473,4 +475,5 @@ def edit(text, work):
 def package(work, out):
     """the game shaders go into the package with the map"""
     (out / "scripts").mkdir(exist_ok=True)
-    shutil.copy(work / "base/smokinguns/scripts/sgmaps_elpaso.shader", out / "scripts")
+    # written here rather than copied from the edit stage, so a shader-only change needs only --from package
+    (out / "scripts" / "sgmaps_elpaso.shader").write_text(GAME_SHADERS)
