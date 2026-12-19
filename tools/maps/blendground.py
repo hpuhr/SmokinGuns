@@ -17,6 +17,11 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     edge_step    the original faces' edges get a vertex at least every edge_step units
     tris, clip_tris   decimation targets on the height field, which choose the inner vertices
     clip_edge_step    edge_step of the collision mesh
+    keep_under_ground (optional, default false) keep the brush of every ground face that another ground face
+                 lies over (more than 16 units higher, overlapping by 4 square units or more) anywhere, not
+                 only of faces more than a quarter under: the mesh is one triangulation in x, y, so where two
+                 levels overlap only the upper is drawn, and a replaced lower face loses the part under it
+                 (holes in the floor beside ledges)
 
 How it works. Only the topmost ground faces are replaced: a face that lies under another ground face
 (ground over a cave or an overhang) keeps its brush, and so does every face of that brush. The tops are
@@ -59,6 +64,59 @@ def distinct(poly, tol=0.1):
     while len(out) > 1 and np.linalg.norm(out[0] - out[-1]) <= tol:
         out.pop()
     return np.array(out)
+
+
+def convex_overlap(p, q):
+    """area and centre of the overlap of two convex polygons in x, y (Sutherland-Hodgman); the corners go
+    through a convex hull first (a thin brush's face repeats corners, whose near-zero edges point anywhere)"""
+    from scipy.spatial import ConvexHull, QhullError
+
+    try:
+        p, q = (r[:, :2][ConvexHull(r[:, :2]).vertices] for r in (p, q))  # counter-clockwise
+    except (QhullError, ValueError):
+        return 0.0, None
+    out = list(p)
+    for a, b in zip(q, np.roll(q, -1, 0)):
+        if not out:
+            break
+        e, src, out = b - a, out, []
+        side = [e[0] * (x[1] - a[1]) - e[1] * (x[0] - a[0]) for x in src]
+        for k in range(len(src)):
+            c, d, sc, sd = src[k], src[(k + 1) % len(src)], side[k], side[(k + 1) % len(src)]
+            if sc >= 0:
+                out.append(c)
+            if (sc >= 0) != (sd >= 0):
+                out.append(c + (d - c) * sc / (sc - sd))
+    if len(out) < 3:
+        return 0.0, None
+    r = np.array(out)
+    return abs(0.5 * (r[:, 0] * np.roll(r[:, 1], -1) - np.roll(r[:, 0], -1) * r[:, 1]).sum()), r.mean(0)
+
+
+def under_ground(faces):
+    """ids of the brushes with a ground face (brush, face index, polygon) that another ground face lies over
+    (more than 16 units higher at the overlap's centre, overlapping by 4 square units or more)"""
+    lo = np.array([p[:, :2].min(0) for _, _, p in faces])
+    hi = np.array([p[:, :2].max(0) for _, _, p in faces])
+    out = set()
+    for k, (b, i, p) in enumerate(faces):
+        if id(b) in out:
+            continue
+        n, d, _ = b.faces[i]
+        near = np.where((lo[:, 0] < hi[k, 0]) & (hi[:, 0] > lo[k, 0]) & (lo[:, 1] < hi[k, 1]) &
+                        (hi[:, 1] > lo[k, 1]))[0]
+        for j in near:
+            bj, ij, pj = faces[j]
+            if bj is b:
+                continue
+            a, c = convex_overlap(p, pj)
+            if a < 4:
+                continue
+            nj, dj, _ = bj.faces[ij]
+            if (dj - np.dot(nj[:2], c)) / nj[2] > (d - np.dot(n[:2], c)) / n[2] + 16:
+                out.add(id(b))
+                break
+    return out
 
 
 def subdivided(poly, edge_step):
@@ -144,6 +202,8 @@ def build(cfg):
             under = float(c[2] < Ctop[j, k] - 4)
         if under > 0.25:
             lower.add(id(b))
+    if cfg.get("keep_under_ground"):
+        lower |= under_ground(faces)
     kept = [b for b in ground if id(b) in lower]
     replaced = [b for b in ground if id(b) not in lower]
     remove, hide_tops = [], []
