@@ -272,6 +272,11 @@ typedef struct bot_state_s
 	int anchor_time;								//level.time until which it is kept
 	int anchor_enemy;								//the enemy it hides from
 
+	// running from lit dynamite or fire, see BotEscapeDanger
+	int escape_danger;							//its entity number
+	vec3_t escape_spot;								//where to, 0 0 0 if no spot was found
+	int escape_time;								//level.time until which the spot is kept
+
 	qboolean on_ladder;								//climbing, for g_botLog's BotLadder lines
 	float ladder_z;									//height where it got on
 

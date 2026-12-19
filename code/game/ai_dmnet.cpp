@@ -2434,7 +2434,9 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 	//choose the best weapon to fight with
 	BotChooseWeapon(bs);
 
-	if(override){
+	if (BotEscapeDanger(bs, &moveresult)) {
+		// lit dynamite near: away from it first
+	} else if(override){
 		bot_goal_t goal;
 
 		goal.entitynum = 0;
@@ -2519,6 +2521,8 @@ int AINode_Battle_Cover(bot_state_t *bs) {
 			AIEnter_Seek_LTG(bs, "battle cover: reloaded");
 		return qfalse;
 	}
+	bot_moveresult_t moveresult = {};
+	BotEscapeDanger(bs, &moveresult);
 	return qtrue;
 }
 
@@ -2631,7 +2635,8 @@ int AINode_Battle_Chase(bot_state_t *bs)
 //		Com_Printf("goal overrided %f %f %f\n", goal.origin[0], goal.origin[1], goal.origin[2]);
 	}
 	//move towards the goal
-	bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
+	if (!BotEscapeDanger(bs, &moveresult))
+		bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
 	//if the movement failed
 	if (moveresult.failure) {
 		//reset the avoid reach, otherwise bot is stuck in current area
@@ -2803,7 +2808,8 @@ int AINode_Battle_Retreat(bot_state_t *bs) {
 //		Com_Printf("goal overrided %f %f %f\n", goal.origin[0], goal.origin[1], goal.origin[2]);
 	}
 	//move towards the goal
-	bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
+	if (!BotEscapeDanger(bs, &moveresult))
+		bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
 	//if the movement failed
 	if (moveresult.failure) {
 		//reset the avoid reach, otherwise bot is stuck in current area
@@ -2961,7 +2967,8 @@ int AINode_Battle_NBG(bot_state_t *bs) {
 //		Com_Printf("goal overrided %f %f %f\n", goal.origin[0], goal.origin[1], goal.origin[2]);
 	}
 	//move towards the goal
-	bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
+	if (!BotEscapeDanger(bs, &moveresult))
+		bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
 	//if the movement failed
 	if (moveresult.failure) {
 		//reset the avoid reach, otherwise bot is stuck in current area

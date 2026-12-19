@@ -80,6 +80,12 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // an out-of-rounds bot draws the knife on an enemy nearer than this, about 2.5 m, else runs for
 // cover no further than BOT_COVER_TIME of travel (1/100 s) to reload there
 #define BOT_KNIFE_RANGE				72
+#define BOT_THROW_MAX 480		// about 16.5 m: dynamite and molotovs reach a bit further
+#define BOT_DYNAMITE_MIN 320		// about 11 m: outside the blast
+#define BOT_MOLOTOV_MIN 200		// about 7 m: outside the fire
+#define BOT_BLAST_RADIUS 300		// dynamite blasts up to 250 units (8.6 m) around
+#define BOT_FIRE_RADIUS 100		// a burning molotov pool burns whoever touches it
+#define BOT_ESCAPE_TIME 250		// hundredths of a second: how far a bot runs from dynamite at most
 #define BOT_ANCHOR_TIME 200		// hundredths of a second: the cover a bot fights near is at most 2 s away
 #define BOT_ANCHOR_LEASH 160	// about 5.5 m: how far from that cover it strays while fighting
 #define BOT_COVER_TIME				300
@@ -560,12 +566,46 @@ static int BotOtherLoadedGun(const playerState_t *ps) {
 	return 0;
 }
 
-int BotChooseBestWeapon(playerState_t *ps, int oldweapon){
+/*
+==================
+BotInThrowingRange
+
+Whether the bot's enemy is where a throw reaches it without the blast reaching the bot: thrown at
+700 units/s, dynamite and molotovs fly about 540 units (19 m) on level ground, and dynamite blasts
+up to 250 units (8.6 m) around. Without this, bots held them first whenever they had any, and threw
+them at enemies far out of reach.
+==================
+*/
+static qboolean BotInThrowingRange(bot_state_t *bs) {
+	aas_entityinfo_t entinfo;
+	const int held = bs->cur_ps.weapon;
+	const int throwable = held == WP_DYNAMITE || held == WP_MOLOTOV ? held :
+		bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_DYNAMITE) && bs->cur_ps.ammo[WP_DYNAMITE] ? WP_DYNAMITE : WP_MOLOTOV;
+
+	if (bs->enemy < 0)
+		return qfalse;
+	BotEntityInfo(bs->enemy, &entinfo);
+	if (!entinfo.valid)
+		return qfalse;
+	const float dist = Distance(entinfo.origin, bs->origin);
+	return dist <= BOT_THROW_MAX && dist >= (throwable == WP_DYNAMITE ? BOT_DYNAMITE_MIN : BOT_MOLOTOV_MIN)
+		? qtrue : qfalse;
+}
+
+/*
+==================
+BotChooseBestWeapon
+
+The highest weapon with rounds in it or spare rounds, two pistols as one. Dynamite and molotovs
+count only with throwables set: BotChooseWeapon takes them only for an enemy in throwing range.
+==================
+*/
+static int BotChooseBestWeapon(playerState_t *ps, int oldweapon, qboolean throwables){
 	int i;
 
 	// first look for weapons which already have ammo in it
 	// TheDoctor: allow bots to use all weapons
-	for(i=WP_MOLOTOV; i>0; i--){
+	for(i = throwables ? WP_MOLOTOV : WP_DYNAMITE - 1; i>0; i--){
 
 		if(ps->stats[STAT_WEAPONS] & (1 << i) &&
 			(ps->ammo[i] || ps->ammo[bg_weaponlist[i].clip])){
@@ -598,7 +638,12 @@ void BotChooseWeapon(bot_state_t *bs) {
 		const playerState_t *ps = &bs->cur_ps;
 		const qboolean empty = !ps->ammo[ps->weapon] && !(ps->weapon2 && ps->ammo[ps->weapon2]);
 		const int loaded = empty ? BotOtherLoadedGun(ps) : 0;
-		newweaponnum = loaded && !BotInSafeSpot(bs) ? loaded : BotChooseBestWeapon(&bs->cur_ps, bs->weaponnum);
+		newweaponnum = loaded && !BotInSafeSpot(bs) ? loaded :
+			BotChooseBestWeapon(&bs->cur_ps, bs->weaponnum, BotInThrowingRange(bs));
+		// a lit dynamite or molotov can't be put away (PM_BeginWeaponChange): keep it until thrown,
+		// or its fuse runs out in the hand and it flies off at random
+		if ((ps->weapon == WP_DYNAMITE || ps->weapon == WP_MOLOTOV) && ps->stats[STAT_WP_MODE] < 0)
+			newweaponnum = ps->weapon;
 		// nothing to shoot with and the enemy at arm's length: the knife
 		if (empty && !loaded && bs->enemy >= 0 && (ps->stats[STAT_WEAPONS] & (1 << WP_KNIFE))) {
 			aas_entityinfo_t entinfo;
@@ -1522,9 +1567,13 @@ static void BotFightingBand(bot_state_t *bs, float *mindist, float *maxdist) {
 		*mindist = 1450;
 		*maxdist = 1e9f;
 		break;
-	default:					// dynamite and molotov: about 3.5 to 6 m
-		*mindist = 100;
-		*maxdist = 180;
+	case WP_DYNAMITE:			// outside the blast, within a throw: about 11 to 16.5 m
+		*mindist = BOT_DYNAMITE_MIN;
+		*maxdist = BOT_THROW_MAX;
+		break;
+	default:					// molotov: about 7 to 16.5 m
+		*mindist = BOT_MOLOTOV_MIN;
+		*maxdist = BOT_THROW_MAX;
 		break;
 	}
 }
@@ -2586,12 +2635,13 @@ qboolean BotIsReloading(bot_state_t *bs) {
 BotFindHiddenSpot
 
 The spot nearest by travel time, within maxtime (hundredths of a second), where a standing
-player cannot be seen from enemyeye. Searched on rings of 16 points, step apart out to
-maxradius, around the bot. Returns qfalse if there is none.
+player cannot be seen from enemyeye, or is further from it than farenough if that is given.
+Searched on rings of 16 points, step apart out to maxradius, around the bot. Returns qfalse if
+there is none.
 ==================
 */
 static qboolean BotFindHiddenSpot(bot_state_t *bs, const vec3_t enemyeye, int step, int maxradius,
-	int maxtime, vec3_t spot) {
+	int maxtime, vec3_t spot, float farenough = 0) {
 	int best = 0;
 	vec3_t mins = {-15, -15, MINS_Z}, maxs = {15, 15, 32};
 
@@ -2618,7 +2668,7 @@ static qboolean BotFindHiddenSpot(bot_state_t *bs, const vec3_t enemyeye, int st
 			VectorCopy(tr.endpos, eye);
 			eye[2] += DEFAULT_VIEWHEIGHT;
 			BotAI_Trace(&vis, (float *)enemyeye, NULL, NULL, eye, ENTITYNUM_NONE, MASK_SOLID);
-			if (vis.fraction >= 1.0f)
+			if (vis.fraction >= 1.0f && !(farenough > 0 && Distance(enemyeye, tr.endpos) > farenough))
 				continue;		// the enemy would see it there
 			best = t;
 			VectorCopy(tr.endpos, spot);
@@ -2763,6 +2813,81 @@ static qboolean BotStraysFromCover(bot_state_t *bs, const vec3_t dir) {
 	VectorMA(bs->origin, 64, step, step);
 	const float after = Distance2D(step, bs->anchor_point);
 	return after > BOT_ANCHOR_LEASH && after > Distance2D(bs->origin, bs->anchor_point) ? qtrue : qfalse;
+}
+
+/*
+==================
+BotEscapeDanger
+
+A lit dynamite, the bot's own or another's, within BOT_BLAST_RADIUS with a clear line to the bot,
+or a burning molotov pool within BOT_FIRE_RADIUS: the bot runs to the nearest spot out of reach
+(out of the dynamite's line, or further away), and fights on from there. The fight nodes never
+looked: bots stood beside their own dynamite. Returns qfalse if there is none.
+==================
+*/
+qboolean BotEscapeDanger(bot_state_t *bs, bot_moveresult_t *moveresult) {
+	int touch[MAX_GENTITIES];
+	vec3_t mins, maxs, danger = {0, 0, 0};
+	int found = -1;
+	float nearest = 1, farenough = 0;
+
+	VectorSet(mins, bs->origin[0] - BOT_BLAST_RADIUS, bs->origin[1] - BOT_BLAST_RADIUS, bs->origin[2] - BOT_BLAST_RADIUS);
+	VectorSet(maxs, bs->origin[0] + BOT_BLAST_RADIUS, bs->origin[1] + BOT_BLAST_RADIUS, bs->origin[2] + BOT_BLAST_RADIUS);
+	const int num = trap_EntitiesInBox(mins, maxs, touch, MAX_GENTITIES);
+	for (int i = 0; i < num; i++) {
+		const gentity_t *e = &g_entities[touch[i]];
+		vec3_t pos;
+		bsp_trace_t trace;
+
+		const qboolean dynamite = e->s.eType == ET_MISSILE && e->s.weapon == WP_DYNAMITE && e->s.apos.trDelta[0];
+		const qboolean fire = e->classname && !Q_stricmp(e->classname, "whiskey_pool") && e->s.apos.trDelta[0] == 1;
+		if (!dynamite && !fire)
+			continue;		// not lit, not burning
+		BG_EvaluateTrajectory(&e->s.pos, level.time, pos);
+		pos[2] += 8;
+		const float reach = dynamite ? BOT_BLAST_RADIUS : BOT_FIRE_RADIUS;
+		// how close it is, as a share of its reach: the most dangerous first
+		const float dist = Distance(pos, bs->origin) / reach;
+		if (dist >= nearest)
+			continue;
+		if (dynamite) {
+			BotAI_Trace(&trace, pos, NULL, NULL, bs->eye, ENTITYNUM_NONE, MASK_SOLID);
+			if (trace.fraction < 1.0f) {
+				BotAI_Trace(&trace, pos, NULL, NULL, bs->origin, ENTITYNUM_NONE, MASK_SOLID);
+				if (trace.fraction < 1.0f)
+					continue;	// a wall between: the blast won't reach
+			}
+		}
+		nearest = dist;
+		found = touch[i];
+		farenough = reach;
+		VectorCopy(pos, danger);
+	}
+	if (found < 0)
+		return qfalse;
+
+	BotSetupForMovement(bs);
+	if (bs->escape_danger != found || bs->escape_time < level.time) {
+		if (!BotFindHiddenSpot(bs, danger, 64, 640, BOT_ESCAPE_TIME, bs->escape_spot, farenough))
+			VectorClear(bs->escape_spot);
+		bs->escape_danger = found;
+		bs->escape_time = level.time + 500;
+	}
+	if (!VectorCompare(bs->escape_spot, vec3_origin)) {
+		bot_goal_t goal;
+		BotGoalAt(bs->escape_spot, &goal);
+		bx.ai.BotMoveToGoal(moveresult, bs->ms, &goal, bs->tfl);
+		if (!moveresult->failure)
+			return qtrue;
+	}
+	// no spot, or no way there: straight away from it
+	vec3_t away;
+	VectorSubtract(bs->origin, danger, away);
+	away[2] = 0;
+	if (VectorNormalize(away) == 0)
+		VectorSet(away, 1, 0, 0);
+	BotMoveInDir(moveresult, bs, away, 400, MOVE_WALK, bs->tfl);
+	return qtrue;
 }
 
 /*
@@ -3086,6 +3211,10 @@ void BotCheckAttack(bot_state_t *bs) {
 			return;
 		}
 	}
+	// not at an enemy too near (the blast or fire would reach the bot) or out of reach: the
+	// fighting band moves the bot to throwing range first
+	if ((bs->weaponnum == WP_DYNAMITE || bs->weaponnum == WP_MOLOTOV) && !BotInThrowingRange(bs))
+		return;
 	if (VectorLengthSquared(dir) < Square(100))
 		fov = 120;
 	else
