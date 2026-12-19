@@ -7,13 +7,14 @@ ledges, about 73k luxels per map). They get the surface's normal. Found and firs
 dm_lago/map.py; build.py runs it after every light.
 
 q3map2 also stores identical lightmap blocks once, and surfaces of different facing then share one deluxe
-block: br_farm's mine walls read the "up" of a sand floor elsewhere and render black in patches. So a
-luxel is checked against every triangle on it (tiny curved surfaces, wheel rims, fit several facings into
-one luxel). It gets the mean of their normals, turned to one side (Daemon turns a normal that faces away
-from the light), where the direction is bad for any of them, or where surfaces in different places share
-it, their normals differ by more than about 35 degrees and the direction leaves one of them under 0.3
-(below which Daemon no longer restores the lightmap's brightness). Luxels that one flat surface or one
-triangle alone uses come out as before.
+block: br_farm's mine walls and dm_lago's plank walls read the "up" of a floor elsewhere and render black
+in luxel-stepped patches. So a luxel is checked against every triangle on it (tiny curved surfaces, wheel
+rims, fit several facings into one luxel); where the direction is bad for any of them it gets the mean of
+their normals, turned to one side (Daemon turns a normal that faces away from the light). A surface that
+shares luxels with one of more than about 35 degrees other facing elsewhere reads that one's directions
+on its whole block: there a direction that leaves it under 0.3 (below which Daemon no longer restores the
+lightmap's brightness) is mended too, and so is the block's padding next to it, which bilinear filtering
+reads. Luxels of other surfaces come out as before.
 
     deluxefix.py MAP.bsp LIGHTMAP_DIR [--dry]
 """
@@ -25,6 +26,13 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 FAR = 4  # units between the world points two triangles map a luxel to, beyond which they share it by collapse
+
+
+def around(a):
+    """the sums over the 3x3 luxels around each luxel of an H x W x C array"""
+    p = np.pad(a, ((1, 1), (1, 1), (0, 0)))
+    h, w = a.shape[:2]
+    return sum(p[y:y + h, x:x + w] for y in range(3) for x in range(3))
 
 
 def fix(bsp_path, lm_dir, dry=False):
@@ -65,6 +73,7 @@ def fix(bsp_path, lm_dir, dry=False):
                 units.append((k, t, normals))
             else:
                 units += [(k, t[i:i + 1], normals[i:i + 1]) for i in range(len(t))]
+        drawn = []  # (surface, luxel window, its luxels there)
         for k, t, normals in units:
             uv = verts[t, 5:7] * (w, h) - 0.5
             x0, y0 = np.maximum(np.floor(uv.reshape(-1, 2).min(0)).astype(int) - 1, 0)
@@ -80,6 +89,7 @@ def fix(bsp_path, lm_dir, dry=False):
             if not on.any():
                 continue
             n = normals[ids[on] - 1]
+            drawn.append((k, (slice(y0, y1), slice(x0, x1)), on))
             # the world point each triangle maps the luxel to (its centroid where its lightmap is a dot)
             tuv, txyz = (uv - (x0, y0))[ids[on] - 1], verts[t[ids[on] - 1], 0:3]
             e1, e2, q = tuv[:, 1] - tuv[:, 0], tuv[:, 2] - tuv[:, 0], np.argwhere(on)[:, ::-1] - tuv[:, 0]
@@ -103,11 +113,32 @@ def fix(bsp_path, lm_dir, dry=False):
             count[sub] += on
             worst[sub][on] = np.minimum(worst[sub][on], np.abs((unit[sub][on] * n).sum(1)))
         spread = np.linalg.norm(nsum, axis=2)
-        bad = (count > 0) & ((length < 0.5) | (worst < 0.05) | (far & (spread < 0.95 * count) & (worst < 0.3)))
+        # a surface that shares luxels with one of another facing elsewhere reads that one's directions on
+        # all its luxels, not only on those both draw on: q3map2 stored the whole block once
+        collapsed = far & (spread < 0.95 * count)
+        moved = {k for k, sub, on in drawn if (on & collapsed[sub]).any()}
+        alien = np.zeros((h, w), bool)
+        for k, sub, on in drawn:
+            if k in moved:
+                alien[sub] |= on
+        bad = (count > 0) & ((length < 0.5) | (worst < 0.05) | (alien & (worst < 0.3)))
         mean = nsum / np.maximum(spread, 1e-6)[..., None]
         n = np.where(((count > 1) & (spread > 0.5))[..., None], mean, last)
         out = pix.copy()
         out[bad] = np.clip((n[bad] + 1) * 127.5, 0, 255).round()
+        # bilinear filtering also reads the block's padding next to them, which holds the other one's
+        # directions too: it gets the mean of the mended directions around it
+        a = alien[..., None]
+        ring = (count == 0) & (around(a.astype(np.float32))[..., 0] > 0)
+        if ring.any():
+            fixed = out / 127.5 - 1
+            fixed /= np.maximum(np.linalg.norm(fixed, axis=2, keepdims=True), 1e-6)
+            nd, nn = around(fixed * a), around(n * a)
+            nd_len = np.linalg.norm(nd, axis=2)
+            nn /= np.maximum(np.linalg.norm(nn, axis=2, keepdims=True), 1e-6)
+            pad = ring & (nd_len > 0.1) & ((length < 0.5) | (np.abs((unit * nn).sum(2)) < 0.3))
+            out[pad] = np.clip((nd[pad] / nd_len[pad][:, None] + 1) * 127.5, 0, 255).round()
+            bad |= pad
         bad &= (out != pix).any(2)  # count only the luxels that change: a second run changes none
         if bad.any() and not dry:
             Image.fromarray(out.astype(np.uint8)).save(f, orientation=deluxe.info.get("orientation", -1))
