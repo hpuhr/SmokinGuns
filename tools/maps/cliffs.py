@@ -35,6 +35,22 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     blend        {"noise": [[wavelength, weight], ...], "bias", "softness"}: vertex alpha for a second stage,
                  1 / (1 + exp(-(x - bias) / softness)) of the noise x (zero mean, unit deviation)
     tris         the decimation's target
+    foot         optional {"shaders", "radius", "sink", "depth", "keep", "bury", "lock", "lock_factor"}: a
+                 gentle sloped foot where the rock meets the ground, instead of the rock face standing straight
+                 on it. Ground = solid brushes with a face of one of "shaders" (default: every other solid),
+                 taken as at least "depth" (default 32) units thick under their upward faces. The surface is
+                 the iso set of a smooth minimum (radius units) of the rock and the ground lowered by sink
+                 units, so the rock face curves out into a fillet that slopes down through the ground and runs
+                 on sink - iso units under it (radius 48, sink 8 at an upright face: 12 units up at 10 units
+                 out, 2 up at 20 out, into the ground at about 25 out at some 25 degrees; 40 and 7: 8 up at
+                 10 out, 3 up at 15, into the ground at 20), only where the ground faces up (a sharp corner
+                 against the side of a step, which would otherwise stand up as a rock column). The foot's vertices
+                 are placed by the field (not sunk onto the ground like the fillet against other solids),
+                 triangles within "keep" (default radius) of the rock are kept, those wholly more than "bury"
+                 (default 1.5) units under the ground are left out, and the decimation spares the vertices
+                 within "lock" (default 6) units of the ground's surface ("lock_factor", default 50: the
+                 factor of Blender's vertex group): the line where rock enters ground stays smooth, without
+                 the teeth a straight face decimated against the ground gets. Off by default.
 
 The rock brushes stay as solid, unseen collision (tools/maps/<map>/map.py gives their rock faces an unseen
 shader that still seals the map and casts shadows); the model lies 1 to amp + iso units in front of them.
@@ -164,6 +180,47 @@ def reach_cap(V, N, amp, rc, bsp, solids, report):
     return np.minimum(amp, rc["max"] + (amp - rc["max"]) * smoothstep(0, rc["fade"], dist))
 
 
+def deepened(b, depth):
+    """the brush with its downward faces replaced by a floor depth units under the lowest corner of its upward
+    faces: the ground as a slab of at least that depth under its top (a thin floor brush on caulk or other
+    brushes would end the ground a few units down, above the lowered surface of the foot)"""
+    v = b.verts()
+    up = [(n, d) for n, d, _ in b.faces if n[2] > 0.3]
+    if not len(v) or not up:
+        return b
+    top = min(v[np.abs(v @ n - d) < 0.01, 2].min(initial=np.inf) for n, d in up)
+    nb = object.__new__(mapfile.Brush)
+    nb.text, nb.span, nb.tex, nb._verts = b.text, b.span, b.tex, None
+    nb.faces = [f for f in b.faces if f[0][2] >= -0.3] + [(np.array([0.0, 0.0, -1.0]), depth - top, None)]
+    return nb
+
+
+def decimate_sparing(verts, faces, target, name, spare, factor):
+    """terrain.decimate, sparing the vertices spare (Blender's vertex group: weight 1 collapses as usual,
+    weight 0 adds factor x 2 x the edge's length to an edge's cost)"""
+    import bpy
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(verts.tolist(), [], faces.tolist())
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    vg = ob.vertex_groups.new(name="collapse")
+    vg.add(np.where(~spare)[0].tolist(), 1.0, "REPLACE")
+    mod = ob.modifiers.new("dec", "DECIMATE")
+    mod.decimate_type = "COLLAPSE"
+    mod.ratio = min(1.0, target / len(faces))
+    mod.use_collapse_triangulate = True
+    mod.vertex_group = "collapse"
+    mod.vertex_group_factor = factor
+    dg = bpy.context.evaluated_depsgraph_get()
+    ev = ob.evaluated_get(dg)
+    m = ev.to_mesh()
+    m.calc_loop_triangles()
+    v = np.array([vv.co[:] for vv in m.vertices])
+    f = np.array([t.vertices[:] for t in m.loop_triangles])
+    ev.to_mesh_clear()
+    return v, f
+
+
 def main():
     cfg = json.load(open(sys.argv[1]))
     out = Path(cfg["out"])
@@ -181,6 +238,9 @@ def main():
         return all(shaders.suitable(s) or "surfaceparm sky" in (shaders.block(s) or "").lower() for s in seen)
     others = [b for b in brushes if not set(b.shaders) & mine and solid(b)]
     step, iso, keep = cfg["voxel"], cfg["iso"], cfg["keep"]
+    foot = cfg.get("foot")
+    if foot:
+        keep = max(keep, foot.get("keep", foot["radius"]))
 
     # the union of the rock and the solids around it on a grid
     v = np.vstack([b.verts() for b in rock if len(b.verts())])
@@ -194,8 +254,27 @@ def main():
     lo, hi = v.min(0) - margin, v.max(0) + margin
     near = [b for b in others
             if len(b.verts()) and (b.verts().max(0) >= lo).all() and (b.verts().min(0) <= hi).all()]
-    brush_field(O, origin, step, near, margin)
-    A = np.minimum(R, O)
+    if foot:
+        # the ground apart: the rock's smooth minimum with the lowered ground, then the other solids as before
+        fs = set(foot.get("shaders") or [])
+        is_ground = [not fs or bool(set(b.shaders) & fs) for b in near]
+        G = np.full(shape, margin, np.float32)
+        depth = foot.get("depth", 32)
+        brush_field(G, origin, step, [deepened(b, depth) for b, g in zip(near, is_ground) if g], margin)
+        brush_field(O, origin, step, [b for b, g in zip(near, is_ground) if not g], margin)
+        # the radius only where the ground faces up: a sharp corner against a step's or a slab's side, where a
+        # fillet would stand up as a rock column
+        gz = np.gradient(G, axis=2)
+        gz /= np.maximum(np.sqrt(np.gradient(G, axis=0) ** 2 + np.gradient(G, axis=1) ** 2 + gz * gz), 1e-6)
+        k, b_ = foot["radius"] * smoothstep(0.4, 0.8, gz), G + foot["sink"]
+        h = np.maximum(k - np.abs(R - b_), 0) / np.maximum(k, 1e-6)
+        A = np.minimum(np.minimum(R, b_) - h * h * k / 4, O)
+        del gz, k
+        Orest, O = O, np.minimum(O, G)
+        del b_, h
+    else:
+        brush_field(O, origin, step, near, margin)
+        A = np.minimum(R, O)
 
     from skimage import measure
     mask = R < keep + 2 * step
@@ -239,11 +318,17 @@ def main():
     flat = smoothstep(0.5, 0.8, np.abs(N[used, 2]))
     amp = np.minimum(amp, dc["low"] * smoothstep(d0, d1, d_other) * flat + amp * (1 - flat))
     rock_side = dr[used] <= do[used]
+    pushed, sunk = rock_side, ~rock_side
+    if foot:
+        # the foot (the ground the nearest other solid) keeps the field's shape: no sinking
+        on_foot = (ndimage.map_coordinates(G, idx(V[used]), order=1, mode="nearest") <=
+                   ndimage.map_coordinates(Orest, idx(V[used]), order=1, mode="nearest"))
+        pushed, sunk = rock_side | on_foot, ~rock_side & ~on_foot
     if dc.get("reach") and cfg.get("bsp"):
         amp = reach_cap(V[used], N[used], amp, dc["reach"], cfg["bsp"], rock + others, report)
-    V[used] += (N[used] * (amp * noise * rock_side)[:, None])
+    V[used] += (N[used] * (amp * noise * pushed)[:, None])
     # the other side: one unit into the solid it lies on, along that solid's gradient
-    o = used[~rock_side]
+    o = used[sunk]
     go = np.stack([ndimage.map_coordinates(O, idx(V[o] + e), order=1, mode="nearest") -
                    ndimage.map_coordinates(O, idx(V[o] - e), order=1, mode="nearest") for e in np.eye(3) * 2], 1)
     go /= np.maximum(np.linalg.norm(go, axis=1, keepdims=True), 1e-9)
@@ -251,12 +336,27 @@ def main():
     report["displace_mean"] = round(float((amp * noise)[rock_side].mean()), 2)
     report["displace_max"] = round(float((amp * noise).max()), 2)
 
+    lock = None
+    if foot:
+        # triangles wholly under the ground left out; the vertices near the ground's surface spared
+        dg = ndimage.map_coordinates(G, idx(V), order=1, mode="nearest")
+        buried = (dg[F] < -foot.get("bury", 1.5)).all(1)
+        F = F[~buried]
+        report["buried"] = int(buried.sum())
+        lock = np.zeros(len(V), bool)
+        lock[used[on_foot]] = True
+        lock &= np.abs(dg) < foot.get("lock", 6)
     keep_v = np.zeros(len(V), bool)
     keep_v[F] = True
     remap = np.cumsum(keep_v) - 1
     V, F = V[keep_v], remap[F]
     report["before_decimation"] = len(F)
-    V, F = decimate(V, F, cfg["tris"], name)
+    if lock is None:
+        V, F = decimate(V, F, cfg["tris"], name)
+    else:
+        lock = lock[keep_v]
+        report["locked"] = int(lock.sum())
+        V, F = decimate_sparing(V, F, cfg["tris"], name, lock, foot.get("lock_factor", 50))
     N = normals(V, F)
     V, F, UV, N = axial_uv(V, F, N, cfg["tex"]["size"], cfg["tex"]["tex"])
     bl = cfg["blend"]
