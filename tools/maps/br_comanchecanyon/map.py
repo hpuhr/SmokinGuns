@@ -549,20 +549,93 @@ def snap_to_kept(text, out):
     print("ground vertices snapped to the edges of the ground that stays brushes:", moved)
 
 
+def convex_overlap(p, q):
+    """area and centre of the overlap of two convex polygons in x, y (Sutherland-Hodgman); the corners go
+    through a convex hull first (a thin brush's face_polygon repeats corners, whose near-zero edges point
+    anywhere)"""
+    from scipy.spatial import ConvexHull, QhullError
+
+    def area(r):
+        return 0.5 * (r[:, 0] * np.roll(r[:, 1], -1) - np.roll(r[:, 0], -1) * r[:, 1]).sum()
+    try:
+        p, q = (r[:, :2][ConvexHull(r[:, :2]).vertices] for r in (p, q))  # counter-clockwise
+    except (QhullError, ValueError):
+        return 0.0, None
+    out = list(p)
+    for a, b in zip(q, np.roll(q, -1, 0)):
+        if not out:
+            break
+        e, src, out = b - a, out, []
+        side = [e[0] * (x[1] - a[1]) - e[1] * (x[0] - a[0]) for x in src]
+        for k in range(len(src)):
+            c, d, sc, sd = src[k], src[(k + 1) % len(src)], side[k], side[(k + 1) % len(src)]
+            if sc >= 0:
+                out.append(c)
+            if (sc >= 0) != (sd >= 0):
+                out.append(c + (d - c) * sc / (sc - sd))
+    if len(out) < 3:
+        return 0.0, None
+    r = np.array(out)
+    return abs(area(r)), r.mean(0)
+
+
+def ground_under_ground(text):
+    """the ground brushes with a top face that another ground face lies over (more than 16 units higher)
+    anywhere: blendground.py's mesh is one triangulation in x, y, where the faces of two levels overlap only
+    the upper is drawn, and it replaces a lower face that is less than a quarter under the upper (the shelter
+    floor beside the crates at 562 2332 -192 had a sliver open to the canyon 130 units below)"""
+    import mapfile
+    faces = []
+    for b in mapfile.world_brushes(text):
+        for i, (nrm, d, sh) in enumerate(b.faces):
+            if sh in GROUND and nrm[2] > 0.05:
+                poly = mapfile.face_polygon(b, i)
+                if len(poly) >= 3:
+                    faces.append((b, np.array(nrm), d, poly))
+    lo = np.array([f[3][:, :2].min(0) for f in faces])
+    hi = np.array([f[3][:, :2].max(0) for f in faces])
+    under = {}
+    for k, (b, nrm, d, poly) in enumerate(faces):
+        near = np.where((lo[:, 0] < hi[k, 0]) & (hi[:, 0] > lo[k, 0]) & (lo[:, 1] < hi[k, 1]) &
+                        (hi[:, 1] > lo[k, 1]))[0]
+        for j in near:
+            bj, nj, dj, pj = faces[j]
+            if bj.span == b.span:
+                continue
+            a, c = convex_overlap(poly, pj)
+            if a < 4:
+                continue
+            z = (d - nrm[:2] @ c) / nrm[2]
+            zj = (dj - nj[:2] @ c) / nj[2]
+            if zj > z + 16:
+                under[b.span] = b
+                break
+    return list(under.values())
+
+
 def blendground_map(text, work):
     """the decompiled map for blendground.py with 1.1's clip ceilings (thin slabs over the canyons, which
     stop jumps onto the walls' ledges) as skip: blendground.py takes the ground under a clip brush that
-    reaches 64 units above it as closed off, with more change allowed; the same text length, so the brushes'
-    places in the text stay those of the decompiled map"""
+    reaches 64 units above it as closed off, with more change allowed; and the ground brushes under other
+    ground (ground_under_ground) with their ground shaders renamed (stone_to_sandK), so blendground.py keeps
+    them as brushes; the same text length, so the brushes' places in the text stay those of the decompiled
+    map"""
     import mapfile
-    out, last = [], 0
+    edits = {}
     for b in mapfile.world_brushes(text):
         v = b.verts()
         if set(b.shaders) == {"common/clip"} and len(v) and (v.max(0) - v.min(0))[2] <= 40 and \
                 ((v.max(0) - v.min(0))[:2] > 200).all():
-            a, z = b.span
-            out += [text[last:a], text[a:z].replace(" common/clip ", " common/skip ")]
-            last = z
+            edits[b.span] = b.text.replace(" common/clip ", " common/skip ")
+    under = ground_under_ground(text)
+    print("ground brushes under other ground, kept as brushes:", len(under))
+    for b in under:
+        edits[b.span] = b.text.replace("/stone_to_sand2", "/stone_to_sandK")
+    out, last = [], 0
+    for (a, z), t in sorted(edits.items()):
+        assert len(t) == z - a
+        out += [text[last:a], t]
+        last = z
     out.append(text[last:])
     path = work / f"{NAME}_blendground.map"
     path.write_text("".join(out))
