@@ -23,8 +23,9 @@ SRC = REPO / 'code/game/bg_misc.cpp'
 CFG = REPO / 'pkg/smokinguns/sgpx_src.dpkdir/configs/weapons.cfg'
 # section names of the weapons file
 CFG_WEAPONS = {'knife': 'WP_KNIFE', 'remington58': 'WP_REM58', 'schofield': 'WP_SCHOFIELD',
-               'peacemaker': 'WP_PEACEMAKER', 'winchester66': 'WP_WINCHESTER66',
-               'lightning': 'WP_LIGHTNING', 'sharps': 'WP_SHARPS',
+               'peacemaker': 'WP_PEACEMAKER', 'vancleef': 'WP_VANCLEEF',
+               'winchester66': 'WP_WINCHESTER66', 'lightning': 'WP_LIGHTNING',
+               'spencer': 'WP_SPENCER', 'sharps': 'WP_SHARPS',
                'remington12': 'WP_REMINGTON_GAUGE', 'sawedoff': 'WP_SAWEDOFF',
                'winchester97': 'WP_WINCH97', 'gatling': 'WP_GATLING',
                'dynamite': 'WP_DYNAMITE', 'molotov': 'WP_MOLOTOV'}
@@ -35,23 +36,25 @@ CFG_AMMO = {'bullets': 'WP_BULLETS_CLIP', 'cartridges': 'WP_CART_CLIP',
 CFG_FIELDS = {'price': 'price', 'damage': 'damage', 'range': 'range', 'spread': 'spread',
               'pellets': 'count', 'magazine': 'clipAmmo', 'fireInterval': 'fireInterval',
               'altInterval': 'altInterval', 'duelSpread': 'duelSpread',
-              'duelDamage': 'duelDamage'}
-FLOAT_KEYS = ('damage', 'spread', 'duelSpread', 'duelDamage')
+              'duelDamage': 'duelDamage', 'akimboSpread': 'akimboSpread',
+              'reloadTime': 'reloadTime', 'reloadRound': 'reloadRound'}
+FLOAT_KEYS = ('damage', 'spread', 'duelSpread', 'duelDamage', 'akimboSpread')
 G = {}                   # the global section of the weapons file
 
 ANIMS = ['CHANGE', 'DROP', 'IDLE', 'FIRE', 'ALT_FIRE', 'RELOAD', 'SPECIAL', 'SPECIAL2']
 CLIPS = {'WP_BULLETS_CLIP': 'Bullets', 'WP_SHELLS_CLIP': 'Shells',
          'WP_CART_CLIP': 'Cartridges', 'WP_SHARPS_CLIP': 'Sharps ammo',
          'WP_GATLING_CLIP': 'Gatling belts'}
-GUNS = ['WP_REM58', 'WP_SCHOFIELD', 'WP_PEACEMAKER', 'WP_WINCHESTER66',
-        'WP_LIGHTNING', 'WP_SHARPS', 'WP_REMINGTON_GAUGE', 'WP_SAWEDOFF',
+GUNS = ['WP_REM58', 'WP_SCHOFIELD', 'WP_PEACEMAKER', 'WP_VANCLEEF', 'WP_WINCHESTER66',
+        'WP_LIGHTNING', 'WP_SPENCER', 'WP_SHARPS', 'WP_REMINGTON_GAUGE', 'WP_SAWEDOFF',
         'WP_WINCH97', 'WP_GATLING']
-PISTOLS = GUNS[:3]
+PISTOLS = GUNS[:4]
 SHOTGUNS = ['WP_REMINGTON_GAUGE', 'WP_SAWEDOFF', 'WP_WINCH97']
-# PM_WeaponAction: these load one round per animation; holding reload cuts
-# the last N frames of every animation.
+# PM_WeaponAction: these load one round per step (reloadTime for the first,
+# reloadRound for each further one); holding reload cuts the last N frames of
+# the reload animation off every step.
 ROUND_LOADERS = {'WP_WINCHESTER66': 6, 'WP_LIGHTNING': 6, 'WP_WINCH97': 7,
-                 'WP_PEACEMAKER': 16}
+                 'WP_PEACEMAKER': 16, 'WP_VANCLEEF': 16}
 LOC = {}                 # hit-zone damage factors, times zoneScale; set by parse()
 HEALTH = 100
 TARGET_R = 14.0          # radius of the target disc, game units
@@ -117,8 +120,11 @@ def parse():
             f[key] = v if key == 'clip' else eval(v.replace('f', ''))
         m = re.search(r'"([^"]+)",\s*(//name)?\s*\n\s*"models/', blk)
         f['name'] = m.group(1) if m else name
-        f['duelSpread'] = f['duelDamage'] = 1.0
+        f['duelSpread'] = f['duelDamage'] = f['akimboSpread'] = 1.0
         f['anims'] = anims
+        # BG_InitWeaponConfig: reload steps from the animations unless the file sets them
+        f['reloadTime'] = anims['RELOAD']['len'] if 'RELOAD' in anims else 0
+        f['reloadRound'] = anims['SPECIAL2']['len'] if 'SPECIAL2' in anims else 0
         weapons[name] = f
     # prices: pickup name, quantity, type, tag, prize
     for m in re.finditer(r'/\* pickup \*/\s*"([^"]+)",\s*(\S+),\s*IT_WEAPON,\s*(WP_\w+),\s*(\d+),', src):
@@ -145,12 +151,12 @@ def fire_interval(w, alt=False):
 def reload_full(key, w, rounds=None):
     """Time to load `rounds` (default: a full magazine) with reload held."""
     a = w['anims']
-    r = a['RELOAD']['len']
+    r = w['reloadTime']
     if key not in ROUND_LOADERS:
         return r
     n = rounds or w['clipAmmo']
     cut = ROUND_LOADERS[key] * a['RELOAD']['lerp']
-    s2 = a['SPECIAL2']['len']
+    s2 = w['reloadRound']
     if n == 1:
         return r
     return (r - cut) + (n - 2) * (s2 - cut) + s2
@@ -158,12 +164,13 @@ def reload_full(key, w, rounds=None):
 
 def per_round(key, w):
     a = w['anims']
-    return a['SPECIAL2']['len'] - ROUND_LOADERS[key] * a['RELOAD']['lerp']
+    return w['reloadRound'] - ROUND_LOADERS[key] * a['RELOAD']['lerp']
 
 
-def mode_factor(w, duel):
-    """FireWeapon: factor on spread by game mode; shotguns have none."""
-    return w['duelSpread'] if duel else 1.0
+def mode_factor(w, duel, dual=False):
+    """FireWeapon: factor on spread by game mode, and akimboSpread with two pistols; shotguns
+    have none."""
+    return (w['duelSpread'] if duel else 1.0) * (w['akimboSpread'] if dual else 1.0)
 
 
 def cone_deg(spread_eff, shotgun=False):
@@ -243,13 +250,14 @@ def main():
     print('| Weapon | Price $ | Damage | Range | Spread value | Cone, team modes ° | Cone, duel ° | Magazine | Reserve (belt) | Shot interval ms | Reload ms |')
     print('|---|---:|---:|---:|---:|---:|---:|---:|---|---:|---|')
     rows = [(k, False) for k in GUNS]
-    rows.insert(3, ('WP_PEACEMAKER', True))
+    rows.insert(GUNS.index('WP_PEACEMAKER') + 1, ('WP_PEACEMAKER', True))
+    rows.insert(GUNS.index('WP_VANCLEEF') + 2, ('WP_VANCLEEF', True))
     for key, dual in rows:
         w = W[key]
         sg = key in SHOTGUNS
         dmg = f"{w['count']} × {w['damage']:g}" if sg else f"{w['damage']:g}"
-        cone_t = cone_deg(w['spread'] * mode_factor(w, False), sg)
-        cone_d = cone_deg(w['spread'] * mode_factor(w, True), sg)
+        cone_t = cone_deg(w['spread'] * mode_factor(w, False, dual), sg)
+        cone_d = cone_deg(w['spread'] * mode_factor(w, True, dual), sg)
         clip = w['clipAmmo']
         reserve = w['maxAmmo']
         res = f"{reserve} ({2 * reserve}) {CLIPS[w['clip']].lower()}"
