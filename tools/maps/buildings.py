@@ -535,9 +535,11 @@ def tex_frame(n, tex):
     return np.array([vecs[0, :3], vecs[1, :3], n]), np.array([-vecs[0, 3], -vecs[1, 3], 0.0])
 
 
-def fit_crate(solid, i, size, zcut):
+def fit_crate(solid, i, size, zcut, tiles_11=False):
     """1.1 drew crate faces with the texture cut off at any edge (1.33 or 1.5 tiles). Refit face i so it
-    shows whole tiles, as many as keep a tile near square, with 1.1's rotation and flips.
+    shows whole tiles, as many as keep a tile near square, with 1.1's rotation and flips; with tiles_11 as
+    many along each side as 1.1 drew there (rounded as 1.33 -> 1, 1.6 -> 2): one brush for a stack of crates
+    two high and two wide (br_comanchecanyon) stays four crates, not one crate twice the size.
     Returns (tile counts, the face polygon above zcut) or None for a face that isn't axial."""
     n = solid.faces[i][0]
     if np.max(np.abs(n)) < 0.99:
@@ -556,6 +558,8 @@ def fit_crate(solid, i, size, zcut):
     if min(L) < 4:
         return None
     counts = [max(1, int(np.floor(L[0] / L[1] + 0.4))), max(1, int(np.floor(L[1] / L[0] + 0.4)))]
+    if tiles_11:
+        counts = [max(1, int(np.floor(L[k] / (abs(s) * size[k]) + 0.4))) for k, s in enumerate((ss, st))]
     scale = [(np.sign(ss) or 1.0) * L[0] / (counts[0] * size[0]), (np.sign(st) or 1.0) * L[1] / (counts[1] * size[1])]
     vecs = mapfile.texture_vecs(n, (0, 0, rot, scale[0], scale[1]))
     st0 = (poly @ vecs[:, :3].T).min(0)
@@ -773,14 +777,15 @@ def main():
     todo = [b for b in brushes if convertible(b)]
 
     # crates: whole texture tiles on each face, then the painted frame and brace raised as boards
+    # (crates["tiles_11"]: as many tiles along each side as 1.1 drew, see fit_crate)
     crates = cfg.get("crates", {"shaders": []})
     fits = {}
     for b in todo:
         if not set(b.shaders) & set(crates["shaders"]):
             continue
         zc = old_bottom(b, fields)
-        fits[id(b)] = {i: fit_crate(b, i, shaders.size(sh), zc) for i, (n, _, sh) in enumerate(b.faces)
-                       if sh in crates["shaders"] and n[2] > -0.5}
+        fits[id(b)] = {i: fit_crate(b, i, shaders.size(sh), zc, crates.get("tiles_11", False))
+                       for i, (n, _, sh) in enumerate(b.faces) if sh in crates["shaders"] and n[2] > -0.5}
 
     # trims
     trims = []
