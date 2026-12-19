@@ -14,6 +14,8 @@ import numpy as np
 from pathlib import Path
 
 NAME = "dm_dawnfort"
+# 1.1 ships br_dawnfort as the same bsp byte for byte: build.py packages a copy under that name
+ALIASES = ["br_dawnfort"]
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent
 BPY = os.environ.get("BPY_PYTHON", str(Path.home() / "tools/stunts_remaster/env/bin/python"))
@@ -139,6 +141,26 @@ textures/joekari_wood/sgmaps_wheel1_edge
 
 # read only by q3map2 (the work folder's base, never shipped): the hills' facets lit smoothly, as 1.1's
 # own phong cliff shader (textures/sg_stone/stone_gray) does; at runtime stone_mc2 stays implicit
+# 1.1's light came from the shipped sky's sun (from 280 at 45, white), but weaker: relit with it the facings
+# it reaches were too bright (lightcheck.py: up x1.43, S 1.61, E 1.44 against N 1.19, W 1.24). Compile-only
+# copy with the sun 1.1 had (loaded before the pk3's sg.shader, so it wins; not packaged).
+SKY_SUN = 28
+SKY_COMPILE = f"""textures/sg_sky/fire-storm
+{{
+	qer_editorimage env/fire-storm512_ft.tga
+	surfaceparm noimpact
+	surfaceparm nolightmap
+	surfaceparm nodlight
+	surfaceparm sky
+	nopicmip
+	nomipmaps
+	q3map_sunExt 1 1 1 {SKY_SUN} 280 45 2 8
+	q3map_lightmapFilterRadius 0 8
+	q3map_skylight 100 3
+	skyparms env/fire-storm512 128 -
+}}
+"""
+
 COMPILE_SHADERS = f"""// tools/maps/{NAME}/map.py: compile-only shaders
 textures/{HILLS}
 {{
@@ -462,6 +484,7 @@ def edit(text, work):
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n}}\n" for s in used))
     (scripts / f"zz_sgmaps_{NAME}_compile.shader").write_text(COMPILE_SHADERS)
+    (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
     ents = [
         {"classname": "misc_model", "origin": "0 0 0", "model": f"models/sgmaps/{NAME}/terrain.ply",
          "_remap": f"*;{GROUND}", "spawnflags": "4", "_castshadows": "1", "_receiveshadows": "1"},
