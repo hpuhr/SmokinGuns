@@ -1165,6 +1165,8 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker,
 		targ->client->lasthurt_mod = mod;
 
 		attacker->client->lasthurt_victim = targ->s.number;
+		attacker->client->shot_victim = targ->s.number;
+		attacker->client->shot_hits++;
 	}
 
 	// figure momentum add, even if the damage won't be taken

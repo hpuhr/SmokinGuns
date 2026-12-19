@@ -5,7 +5,8 @@ A directory is searched for games.log files. Prints, from the once-a-second BotS
 time per AI node, standing still, what battle fight did, distance to the enemy against the band
 the bot means to keep by weapon kind, backing off when too near, weapons held at the wrong range,
 reloading in sight; from BalanceKill (g_balanceTest): kills per bot minute and their distance;
-from BotEnemy: the distance at which bots took on a new enemy; from BotNode:
+from Shot: hit share per trigger pull by weapon kind and distance band, pellets hit per shotgun
+shell; from BotEnemy: the distance at which bots took on a new enemy; from BotNode:
 node changes per bot minute and the most common reasons."""
 import statistics
 import sys
@@ -42,7 +43,7 @@ def pct(n, d):
     return f'{n / d:4.0%}' if d else '   -'
 
 
-states, enemies, nodes, killdist = [], [], [], []
+states, enemies, nodes, killdist, shots = [], [], [], [], []
 for log in logs(sys.argv[1:]):
     for line in log.open(errors='replace'):
         if 'BotState:' in line:
@@ -56,6 +57,11 @@ for log in logs(sys.argv[1:]):
         elif 'BotEnemy:' in line:
             f = line.split('BotEnemy:')[1].split()
             enemies.append(dict(dist=float(f[2]), weapon=f[3], eweapon=f[4], visible=f[5] == '1'))
+        elif 'Shot:' in line:
+            f = line.split('Shot:')[1].split()
+            if len(f) >= 8:
+                shots.append(dict(bot=f[1] == '1', weapon=f[2], hit=f[3] == '1', dist=float(f[5]),
+                                  pellets=int(f[6]), phits=int(f[7])))
         elif 'BalanceKill:' in line:
             killdist.append(float(line.split('BalanceKill:')[1].split()[2]) * 0.0346)
         elif 'BotNode:' in line:
@@ -131,3 +137,30 @@ if enemies:
 print('\nmost common node changes')
 for (node, reason), c in Counter(nodes).most_common(12):
     print(f'  {c:6}  {node:16} {reason}')
+
+if shots:
+    print('\nshots (one per trigger pull; a hit: any bullet or pellet hit a player), by the distance to the '
+          'player hit or, missed, the enemy nearest the aim line')
+    bands = (('<12 m', 0, 12), ('12-40 m', 12, 40), ('>40 m', 40, 1e9), ('no target', -2, 0))
+    print('  who    kind      shots  hit    ' + '  '.join(f'{b:>14}' for b, _, _ in bands))
+    for who in (True, False):
+        for k in ('pistol', 'dual', 'fanned', 'rifle', 'sharps', 'shotgun', 'other', 'all'):
+            ss = [s for s in shots if s['bot'] == who and (k == 'all' or kind(s['weapon']) == k)]
+            if not ss:
+                continue
+            cells = []
+            for b, lo, hi in bands:
+                bs = [s for s in ss if lo <= s['dist'] < hi] if lo >= 0 else [s for s in ss if s['dist'] < 0]
+                cells.append(f'{pct(sum(s["hit"] for s in bs), len(bs))} of {len(bs):6}')
+            print(f'  {"bot" if who else "human":6} {k:7} {len(ss):7} {pct(sum(s["hit"] for s in ss), len(ss))}   '
+                  + '  '.join(f'{c:>14}' for c in cells))
+    sg = [s for s in shots if kind(s['weapon']) == 'shotgun' and s['pellets'] > 1]
+    if sg:
+        print('\nshotgun shells: pellets that hit, per shell, by distance (all shells, then hits only)')
+        for b, lo, hi in bands[:3]:
+            bs = [s for s in sg if lo <= s['dist'] < hi]
+            hs = [s for s in bs if s['phits']]
+            if bs:
+                print(f'  {b:8} {len(bs):6} shells: {sum(s["phits"] for s in bs) / len(bs):4.1f} of '
+                      f'{sum(s["pellets"] for s in bs) / len(bs):4.1f} pellets'
+                      + (f'; hits {len(hs)}: {sum(s["phits"] for s in hs) / len(hs):4.1f} pellets each' if hs else ''))

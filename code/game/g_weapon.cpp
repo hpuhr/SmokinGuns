@@ -1283,6 +1283,71 @@ void CalcMuzzlePointOrigin ( gentity_t *ent, vec3_t origin, vec3_t forward, vec3
 FireWeapon
 ===============
 */
+/*
+===============
+LogShot
+
+Counts a bullet gun's shot (all pellets of a shotgun shell as one) in accuracy_shots, and in
+accuracy_hits if it hit an enemy player. bot_decisionlog 1 logs it, for tools/bot_decisions.py:
+Shot: <client> <bot 0|1> <weapon> <hit 0|1> <target> <target distance m> <pellets> <pellets hit>
+The weapon as in BotState ("2x" first for two pistols, "fan-" for a fanned shot); the target is the
+player hit, or else the living enemy nearest the aim line within 15 degrees with a clear line from
+the muzzle (-1 and -1 for none). Pellets: those of a shotgun shell, both barrels' for a double shot,
+1 for a bullet; pellets hit counts the bullets or pellets that hit a player.
+===============
+*/
+extern vmCvar_t bot_decisionlog;
+
+static void LogShot( gentity_t *ent, qboolean altfire, int weapon ) {
+	gclient_t *client = ent->client;
+	gentity_t *victim = client->shot_victim >= 0 ? &g_entities[client->shot_victim] : nullptr;
+	const bool hit = victim && victim->client && !OnSameTeam( victim, ent );
+
+	client->accuracy_shots++;
+	if ( hit ) {
+		client->accuracy_hits++;
+	}
+	if ( !bot_decisionlog.integer ) {
+		return;
+	}
+	const gentity_t *target = hit ? victim : nullptr;
+	if ( !target ) {
+		float best = cosf( DEG2RAD( 15 ) );
+		for ( int i = 0; i < level.maxclients; i++ ) {
+			gentity_t *other = &g_entities[i];
+			if ( other == ent || !other->inuse || !other->client || other->health <= 0 ||
+				other->client->sess.sessionTeam == TEAM_SPECTATOR || OnSameTeam( other, ent ) ) {
+				continue;
+			}
+			vec3_t dir;
+			VectorSubtract( other->r.currentOrigin, muzzle, dir );
+			VectorNormalize( dir );
+			const float c = DotProduct( dir, forward );
+			if ( c <= best ) {
+				continue;
+			}
+			trace_t tr;
+			trap_Trace( &tr, muzzle, nullptr, nullptr, other->r.currentOrigin, ent->s.number, MASK_SOLID );
+			if ( tr.fraction < 1.0f ) {
+				continue;
+			}
+			best = c;
+			target = other;
+		}
+	}
+	const char *name = BG_WeaponConfigName( weapon );
+	const char *prefix = client->ps.weapon2 && bg_weaponlist[weapon].wp_sort == WPS_PISTOL ? "2x" :
+		altfire && bg_weaponlist[weapon].wp_sort == WPS_PISTOL ? "fan-" : "";
+	int pellets = 1;
+	if ( weapon == WP_SAWEDOFF || weapon == WP_REMINGTON_GAUGE || weapon == WP_WINCH97 ) {
+		pellets = bg_weaponlist[weapon].count * ( altfire ? 2 : 1 );
+	}
+	G_LogPrintf( "Shot: %d %d %s%s %d %d %.1f %d %d\n", ent->s.number, ( ent->r.svFlags & SVF_BOT ) ? 1 : 0,
+		prefix, name ? name : "none", hit ? 1 : 0, target ? target->s.number : -1,
+		target ? Distance( ent->r.currentOrigin, target->r.currentOrigin ) * 0.0346f : -1.0f,
+		pellets, client->shot_hits );
+}
+
 void FireWeapon( gentity_t *ent, qboolean altfire, int weapon ) {
 	float spread = bg_weaponlist[weapon].spread;
 	float damage = bg_weaponlist[weapon].damage;
@@ -1326,6 +1391,8 @@ void FireWeapon( gentity_t *ent, qboolean altfire, int weapon ) {
 
 	CalcMuzzlePointOrigin ( ent, ent->client->oldOrigin, forward, right, up, muzzle );
 
+	ent->client->shot_victim = -1;
+	ent->client->shot_hits = 0;
 	// fire the specific weapon
 	switch( weapon ) {
 	case WP_KNIFE:
@@ -1370,6 +1437,9 @@ void FireWeapon( gentity_t *ent, qboolean altfire, int weapon ) {
 	default:
 // FIXME		G_Error( "Bad ent->s.weapon" );
 		break;
+	}
+	if ( weapon != WP_KNIFE && weapon != WP_DYNAMITE && weapon != WP_MOLOTOV ) {
+		LogShot( ent, altfire, weapon );
 	}
 }
 

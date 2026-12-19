@@ -383,8 +383,10 @@ struct gclient_s {
 
 	int			accurateCount;		// for "impressive" reward sound
 
-	int			accuracy_shots;		// total number of shots
-	int			accuracy_hits;		// total number of hits
+	int			accuracy_shots;		// total number of shots (bullet guns, FireWeapon)
+	int			accuracy_hits;		// total number of them that hit an enemy
+	int			shot_victim;		// the player the shot in FireWeapon hit, -1 none
+	int			shot_hits;			// bullets or pellets of that shot that hit a player
 
 	//
 	int			lastkilled_client;	// last client that this client killed
