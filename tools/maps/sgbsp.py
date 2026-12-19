@@ -69,6 +69,25 @@ def material(name):
     return 0
 
 
+MAX_TEX_LINES = 200  # MAX_BRUSHSIDES in code/game/bg_public.h
+BRUSHES, BRUSHSIDES, SURFACES = 8, 9, 13
+
+
+def collision_shaders(bsp):
+    """the shader numbers a trace can return: those of brush sides, brushes and patches"""
+    hit = set()
+    o, n = bsp.lumps[BRUSHSIDES]
+    hit.update(struct.unpack_from("<ii", bsp.data, o + 8 * i)[1] for i in range(n // 8))
+    o, n = bsp.lumps[BRUSHES]
+    hit.update(struct.unpack_from("<iii", bsp.data, o + 12 * i)[2] for i in range(n // 12))
+    o, n = bsp.lumps[SURFACES]
+    for i in range(n // 104):
+        shader, _, kind = struct.unpack_from("<iii", bsp.data, o + 104 * i)
+        if kind == 2:
+            hit.add(shader)
+    return hit
+
+
 def fix_shader_flags(bsp, orig_bsp, orig_tex, colour_of=None, aliases=None):
     """Rewrite bsp's shader flags into SG's indexes; return the .tex text.
 
@@ -78,7 +97,12 @@ def fix_shader_flags(bsp, orig_bsp, orig_tex, colour_of=None, aliases=None):
     known = {}
     for (name, _, _), line in zip(orig_bsp.shaders(), orig_tex):
         known.setdefault(name.lower(), line)
-    lines = []
+    # the game reads at most MAX_TEX_LINES lines (MAX_BRUSHSIDES in bg_public.h) and rejects the whole file
+    # above that, and a breakable sends its index in an 8-bit event parameter. A remaster adds many shaders
+    # (models, terrain), so the lines are shared: the shaders traces can hit (brush sides, patches) keep
+    # their own material and colour, a line per distinct one; every other shader only needs its flags
+    hit = collision_shaders(bsp)
+    lines, index = [], {}
     for k, (name, flags, _) in enumerate(bsp.shaders()):
         # textures/sgmaps_hidden/X: an unseen copy of shader X (brushes kept as collision under a model)
         if name.lower().startswith("textures/" + HIDDEN):
@@ -87,8 +111,15 @@ def fix_shader_flags(bsp, orig_bsp, orig_tex, colour_of=None, aliases=None):
         if line is None:
             colour = colour_of(name) if colour_of else None
             line = (flags & ~MATERIAL_BITS | material(name), colour or (1.0, 1.0, 1.0))
-        lines.append(line)
-        bsp.set_shader_flags(k, k)
+        if k not in hit:
+            line = (line[0], (1.0, 1.0, 1.0))
+        key = (line[0], tuple(round(c, 6) for c in line[1]))
+        if key not in index:
+            index[key] = len(lines)
+            lines.append(line)
+        bsp.set_shader_flags(k, index[key])
+    if len(lines) > MAX_TEX_LINES:
+        raise SystemExit(f".tex needs {len(lines)} lines, the game reads at most {MAX_TEX_LINES}")
     text = f"TEXFILE\n{len(lines)}\n\n"
     text += "".join(f"{f} {c[0]:f} {c[1]:f} {c[2]:f}\n" for f, c in lines)
     return text

@@ -165,9 +165,14 @@ def main():
             report = f"deluxe luxels given the surface's normal: {deluxefix.fix(maps / f'{name}.bsp', maps / name)}"
             print(report)
             log.write(report + "\n")
+        shutil.copyfile(maps / f"{name}.bsp", work / f"{name}_lit.bsp")
 
     if "tex" in todo:
-        bsp = sgbsp.Bsp.load(maps / f"{name}.bsp")
+        # the tex stage rewrites the shaders' flags in place: always start from the bsp as light left it
+        lit = work / f"{name}_lit.bsp"
+        if not lit.exists():
+            sys.exit(f"no {lit}: run from light once, then --from tex can redo it")
+        bsp = sgbsp.Bsp.load(lit)
         tex = sgbsp.fix_shader_flags(bsp, sgbsp.Bsp.load(orig / f"{name}.bsp"),
                                      sgbsp.read_tex(orig / f"{name}.tex"), colour_of,
                                      getattr(mod, "TEX_ALIASES", None))
