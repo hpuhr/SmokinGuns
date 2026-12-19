@@ -2642,6 +2642,8 @@ int AINode_Battle_Chase(bot_state_t *bs)
 	}
 	//
 	BotUpdateBattleInventory(bs, bs->enemy);
+	// the gun for the distance it will meet the enemy at (bot_rangeweapon)
+	BotChooseWeapon(bs);
 	//initialize the movement state
 	BotSetupForMovement(bs);
 

@@ -10,7 +10,8 @@
 # KEEPOFF (bot_keepoff: 1 default, pistols and rifles keep out of shotgun reach; 2 even clients only; 0),
 # RETREAT (bot_retreat: 1 default, wounded bots fall back to cover; 2 even clients only; 0),
 # BOTSKILLS (g_botSkillConfig: a bot skill file, e.g. one in configs/ of the package),
-# DECISIONS (bot_decisionlog: 0 default; 1 logs what bots decide, for tools/bot_decisions.py),
+# DECISIONS (bot_decisionlog: 0 default; 1 logs what bots decide, for tools/bot_decisions.py;
+# 2 also a BotTrace line per bot and frame: weapon choice, movement, firing, for one short round),
 # LADDERS (1: the bot files with ladders of build/hdpkg/smokinguns/sgbots_src.dpkdir if there; 0: 1.1's).
 # Each match restarts the same map with the same bots. A map given as map@n is played once
 # more, with its results in <map>-n.

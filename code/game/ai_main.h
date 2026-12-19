@@ -296,6 +296,11 @@ typedef struct bot_state_s
 	const char *fight_move[8];						//battle fight movements and their ms
 	int fight_move_ms[8];
 	int fight_other_ms;								//ms in other AI nodes (chase, cover, ...)
+	// why, this frame, for the BotTrace lines of bot_decisionlog 2 (BotLogTrace)
+	const char *weapon_why;							//BotChooseWeapon and BotRangeWeapon
+	const char *fire_why;							//BotCheckAttack: what stopped it, or fire
+	vec3_t move_wish;								//last direction BotMoveInDir was given
+	int move_wish_time;								//level.time of it
 
 	int cmdweapon;
 	//

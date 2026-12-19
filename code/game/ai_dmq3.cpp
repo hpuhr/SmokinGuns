@@ -777,17 +777,25 @@ float BotSkillFloat(bot_state_t *bs, int characteristic, float min, float max) {
 ==================
 BotRangeWeapon
 
-With bot_rangeweapon, the weapon the bot carries that wins most at its enemy's distance, in
-place of choice, the one BotChooseBestWeapon picked: shotguns up close, the Sharps far out. It changes
-weapons only for a clear gain (BOT_RANGE_GAIN), not while reloading, and not within
-BOT_RANGE_HOLD of the last change. Dynamite, molotovs and the gatling stay as they were chosen.
-Before, bots always took the highest slot: a shotgun at 60 m, a Sharps at 3 m.
+With bot_rangeweapon, always a gun made for the enemy's distance if the bot has one with rounds
+(BotWeaponTier): under 12 m a shotgun, 12 to 40 m a pistol or a rifle, beyond 40 m the Sharps or a
+rifle; else one that will do: a pistol or a rifle, never a shotgun beyond 12 m or the Sharps under
+40 m. The gun in hand keeps its tier BOT_RANGE_SLACK further, so the bot does not switch back and
+forth at a band's edge: with a shotgun out it takes its pistol or rifle beyond 15 m, and the
+shotgun again under 12 m. A better tier is taken at once, even while reloading. Within a tier, the
+gun that wins most there (botRangeScores), but only for a clear gain (BOT_RANGE_GAIN), not while
+reloading, and not within BOT_RANGE_HOLD of the last change. Without an enemy, the gun for
+BOT_RANGE_IDLE. Dynamite, molotovs and the gatling stay as they were chosen. Before, bots always
+took the highest slot: a shotgun at 60 m, a Sharps at 3 m; and with the scores alone a shotgun
+stayed out at 12 to 40 m against one pistol.
 ==================
 */
 #define BOT_RANGE_SHORT 347		// 12 m
 #define BOT_RANGE_LONG 1156		// 40 m
 #define BOT_RANGE_GAIN 1.15f	// change for a 15% better weapon only
 #define BOT_RANGE_HOLD 1.5f		// seconds after a change
+#define BOT_RANGE_SLACK 87		// 3 m: how much further the gun in hand keeps its tier
+#define BOT_RANGE_IDLE 578		// 20 m: no enemy, the gun for this distance
 
 // kills per death by band (below 12 m, 12 to 40 m, beyond), one pistol aimed and two pistols:
 // bot matches with one weapon each (round j0 of tests/server/balance-matrix.sh, 130000 kills)
@@ -835,36 +843,81 @@ static float BotRangeScore(const playerState_t *ps, int weapon, int band) {
 	return botRangeScores[weapon - WP_REM58].one[band] * loaded;
 }
 
+static qboolean IsShotgun(int weapon);
+
+// how well a gun (WP_AKIMBO for two pistols) fits a distance: 2 made for it, 1 will do, 0 never.
+// Under 12 m a shotgun, then a pistol or a rifle; 12 to 40 m a pistol or a rifle; beyond 40 m the
+// Sharps or a rifle, then a pistol. A shotgun never beyond 12 m, the Sharps never under 40 m
+static int BotWeaponTier(int weapon, float dist) {
+	const int band = dist < BOT_RANGE_SHORT ? 0 : dist < BOT_RANGE_LONG ? 1 : 2;
+	if (IsShotgun(weapon))
+		return band == 0 ? 2 : 0;
+	if (weapon == WP_SHARPS)
+		return band == 2 ? 2 : 0;
+	if (weapon == WP_AKIMBO || bg_weaponlist[weapon].wp_sort == WPS_PISTOL)
+		return band == 1 ? 2 : 1;
+	return band == 0 ? 1 : 2;	// rifles
+}
+
+// the gun in hand keeps its tier BOT_RANGE_SLACK past a band's edge
+static int BotWeaponTierInHand(int weapon, float dist) {
+	return std::max(BotWeaponTier(weapon, std::max(dist - BOT_RANGE_SLACK, 0.0f)),
+		BotWeaponTier(weapon, dist + BOT_RANGE_SLACK));
+}
+
 static int BotRangeWeapon(bot_state_t *bs, int choice, float *enemydist) {
 	const playerState_t *ps = &bs->cur_ps;
 	aas_entityinfo_t entinfo;
 
-	if (!BotUsesRangeWeapons(bs) || bs->enemy < 0 || choice == WP_GATLING || choice == WP_DYNAMITE ||
-			choice == WP_MOLOTOV || choice == WP_KNIFE)
+	if (!BotUsesRangeWeapons(bs) || choice == WP_GATLING || choice == WP_DYNAMITE ||
+			choice == WP_MOLOTOV || choice == WP_KNIFE) {
+		bs->weapon_why = BotUsesRangeWeapons(bs) ? "special" : "range_off";
 		return choice;
-	BotEntityInfo(bs->enemy, &entinfo);
-	if (!entinfo.valid)
-		return choice;
-	const float dist = Distance(entinfo.origin, bs->origin);
-	*enemydist = dist;
+	}
+	float dist = BOT_RANGE_IDLE;	// no enemy: the gun for the middle distance
+	if (bs->enemy >= 0) {
+		BotEntityInfo(bs->enemy, &entinfo);
+		if (!entinfo.valid) {
+			bs->weapon_why = "enemy_invalid";
+			return choice;
+		}
+		dist = Distance(entinfo.origin, bs->origin);
+		*enemydist = dist;
+	}
 	const int band = dist < BOT_RANGE_SHORT ? 0 : dist < BOT_RANGE_LONG ? 1 : 2;
 	const int current = bs->weaponnum;
 	const float currentscore = BotRangeScore(ps, current, band);
-	if (currentscore > 0 && (BotIsReloading(bs) || FloatTime() - bs->weaponchange_time < BOT_RANGE_HOLD))
-		return current;
+	const int currenttier = currentscore > 0 ? BotWeaponTierInHand(current, dist) : 0;
 	const qboolean akimbo = ps->stats[STAT_FLAGS] & SF_SEC_PISTOL ||
 		BG_CountTypeWeapons(WPS_PISTOL, ps->stats[STAT_WEAPONS]) >= 2 ? qtrue : qfalse;
-	int best = choice;
-	float bestscore = BotRangeScore(ps, choice, band);
+	// the gun of the best tier with rounds, the most winning one there
+	int best = currenttier ? current : 0, besttier = currenttier;
+	float bestscore = currenttier ? currentscore : 0;
 	for (int i = WP_REM58; i <= WP_WINCH97; i++) {
 		const int w = akimbo && bg_weaponlist[i].wp_sort == WPS_PISTOL ? WP_AKIMBO : i;
 		const float score = BotRangeScore(ps, w, band);
-		if (score > bestscore) {
+		if (score <= 0 || w == current)
+			continue;
+		const int tier = BotWeaponTier(w, dist);
+		if (tier > besttier || (tier == besttier && tier && score > bestscore)) {
 			best = w;
+			besttier = tier;
 			bestscore = score;
 		}
 	}
-	return currentscore > 0 && bestscore < currentscore * BOT_RANGE_GAIN ? current : best;
+	if (!best) {
+		bs->weapon_why = "none_fits";
+		return choice;
+	}
+	// a gun of the same tier as the one in hand: not while reloading or just after a change, and
+	// only for a clear gain. A better tier always
+	if (best != current && besttier == currenttier && (BotIsReloading(bs) ||
+			FloatTime() - bs->weaponchange_time < BOT_RANGE_HOLD || bestscore < currentscore * BOT_RANGE_GAIN)) {
+		bs->weapon_why = "same_tier_keep";
+		return current;
+	}
+	bs->weapon_why = best == current ? "best_in_hand" : besttier > currenttier ? "better_tier" : "same_tier_gain";
+	return best;
 }
 
 /*
@@ -872,13 +925,23 @@ static int BotRangeWeapon(bot_state_t *bs, int choice, float *enemydist) {
 BotChooseWeapon
 ==================
 */
+static std::string BotWeaponLogName(int weapon) {
+	if (weapon == WP_AKIMBO) {
+		return "2x";
+	}
+	const char *name = weapon > WP_NONE && weapon < WP_NUM_WEAPONS ? BG_WeaponConfigName(weapon) : nullptr;
+	return name ? name : va("%d", weapon);
+}
+
 void BotChooseWeapon(bot_state_t *bs) {
 	int newweaponnum;
 
 	if (bs->cur_ps.weaponstate == WEAPON_RAISING ||
 			bs->cur_ps.weaponstate == WEAPON_DROPPING) {
+		bs->weapon_why = "changing";
 		bs->cmdweapon = bs->weaponnum;
 	} else {
+		bs->weapon_why = "best";
 		// an empty gun (both empty, with two pistols) is not reloaded in the open while another
 		// gun has rounds in it: the bot switches to that one
 		const playerState_t *ps = &bs->cur_ps;
@@ -889,23 +952,30 @@ void BotChooseWeapon(bot_state_t *bs) {
 		float enemydist = -1;	// set where BotRangeWeapon chose
 		if (newweaponnum != loaded)
 			newweaponnum = BotRangeWeapon(bs, newweaponnum, &enemydist);
+		else
+			bs->weapon_why = "empty_other_loaded";
 		const int ranged = enemydist >= 0 ? newweaponnum : -1;
 		// a lit dynamite or molotov can't be put away (PM_BeginWeaponChange): keep it until thrown,
 		// or its fuse runs out in the hand and it flies off at random
-		if ((ps->weapon == WP_DYNAMITE || ps->weapon == WP_MOLOTOV) && ps->stats[STAT_WP_MODE] < 0)
+		if ((ps->weapon == WP_DYNAMITE || ps->weapon == WP_MOLOTOV) && ps->stats[STAT_WP_MODE] < 0) {
 			newweaponnum = ps->weapon;
+			bs->weapon_why = "lit";
+		}
 		// nothing to shoot with and the enemy at arm's length: the knife
 		if (empty && !loaded && bs->enemy >= 0 && (ps->stats[STAT_WEAPONS] & (1 << WP_KNIFE))) {
 			aas_entityinfo_t entinfo;
 			BotEntityInfo(bs->enemy, &entinfo);
-			if (entinfo.valid && Distance(entinfo.origin, bs->origin) < BOT_KNIFE_RANGE)
+			if (entinfo.valid && Distance(entinfo.origin, bs->origin) < BOT_KNIFE_RANGE) {
 				newweaponnum = WP_KNIFE;
+				bs->weapon_why = "knife";
+			}
 		}
-		// g_botLog: "BotWeapon: <client> <from> <to> <enemy distance in m>" for each change that
-		// BotRangeWeapon chose
-		if (bs->weaponnum != newweaponnum && newweaponnum == ranged && g_botLog.integer)
-			G_LogPrintf("BotWeapon: %d %d %d %.0f\n", bs->client, bs->weaponnum, newweaponnum,
-				enemydist * 0.0346f);
+		// g_botLog or bot_decisionlog: "BotWeapon: <client> <from> <to> <enemy distance in m>" for
+		// each change that BotRangeWeapon chose, weapons by their weapons file names, 2x for two pistols
+		if (bs->weaponnum != newweaponnum && newweaponnum == ranged &&
+				(g_botLog.integer || bot_decisionlog.integer))
+			G_LogPrintf("BotWeapon: %d %s %s %.1f\n", bs->client, BotWeaponLogName(bs->weaponnum).c_str(),
+				BotWeaponLogName(newweaponnum).c_str(), enemydist * 0.0346f);
 		if (bs->weaponnum != newweaponnum) bs->weaponchange_time = FloatTime();
 		bs->weaponnum = newweaponnum;
 		//BotAI_Print(PRT_MESSAGE, "bs->weaponnum = %d\n", bs->weaponnum);
@@ -1771,6 +1841,8 @@ int BotMoveInDir(bot_moveresult_t *moveresult, bot_state_t *bs, vec3_t direction
 	direction[2] = 0;
 	if (VectorNormalize(direction) < 0.01f)
 		return qfalse;
+	VectorCopy(direction, bs->move_wish);
+	bs->move_wish_time = level.time;
 	VectorMA(bs->origin, distance, direction, end);
 	BotAI_Trace(&trace, bs->origin, mins, maxs, end, bs->entitynum, MASK_SOLID | CONTENTS_PLAYERCLIP);
 	if (trace.startsolid || trace.fraction * distance < BOT_DIR_MIN) {
@@ -1899,6 +1971,13 @@ BotFight: <client> <enemy> <weapon> <enemy's weapon> <band from m> <band to m> <
 	enemy_died (by anyone), switched (to another enemy), lost (no enemy)> <movement:% of the time>...  each fight,
 	from taking on an enemy to the end; band and weapons as at the start, the times by the band of
 	each frame
+bot_decisionlog 2 adds, for short test rounds, one line per bot and frame:
+BotTrace: <client> <node> <weapon held> <weapon wanted> <why: BotChooseWeapon, BotRangeWeapon>
+	<weapon state> <rounds loaded> <guns carried name:loaded/reserve,...> <enemy or -1> <distance m>
+	<band from m> <band to m> <movement> <moved: BotMoveInDir this frame, or -> <that direction
+	towards the enemy, -1 to 1> <speed towards the enemy u/s> <speed u/s> <fire: fire, or what
+	stopped BotCheckAttack (reload, reaction, throttle, fov, wall, shotgun_range ...), - not checked>
+	<the last command: forward, right, up -127..127> <walking 0|1> <ducked 0|1> <on the ground 0|1>
 A weapon is its weapons file name, "2x" first for two pistols, "fan-" first for a pistol fanned in
 g_balanceTest. The band is the distance BotFightingBand keeps to the enemy. The movement is what
 battle fight did in the bot's last frame there: keepoff (backing off by bot_keepoff), back, in, hold
@@ -2000,6 +2079,48 @@ static void BotLogFight(bot_state_t *bs, const gentity_t *enemy) {
 	}
 }
 
+// bot_decisionlog 2: one BotTrace line per bot and frame, see BotLogDecisions
+static void BotLogTrace(bot_state_t *bs, const gentity_t *enemy) {
+	static const char *const states[] = {"ready", "raising", "dropping", "firing", "reloading", "jumping"};
+	const playerState_t *ps = &bs->cur_ps;
+	std::string guns;
+	for (int w = WP_KNIFE + 1; w < WP_NUM_WEAPONS; w++) {
+		if (!(ps->stats[STAT_WEAPONS] & (1 << w)))
+			continue;
+		const char *name = BG_WeaponConfigName(w);
+		const int clip = bg_weaponlist[w].clip;
+		guns += va("%s%s:%d/%d", guns.empty() ? "" : ",", name ? name : va("%d", w), ps->ammo[w],
+			clip > 0 && clip < MAX_WEAPONS ? ps->ammo[clip] : 0);
+	}
+	float dist = -1, mindist = -1, maxdist = -1, wish = 0, toward = 0;
+	if (enemy) {
+		aas_entityinfo_t entinfo;
+		BotEntityInfo(bs->enemy, &entinfo);
+		BotFightingBand(bs, entinfo.weapon, &mindist, &maxdist);
+		dist = Distance(bs->origin, enemy->r.currentOrigin);
+		vec3_t dir;
+		VectorSubtract(enemy->r.currentOrigin, bs->origin, dir);
+		dir[2] = 0;
+		VectorNormalize(dir);
+		toward = DotProduct(ps->velocity, dir);
+		if (bs->move_wish_time == level.time)
+			wish = DotProduct(bs->move_wish, dir);
+	}
+	const float m = 0.0346f;
+	const usercmd_t *cmd = &g_entities[bs->client].client->pers.cmd;
+	G_LogPrintf("BotTrace: %d %s %s %s %s %s %d %s %d %.1f %.1f %.1f %s %s %.2f %.0f %.0f %s %d %d %d %d %d %d\n", bs->client,
+		BotLogWord(bs->ainodename).c_str(), BotLoadoutName(bs->client).c_str(),
+		BotWeaponLogName(bs->weaponnum).c_str(), bs->weapon_why ? bs->weapon_why : "-",
+		ps->weaponstate >= 0 && ps->weaponstate <= WEAPON_JUMPING ? states[ps->weaponstate] : "?",
+		ps->ammo[ps->weapon] + (ps->weapon2 ? ps->ammo[ps->weapon2] : 0), guns.empty() ? "-" : guns.c_str(),
+		enemy ? bs->enemy : -1, dist * m, mindist * m, std::min(maxdist, 99999.0f) * m,
+		BotLogWord(bs->ainodename && !Q_stricmp(bs->ainodename, "battle fight") ? bs->move_path : nullptr).c_str(),
+		bs->move_wish_time == level.time ? "moved" : "-", wish, toward, VectorLength(ps->velocity),
+		bs->fire_why ? bs->fire_why : "-", cmd->forwardmove, cmd->rightmove, cmd->upmove,
+		usercmdButtonPressed(cmd->buttons, BTN_WALKING) ? 1 : 0, ps->pm_flags & PMF_DUCKED ? 1 : 0,
+		ps->groundEntityNum == ENTITYNUM_NONE ? 0 : 1);
+}
+
 static void BotLogDecisions(bot_state_t *bs) {
 	if (!bot_decisionlog.integer) {
 		bs->fight_start = 0;
@@ -2008,6 +2129,8 @@ static void BotLogDecisions(bot_state_t *bs) {
 	const gentity_t *enemy = bs->enemy >= 0 && bs->enemy < MAX_CLIENTS && g_entities[bs->enemy].inuse &&
 		g_entities[bs->enemy].client ? &g_entities[bs->enemy] : nullptr;
 	BotLogFight(bs, enemy);
+	if (bot_decisionlog.integer >= 2)
+		BotLogTrace(bs, enemy);
 	const bool newenemy = enemy && bs->enemy != bs->log_enemy;
 	bs->log_enemy = enemy ? bs->enemy : -1;
 	if (!newenemy && level.time - bs->log_state_time < 1000)
@@ -3753,19 +3876,19 @@ void BotCheckAttack(bot_state_t *bs) {
 	vec3_t mins = {-8, -8, -8}, maxs = {8, 8, 8};
 
 	if((bs->flags & BFL_RELOAD) || (bs->flags & BFL_RELOAD2))
-		return;
+		{ bs->fire_why = "reload"; return; }
 
 	attackentity = bs->enemy;
 	//
 	BotEntityInfo(attackentity, &entinfo);
 	//
 	reactiontime = BotSkillFloat(bs, CHARACTERISTIC_REACTIONTIME, 0, 5);
-	if (bs->enemysight_time > FloatTime() - reactiontime) return;
-	if (bs->teleport_time > FloatTime() - reactiontime) return;
+	if (bs->enemysight_time > FloatTime() - reactiontime) { bs->fire_why = "reaction"; return; }
+	if (bs->teleport_time > FloatTime() - reactiontime) { bs->fire_why = "teleport"; return; }
 	//if changing weapons
-	if (bs->weaponchange_time > FloatTime() - 0.1) return;
+	if (bs->weaponchange_time > FloatTime() - 0.1) { bs->fire_why = "weaponchange"; return; }
 	//check fire throttle characteristic
-	if (bs->firethrottlewait_time > FloatTime()) return;
+	if (bs->firethrottlewait_time > FloatTime()) { bs->fire_why = "throttle"; return; }
 	firethrottle = BotSkillFloat(bs, CHARACTERISTIC_FIRETHROTTLE, 0, 1);
 	if (bs->firethrottleshoot_time < FloatTime()) {
 		if (random() > firethrottle) {
@@ -3781,22 +3904,22 @@ void BotCheckAttack(bot_state_t *bs) {
 	//
 	VectorSubtract(bs->aimtarget, bs->eye, dir);
 	if (VectorLengthSquared(dir) > Square(BOT_SIGHT_RANGE))
-		return;
+		{ bs->fire_why = "sightrange"; return; }
 	//
 	if (bs->weaponnum == WP_KNIFE) {
 		if (VectorLengthSquared(dir) > Square(60)) {
-			return;
+			{ bs->fire_why = "knife_range"; return; }
 		}
 	}
 	// not at an enemy too near (the blast or fire would reach the bot) or out of reach: the
 	// fighting band moves the bot to throwing range first
 	if ((bs->weaponnum == WP_DYNAMITE || bs->weaponnum == WP_MOLOTOV) && !BotInThrowingRange(bs))
-		return;
+		{ bs->fire_why = "throw_range"; return; }
 	// a shotgun holds its fire beyond twice its range, where most pellet damage is lost, and moves
 	// in: fired from 30 m, it ran dry and went to cover to reload, and its fights ended out of reach
 	if (IsShotgun(bs->cur_ps.weapon) &&
 		VectorLengthSquared(dir) > Square(BOT_SHOTGUN_FIRE * bg_weaponlist[bs->cur_ps.weapon].range))
-		return;
+		{ bs->fire_why = "shotgun_range"; return; }
 	if (VectorLengthSquared(dir) < Square(100))
 		fov = 120;
 	else
@@ -3804,10 +3927,10 @@ void BotCheckAttack(bot_state_t *bs) {
 	//
 	vectoangles(dir, angles);
 	if (!InFieldOfVision(bs->viewangles, fov, angles, attackentity))
-		return;
+		{ bs->fire_why = "fov"; return; }
 	BotAI_Trace(&bsptrace, bs->eye, NULL, NULL, bs->aimtarget, bs->client, CONTENTS_SOLID|CONTENTS_PLAYERCLIP);
 	if (bsptrace.fraction < 1 && bsptrace.ent != attackentity)
-		return;
+		{ bs->fire_why = "wall"; return; }
 
 	//get the weapon info
 	bx.ai.BotGetWeaponInfo(bs->ws, bs->weaponnum, &wi);
@@ -3828,7 +3951,7 @@ void BotCheckAttack(bot_state_t *bs) {
 		if (trace.ent != attackentity) {
 			//if a teammate is hit
 			if (BotSameTeam(bs, trace.ent))
-				return;
+				{ bs->fire_why = "teammate"; return; }
 		}
 	}
 	//if won't hit the enemy or not attacking a player (obelisk)
@@ -3838,7 +3961,7 @@ void BotCheckAttack(bot_state_t *bs) {
 			if (trace.fraction * 1000 < wi.proj.radius) {
 				points = (wi.proj.damage - 0.5 * trace.fraction * 1000) * 0.5;
 				if (points > 0) {
-					return;
+					{ bs->fire_why = "splash"; return; }
 				}
 			}
 			//FIXME: check if a teammate gets radial damage
@@ -3860,7 +3983,7 @@ void BotCheckAttack(bot_state_t *bs) {
 
 			bs->pistol_trigger = (fan && !bs->cur_ps.weapon2) ? 2 : 1;
 			bs->pistol_fan_delay = (int) (BOT_FAN_DELAY * (1 - attack_skill));
-			return;
+			{ bs->fire_why = "fire"; return; }
 		}
 		if((bg_weaponlist[bs->cur_ps.weapon].wp_sort == WPS_PISTOL &&
 			!bs->cur_ps.weapon2 && fan)
@@ -3875,6 +3998,7 @@ void BotCheckAttack(bot_state_t *bs) {
 
 		bs->flags ^= BFL_ATTACKED;
 	}
+	bs->fire_why = "fire";
 }
 
 /*
@@ -5460,6 +5584,7 @@ void BotDeathmatchAI(bot_state_t *bs, float thinktime) {
 	}
 	//reset the node switches from the previous frame
 	BotResetNodeSwitches();
+	bs->weapon_why = bs->fire_why = nullptr;
 	//execute AI nodes
 	for (i = 0; i < MAX_NODESWITCHES; i++) {
 		if (bs->ainode(bs)) break;
