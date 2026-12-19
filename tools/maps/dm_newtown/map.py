@@ -23,6 +23,27 @@ NAME = "dm_newtown"
 # 1.1 ships br_newtown as the same bsp byte for byte: build.py packages a copy under that name
 ALIASES = ["br_newtown"]
 GROUND_SHADER = "sg_blend/dirt_to_sand"
+# 1.1's dm_newtown is lit by two orange suns: sorbin512's from the south (.79 .18 0, 45, from 280 at 45)
+# and a second one high in the north-east, so the north walls are the bright ones. Relit with the shipped
+# shaders, only the first one lights: newtown's own sky shader carries a white sun from 40 at 70, but it
+# lights nothing in today's q3map2 (moved into sorbin512 it does, white and too bright: 1.1's was orange).
+# So sorbin512 carries both at compile time; the second, found by relighting and comparing the light per
+# facing with 1.1's (lightcheck.py), comes within 0.74 to 1.18 of 1.1 on every facing, against 0.20 to 0.68
+# with the shipped shaders.
+SKY_COMPILE = """textures/sg_sky/sorbin512
+{
+	qer_editorimage env/sorbin512_ft.tga
+	surfaceparm noimpact
+	surfaceparm nolightmap
+	surfaceparm nodlight
+	surfaceparm sky
+	q3map_sunExt .79 .18 0 45 280 45 2 32
+	q3map_sunExt 1 .5 .2 85 70 60 2 32
+	q3map_lightmapFilterRadius 0 8
+	q3map_skylight 100 6
+	skyparms env/sorbin512 128 -
+}
+"""
 ALPHA_VOLUME = "sg_alphamap/alpha_000"  # 1.1's alphaMod volumes: brown dirt inside
 ROCK = "sg_stone/stone_mc2"
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
@@ -250,6 +271,8 @@ def edit(text, work):
     (scripts / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n}}\n" for s in used))
+    # compile-only: the sun 1.1 was lit with (loaded before the pk3's sg.shader, so it wins; not packaged)
+    (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
     lit = {"classname": "misc_model", "origin": "0 0 0", "spawnflags": "4", "_castshadows": "1"}
     ents = [dict(lit, model=f"models/sgmaps/{NAME}/ground.ply", _remap=f"*;{GROUND}", _receiveshadows="1"),
             dict(lit, model=f"models/sgmaps/{NAME}/rocks.ply", _remap=f"*;{ROCKS}", _receiveshadows="1")]
