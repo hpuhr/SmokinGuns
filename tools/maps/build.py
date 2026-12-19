@@ -189,8 +189,10 @@ def main():
         mbspc = ladder_aas.MBSPC if ladder_aas.MBSPC.exists() else MBSPC
         if mbspc == MBSPC:
             print(f"no patched mbspc at {ladder_aas.MBSPC}: the bot file gets no ladders")
-        run([mbspc, "-optimize", "-forcesidesvisible", "-threads", "16", "-output", aas,
-             "-bsp2aas", aas / f"{name}.bsp"], work / "aas.log", cwd=aas)
+        # relative paths: mbspc overflows a path buffer on long absolute ones ("buffer overflow detected",
+        # br_comanchecanyon)
+        run([mbspc, "-optimize", "-forcesidesvisible", "-threads", "16", "-output", ".",
+             "-bsp2aas", f"{name}.bsp"], work / "aas.log", cwd=aas)
         (aas / f"{name}.bsp").unlink()
 
     if "package" in todo:
