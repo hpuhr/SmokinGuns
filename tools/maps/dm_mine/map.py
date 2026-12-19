@@ -101,22 +101,25 @@ BUILDINGS = {
 
 # the lamps (sg_glass/glass_lamp brushes in the world and func_flare brushes, 37 places): q3map2 lights nothing from
 # brush entities' faces, so all go without q3map_surfacelight while compiling (read only by q3map2, never shipped)
-# and each gets a point light entity under the lamp (lamp_points), strength per lamp so that the surfaces within 96
-# units come out about as bright as in 1.1's lightmaps (~/tmp/sgmaps/mine/lampcheck.py); 0 where 1.1 shows no light
-# around it. Linear lights (br_elpaso's) reached across the tunnels: strengths that lit one lamp's surroundings as
-# in 1.1 lit the whole mine twice as bright as 1.1 (br_cobber's mine lamps are point lights too)
+# and each gets point lights beside its glass sides (lamp_lights; the mine's boxes sit on the ceilings, and 1.1's
+# pool on the ceiling around them needs the light at the box: a light under the box left the ceiling dark), the
+# lamp's strength split among them. Strength per lamp so that the surfaces seen from under the lamp (rays in 200
+# directions, ~/tmp/sgmaps/mine/lampprobe.py and cal.py, dm_dry's method) get as much above the build without lamps
+# as 1.1's lightmaps have there; an average of the lightmap within 96 units (counting the hidden brush faces behind
+# the models) had called 9 lamps dark and the mine's ceilings came out without their pools. Linear lights (br_elpaso's)
+# reached across the tunnels and lit the whole mine twice as bright as 1.1 (br_cobber's mine lamps are point lights)
 LAMP_COLOUR = "1 0.85 0.55"
 LAMP_DROP = 12
-LAMPS = {(-962, 554, -232): 0, (-954, -142, -232): 10, (-954, 250, -232): 162, (-858, 778, -24): 0,
-         (-834, 442, -104): 16, (-746, -390, -240): 80, (-698, 106, -112): 0, (-658, 778, -24): 0,
-         (-634, -726, 104): 26, (-560, 2250, 136): 0, (-560, 2378, 312): 110, (-560, 2434, 136): 0,
-         (-458, -254, -104): 17, (-450, 794, -232): 0, (-442, 58, -104): 0, (-442, 354, -172): 35,
-         (-358, 2608, 312): 0, (-248, 2390, 312): 24, (-242, -774, 120): 18, (-176, 2326, 208): 150,
-         (-176, 2566, 312): 150, (-146, 42, -104): 36, (-8, 2280, 134): 24, (54, 690, -232): 0,
-         (56, 2544, 110): 16, (70, -774, 120): 13, (134, 42, -104): 15, (168, 1496, 118): 80,
-         (224, 984, -236): 58, (224, 1208, 140): 77, (270, 474, -152): 29, (326, -774, 120): 20,
-         (350, 250, -104): 19, (448, 2488, 110): 0, (632, 1088, -20): 28, (728, 1368, 118): 0,
-         (1008, 1568, 118): 56}
+LAMP_SIDE = 2
+LAMPS = {(-962, 554, -232): 45, (-954, -142, -232): 104, (-954, 250, -232): 81, (-858, 778, -24): 35,
+         (-834, 442, -104): 50, (-746, -390, -240): 99, (-698, 106, -112): 23, (-658, 778, -24): 47,
+         (-634, -726, 104): 112, (-560, 2250, 136): 26, (-560, 2378, 312): 51, (-560, 2434, 136): 46,
+         (-458, -254, -104): 77, (-450, 794, -232): 35, (-442, 58, -104): 133, (-442, 354, -172): 74,
+         (-358, 2608, 312): 99, (-248, 2390, 312): 192, (-242, -774, 120): 82, (-176, 2326, 208): 193,
+         (-176, 2566, 312): 197, (-146, 42, -104): 74, (-8, 2280, 134): 65, (54, 690, -232): 75,
+         (56, 2544, 110): 73, (70, -774, 120): 88, (134, 42, -104): 75, (168, 1496, 118): 60, (224, 984, -236): 52,
+         (224, 1208, 140): 53, (270, 474, -152): 86, (326, -774, 120): 87, (350, 250, -104): 70,
+         (448, 2488, 110): 62, (632, 1088, -20): 50, (728, 1368, 118): 27, (1008, 1568, 118): 261}
 GLASS_COMPILE = """textures/sg_glass/glass_lamp
 {
 	qer_editorimage textures/sg_glass/glass_lamp.tga
@@ -311,13 +314,65 @@ def clear_rock(text, ply):
     print(f"rock triangles dropped over the earth's tops of {len(tall)} rock brushes: {top.sum()}")
 
 
-def lamp_points(text, bsp):
-    """{centre of a glass_lamp brush (rounded): where its light goes}: LAMP_DROP units under the lamp's box (the
-    mine's lamps hang under the ceilings; at the centre, inside the box, q3map2 culled 23 of the 37 lights as in
-    solid), else as far beside it, the first such point in 1.1's map (a vis cluster) and outside every lamp box"""
+LADDER = "sg_wood1/wood_ladder1b"
+NICHE = (8, 24)  # full within 8 units of a ladder's outline, fading out over 24 more
+
+
+def ladder_niches(text, ply):
+    """the rock model laid back flat onto the rock's brush face behind each upright ladder (its rungs, an alpha
+    texture, on a brush 4 units in front of the rock): the model's surface lies iso units out from the union of the
+    rock and the solids around it, ladders included, and is pushed out further, so it swallowed the rungs. The
+    vertices in front of the face within NICHE[0] of the ladder's outline go back to half a unit in front of
+    it (normals to the face's), fading to unchanged over NICHE[1]"""
+    import mapfile
+    world = mapfile.world_brushes(text)
+    rock = [b.verts() for b in world if ROCK in b.shaders and len(b.verts())]
+    head, V, F = read_ply(ply)
+    P = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1)
+    Nq = np.stack([V[:, 3], -V[:, 5], V[:, 4]], 1)
+    moved = 0
+    for b in world:
+        v = b.verts()
+        if LADDER not in b.shaders or not len(v):
+            continue
+        lo, hi = v.min(0), v.max(0)
+        size = hi - lo
+        if size[2] < 64 or size[:2].min() > 8:
+            continue  # not upright (the track's sleepers use the same texture)
+        a = int(np.argmin(size[:2]))
+        o = [k for k in range(3) if k != a]
+
+        def rock_at(x):
+            return any(r[:, a].min() - 0.5 <= x <= r[:, a].max() + 0.5 and
+                       all(r[:, k].min() < hi[k] and r[:, k].max() > lo[k] for k in o) for r in rock)
+        sides = [s for s, x in ((1, hi[a] + 0.5), (-1, lo[a] - 0.5)) if rock_at(x)]
+        if not sides:
+            continue
+        s = sides[0]
+        face = hi[a] if s > 0 else lo[a]
+        out = np.maximum(np.maximum(lo[o] - P[:, o], P[:, o] - hi[o]), 0).max(1)  # outside the outline
+        w = 1 - np.clip((out - NICHE[0]) / NICHE[1], 0, 1)
+        front = (face - P[:, a]) * s  # how far in front of the face (positive: in the open)
+        sel = (w > 0) & (front > 0.5) & (front < 48)
+        target = face - s * 0.5
+        P[sel, a] += w[sel] * (target - P[sel, a])
+        n = np.zeros(3)
+        n[a] = -s
+        Nq[sel] = Nq[sel] * (1 - w[sel, None]) + n * w[sel, None]
+        Nq[sel] /= np.maximum(np.linalg.norm(Nq[sel], axis=1, keepdims=True), 1e-9)
+        moved += int(sel.sum())
+        print("ladder", lo.round(), hi.round(), "face", "xy"[a], face, "vertices laid back", int(sel.sum()))
+    V = V.copy()
+    V[:, 0], V[:, 2], V[:, 1] = P[:, 0], -P[:, 1], P[:, 2]
+    V[:, 3], V[:, 5], V[:, 4] = Nq[:, 0], -Nq[:, 1], Nq[:, 2]
+    write_ply(ply, head, V, F)
+    return moved
+
+
+def lamp_boxes(text):
+    """{centre of a glass_lamp brush (rounded): (its min, its max)}, in the world and in func_flare entities"""
     import re
     import mapfile
-    from cliffs import clusters
     boxes = {}
     for e in re.split(r"(?=// entity \d+\n)", text)[1:]:
         if not ('"worldspawn"' in e[:200] or '"func_flare"' in e[:200]):
@@ -327,6 +382,14 @@ def lamp_points(text, bsp):
             if "sg_glass/glass_lamp" in b.shaders:
                 v = b.verts()
                 boxes[tuple(int(round(q)) for q in (v.min(0) + v.max(0)) / 2)] = (v.min(0), v.max(0))
+    return boxes
+
+
+def lamp_points(text, bsp):
+    """{lamp: one point by it}: LAMP_DROP units under the lamp's box, else as far beside it, the first such point
+    in 1.1's map (a vis cluster) and outside every lamp box; where lampprobe.py measures each lamp"""
+    from cliffs import clusters
+    boxes = lamp_boxes(text)
     out = {}
     for c, (lo, hi) in boxes.items():
         h = (hi - lo) / 2 + LAMP_DROP
@@ -335,6 +398,23 @@ def lamp_points(text, bsp):
               not any((p >= a - 1).all() and (p <= z + 1).all() for a, z in boxes.values())]
         assert ok, c
         out[c] = np.round(ok[0])
+    return out
+
+
+def lamp_lights(text, bsp):
+    """{lamp: its lights}: LAMP_SIDE units out from each of the box's four glass sides at its middle's height, those
+    in 1.1's map (a vis cluster) and outside every lamp box (a side against a wall has none), as 1.1's glass lit
+    out of its sides (q3map_surfacelight): the mine's boxes sit on the ceilings and lit them around the box"""
+    from cliffs import clusters
+    boxes = lamp_boxes(text)
+    out = {}
+    for c, (lo, hi) in boxes.items():
+        h = (hi - lo) / 2 + LAMP_SIDE
+        cands = [np.array(c, float) + o for o in ([h[0], 0, 0], [-h[0], 0, 0], [0, h[1], 0], [0, -h[1], 0])]
+        ok = [p for p, k in zip(cands, clusters(bsp, np.array(cands))) if k >= 0 and
+              not any((p >= a - 1).all() and (p <= z + 1).all() for a, z in boxes.values())]
+        assert ok, c
+        out[c] = [np.round(p) for p in ok]
     return out
 
 
@@ -375,6 +455,7 @@ def models(work):
     blender(work, "cliffs", dict(CLIFFS_CFG, map=str(cliffs_map(text, work)), out=str(out), paks=PAKS,
                                  bsp=str(bsp)))
     clear_rock(text, out / "cliffs.ply")
+    ladder_niches(text, out / "cliffs.ply")
     blender(work, "ground", dict(GROUND_CFG, map=str(src), out=str(out), paks=PAKS))
     base = work / f"{NAME}_base.map"
     base.write_text(base_edit(src.read_text(), work))
@@ -401,7 +482,7 @@ def unshadowed_patches(text):
 
 def edit(text, work):
     import mapfile
-    lights = lamp_points(text, work / f"orig/{NAME}.bsp")
+    lights = lamp_lights(text, work / f"orig/{NAME}.bsp")
     assert len(lights) == COUNTS["lamps"] and set(lights) == set(LAMPS), len(lights)
     text = base_edit(text, work)
     out = work / f"base/smokinguns/models/sgmaps/{NAME}"
@@ -435,10 +516,10 @@ def edit(text, work):
             dict(lit, model=f"{path}/ground.ply", _remap=f"*;textures/{GROUND}", _receiveshadows="1")]
     for m in bld["models"]:
         ents.append(dict(lit, model=f"{path}/{m['model']}", _remap=f"*;textures/{m['shader']}"))
-    for c, (x, y, z) in lights.items():
-        s = LAMPS[c]
-        if s:
-            ents.append({"classname": "light", "origin": f"{x:g} {y:g} {z:g}", "light": str(s),
+    for c, points in lights.items():
+        s = LAMPS[c] / len(points)
+        for x, y, z in points if s else []:
+            ents.append({"classname": "light", "origin": f"{x:g} {y:g} {z:g}", "light": f"{s:g}",
                          "_color": LAMP_COLOUR})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
