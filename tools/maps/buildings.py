@@ -12,7 +12,9 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     skip_shaders  shaders whose brushes stay brushes (besides the ones found unsuitable)
     out           folder: bld_<n>.obj per shader, buildings.json (brushes, models, report)
     bevel_min_edge   shortest edge that gets a bevel (units); the budget knob
-    trim          {"shader", "scale", "plank": texel column of a clean plank in the texture's image}
+    trim          {"shader", "scale", "plank": texel column of a clean plank in the texture's image,
+                  optional "min_corner_face": no corner board where one of the two faces is narrower (units;
+                  thin boards, whose two corner boards would overlap on the narrow end)}
     window, door  regular expressions of the shaders of windows and doors
     wall, not_wall   shaders of building walls (corner boards go on their outer corners)
     fast_occlusion   optional: test all sample points of a face at once (the same result, many times
@@ -488,7 +490,7 @@ def corner_trims(faces, trim, occ):
                 if na @ (cb - ca) > -1 or nb @ (ca - cb) > -1:
                     continue  # not convex
                 z0, z1 = max(za0, zb0), min(za1, zb1)
-                if z1 - z0 > 1 and max(wa, wb) >= 32:
+                if z1 - z0 > 1 and max(wa, wb) >= 32 and min(wa, wb) >= trim.get("min_corner_face", 0):
                     k = (key, tuple(np.round(na, 2)), tuple(np.round(nb, 2)))
                     lines.setdefault(k, [(xa, ya, na, nb)]).append((z0, z1))
     out = []
