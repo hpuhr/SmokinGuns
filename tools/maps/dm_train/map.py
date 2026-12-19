@@ -99,6 +99,28 @@ SKY_COMPILE = f"""textures/{SKY}
 }}
 """
 
+# the track: one quad of alpha-tested rails and sleepers 1 unit over the ballast, both scrolling. 1.1's
+# wood_rails has no surfaceparm trans, so today's q3map2 lets the quad cast a solid shadow: the ballast under it
+# came out black between the sleepers, where 1.1's lightmap shows it lit. A compile-only copy with trans (no
+# alphashadow: a sleeper's shadow would stand still while the sleepers scroll) casts none
+RAILS_COMPILE = """textures/sg_wood1/wood_rails
+{
+	surfaceparm nomarks
+	surfaceparm noimpact
+	surfaceparm trans
+	cull none
+	nopicmip
+	surfaceparm nolightmap
+	{
+		map textures/sg_wood1/wood_rails.tga
+		blendFunc GL_ONE GL_ZERO
+		alphaFunc GE128
+		depthWrite
+		tcMod scroll 0 -6
+	}
+}
+"""
+
 # shaders of new surfaces that take another shader's line in maps/<map>.tex (material, colour)
 TEX_ALIASES = {"textures/" + v: "textures/" + k for k, v in WEATHERED.items()}
 
@@ -179,6 +201,7 @@ def edit(text, work):
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "sgmaps_train.shader").write_text(GAME_SHADERS)
     (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
+    (scripts / f"aa_{NAME}_rails.shader").write_text(RAILS_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n}}\n" for s in used))
     path = f"models/sgmaps/{NAME}"
