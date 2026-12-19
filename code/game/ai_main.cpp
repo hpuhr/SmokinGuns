@@ -1591,6 +1591,7 @@ int BotAIStartFrame(int time) {
 		bx.BotLibStartFrame((float) time / 1000);
 
 		if (!bx.aas.AAS_Initialized()) return qfalse;
+		BotInitSniperSpots();
 
 		//update entities in the botlib
 		for (i = 0; i < MAX_GENTITIES; i++) {

@@ -1610,12 +1610,18 @@ static void BotFindSniperSpots(void) {
 	G_Printf("%d sniper spots, %d raised, %d with cover a step away\n", numsniperspots, high, covered);
 }
 
+// The search takes about a second on dm_fort: done at the map's first bot frame, while players
+// still load, not when the first rifleman wants a spot mid-game
+void BotInitSniperSpots(void) {
+	if (numsniperspots < 0) BotFindSniperSpots();
+}
+
 // the best spot, 1 + index, that no other bot holds: a long view, and not too far to walk
 static int BotChooseSniperSpot(bot_state_t *bs) {
 	int best = 0;
 	float bestscore = 0;
 
-	if (numsniperspots < 0) BotFindSniperSpots();
+	BotInitSniperSpots();
 	for (int i = 0; i < numsniperspots; i++) {
 		int j, traveltime;
 		float score;
@@ -3255,11 +3261,19 @@ The spot nearest by travel time, within maxtime (hundredths of a second), where 
 player cannot be seen from enemyeye, or is further from it than farenough if that is given.
 Searched on rings of 16 points, step apart out to maxradius, around the bot. Returns qfalse if
 there is none.
+
+The route planner builds a table over the whole map for every new goal area, some milliseconds
+each, so travel times are taken from the hidden points back to the bot's area (one table, kept
+while the bot stays in that area), and only the nearest few are checked the way the bot will run.
+Asking the way there for every point stalled the server frame 150-500 ms (8 bots, dm_fort).
 ==================
 */
+static const int HIDDEN_SPOT_CHECKS = 3;
+
 static qboolean BotFindHiddenSpot(bot_state_t *bs, const vec3_t enemyeye, int step, int maxradius,
 	int maxtime, vec3_t spot, float farenough = 0) {
-	int best = 0;
+	struct hidden_t { int time, area; vec3_t origin; };
+	std::vector<hidden_t> hidden;
 	vec3_t mins = {-15, -15, MINS_Z}, maxs = {15, 15, 32};
 
 	for (int r = step; r <= maxradius; r += step) {
@@ -3279,19 +3293,29 @@ static qboolean BotFindHiddenSpot(bot_state_t *bs, const vec3_t enemyeye, int st
 			const int area = BotPointAreaNum(tr.endpos);
 			if (!area || !bx.aas.AAS_AreaReachability(area))
 				continue;
-			const int t = bx.aas.AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin, area, bs->tfl);
-			if (!t || t > maxtime || (best && t >= best))
-				continue;
 			VectorCopy(tr.endpos, eye);
 			eye[2] += DEFAULT_VIEWHEIGHT;
 			BotAI_Trace(&vis, (float *)enemyeye, NULL, NULL, eye, ENTITYNUM_NONE, MASK_SOLID);
 			if (vis.fraction >= 1.0f && !(farenough > 0 && Distance(enemyeye, tr.endpos) > farenough))
 				continue;		// the enemy would see it there
-			best = t;
-			VectorCopy(tr.endpos, spot);
+			hidden_t h;
+			h.time = bx.aas.AAS_AreaTravelTimeToGoalArea(area, tr.endpos, bs->areanum, bs->tfl);
+			if (!h.time || h.time > maxtime)
+				continue;
+			h.area = area;
+			VectorCopy(tr.endpos, h.origin);
+			hidden.push_back(h);
 		}
 	}
-	return best ? qtrue : qfalse;
+	std::sort(hidden.begin(), hidden.end(), [](const hidden_t &a, const hidden_t &b) { return a.time < b.time; });
+	for (int i = 0; i < (int)hidden.size() && i < HIDDEN_SPOT_CHECKS; i++) {
+		const int t = bx.aas.AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin, hidden[i].area, bs->tfl);
+		if (t && t <= maxtime) {
+			VectorCopy(hidden[i].origin, spot);
+			return qtrue;
+		}
+	}
+	return qfalse;
 }
 
 static void BotGoalAt(const vec3_t origin, bot_goal_t *goal) {
