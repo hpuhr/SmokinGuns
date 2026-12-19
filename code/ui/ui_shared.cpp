@@ -1828,6 +1828,18 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 				return qtrue;
 			}
 		}
+		// the mouse wheel scrolls the view and leaves the selection alone
+		if (key == K_MWHEELUP || key == K_MWHEELDOWN) {
+			const int rowsPerNotch = 3;
+			listPtr->startPos += (key == K_MWHEELDOWN) ? rowsPerNotch : -rowsPerNotch;
+			if (listPtr->startPos > max) {
+				listPtr->startPos = max;
+			}
+			if (listPtr->startPos < 0) {
+				listPtr->startPos = 0;
+			}
+			return qtrue;
+		}
 		// mouse hit
 		if (key == K_MOUSE1 || key == K_MOUSE2) {
 			if (item->window.flags & WINDOW_LB_LEFTARROW) {

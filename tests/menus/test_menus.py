@@ -330,6 +330,34 @@ def test_create_server_sets_duel_trios(client):
 		expect(cvar(client, name) == "1", f"the item did not set {name}")
 
 
+def test_mouse_wheel_scrolls_the_map_list(client):
+	# The wheel over a list box scrolls its rows and keeps the selected map.
+	from PIL import Image, ImageChops
+	from sgclient import HEIGHT, WIDTH
+	client.wait_menu("main")
+	client.click("main.menu", "createserver_button")
+	client.wait_menu("skirmish")
+	x, y, w, h = menu_rects("skirmish.menu")["maplist"]
+	box = tuple(int(v) for v in (x * WIDTH / 640, y * HEIGHT / 480, (x + w) * WIDTH / 640, (y + h) * HEIGHT / 480))
+	# the list takes the focus when the mouse moves onto it
+	subprocess.run(["xdotool", "mousemove", str((box[0] + box[2]) // 2), str((box[1] + box[3]) // 2)],
+		env=client.env, check=True)
+	time.sleep(0.5)
+	selected = cvar(client, "ui_mapIndex")
+
+	def wheel(button, name):
+		subprocess.run(["xdotool", "click", "--repeat", "2", "--delay", "100", button], env=client.env, check=True)
+		time.sleep(0.5)
+		return Image.open(client.screenshot(os.path.join(SHOTS, f"maplist_{name}.png"))).convert("RGB").crop(box)
+
+	top = Image.open(client.screenshot(os.path.join(SHOTS, "maplist_top.png"))).convert("RGB").crop(box)
+	down = wheel("5", "down")
+	expect(ImageChops.difference(top, down).getbbox(), "the wheel did not scroll the map list down")
+	up = wheel("4", "up")
+	expect(not ImageChops.difference(top, up).getbbox(), "the wheel did not scroll the map list back up")
+	expect(cvar(client, "ui_mapIndex") == selected, "the wheel changed the selected map")
+
+
 def test_defaults_button_resets_settings(client):
 	# Settings, Defaults, Yes sets the controls, graphics, and game options back to their
 	# defaults. 1.1 did it with "exec default.cfg" and cvar_restart, which Daemon lacks.
