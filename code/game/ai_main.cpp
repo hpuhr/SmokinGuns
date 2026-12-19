@@ -1475,7 +1475,6 @@ int BotAILoadMap( int restart ) {
 	if (!restart) {
 		bx.BotLibLoadMap( Cvar::GetValue("mapname").c_str() );
 	}
-	BotLoadSkillConfig();
 
 	for (i = 0; i < MAX_CLIENTS; i++) {
 		if (botstates[i] && botstates[i]->inuse) {
@@ -1485,6 +1484,8 @@ int BotAILoadMap( int restart ) {
 	}
 
 	BotSetupDeathmatchAI();
+	// after BotSetupDeathmatchAI, which registers g_botSkillConfig
+	BotLoadSkillConfig();
 
 	return qtrue;
 }
