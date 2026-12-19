@@ -12,7 +12,10 @@ maps/<map>/lm_*.tga, where a surface's lightmap number is the file's and the odd
 A facing whose light above the minimum light is off by more than a factor 1 + `tolerance` is reported as a
 warning. The bar is wide on purpose: remastered geometry shifts the means by itself (dm_fort's round
 palisade logs and bevels put part of each wall's area in its own shade: its vertical facings read 0.62 to
-0.72 of 1.1's although the map looks like its 1.1), while a wrong sun moves them by 2 to 5 (dm_newtown).
+0.72 of 1.1's although the map looks like its 1.1), while a wrong sun moves them by 2 to 5 (dm_newtown). New lightmapped outdoor surfaces move them too: dm_lake's
+pine branches (as models) and terrain slopes warn on one facing although each of 1.1's own shaders keeps
+its light pattern. Comparing only shaders both maps share is worse: those are mostly the hidden or shaded
+leftovers of the replaced ground. A warning means: look at the pictures and at the sky shaders.
 """
 import struct
 import sys
@@ -75,7 +78,8 @@ def check(bsp_path, lm_dir, old_bsp, floor=13.0, tolerance=1.0, report=print):
     old_m, old_a = facing_means(old_bsp, lambda k: old_lms[k] if k < len(old_lms) else None)
     off, lines = [], []
     for i, f in enumerate(FACINGS):
-        a, b = old_m[i].mean() - floor, new_m[i].mean() - floor
+        # light above the ambient floor; a facing darker than the floor counts as none, not negative
+        a, b = max(old_m[i].mean() - floor, 0), max(new_m[i].mean() - floor, 0)
         ratio = (b + 1) / (a + 1)
         bad = old_a[i] > 1e4 and new_a[i] > 1e4 and a > 3 and abs(np.log(ratio)) > np.log(1 + tolerance)
         off += [f] if bad else []
