@@ -5106,6 +5106,9 @@ void _UI_Init(const WindowConfig & wc) {
 	void CG_RegisterCvars();
 	CG_RegisterCvars();
 	VMCvar_ReadArchive(SETTINGS_FILE);
+	// the vmCvars still hold the defaults of their registration, and the code below reads some of
+	// them, such as ui_netGameType for ui_actualNetGameType, which shows or hides the team slots
+	UI_UpdateCvars();
 	UI_InitMemory();
 
 	// cache redundant calulations
