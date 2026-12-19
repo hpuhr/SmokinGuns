@@ -40,7 +40,8 @@ CLIFFS_CFG = {
     # 1.1's settings of most rock faces: scale 0.5, the strata shifted 176 texels
     "tex": {"size": [512, 256], "tex": [0, 176, 0, 0.5, 0.5]},
     "blend": {"noise": [[700, 1.0], [260, 0.6], [90, 0.25]], "bias": 0.2, "softness": 0.35},
-    "tris": 45000,
+    # (the foot's curve takes triangles)
+    "tris": 60000,
 }
 
 # the ground: (1.1 shader, game shader, base image, second image): 1.1's road with wheel ruts gets plain sand
@@ -62,6 +63,9 @@ GROUND_BLEND = {
 GROUND_OTHER = ["sg_grass/sand_sand3grass", "sg_sand/sand_sand3grassjunction", "sg_sand/sand_sand4b",
                 "sg_sand/Sand_Sand3wheelsstart", "sg_grass/grass_drygrass2", "sg_grass/Grass_Drygrass2b",
                 "sg_dirt/dirt_Erosion3"]
+# a sloped foot into the ground instead of the rock face standing on it in decimated teeth (br_durango's user
+# issues): 8 units up at 10 out from the brush, 3 at 15 (a player's edge), into the ground at 20
+CLIFFS_CFG["foot"] = {"shaders": [g[0] for g in GROUND.values()] + GROUND_OTHER, "radius": 40, "sink": 7}
 
 # 1.1's lights, which its BSP doesn't keep (relit without them the houses and the mine were black). The lamps
 # (func_flare brushes of sg_glass/glass_lamp: the mine's and three on the west houses) light by their shader's
@@ -398,7 +402,9 @@ def edit(text, work):
     (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
     path = f"models/sgmaps/{NAME}"
     lit = {"classname": "misc_model", "origin": "0 0 0", "spawnflags": "4", "_castshadows": "1"}
-    ents = [dict(lit, model=f"{path}/cliffs.ply", _remap=f"*;{CLIFFS}", _receiveshadows="1")]
+    # the rock model casts no shadow: its bulges stand out of the rock brushes' shadow, which shade the ground as
+    # in 1.1 (br_durango: in narrow passages they left only sunlit blotches through their gaps)
+    ents = [dict(lit, model=f"{path}/cliffs.ply", _remap=f"*;{CLIFFS}", _receiveshadows="1", _castshadows="0")]
     for name, (_, new, _, _) in GROUND.items():
         ents.append(dict(lit, model=f"{path}/{name}.ply", _remap=f"*;textures/{new}", _receiveshadows="1"))
     for m in bld["models"]:
