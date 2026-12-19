@@ -25,23 +25,26 @@ MESSAGE = "The Alamo - by Joe Kari and Coup' George, remastered by hpuhr"
 # a q3map2-made shader of 1.1's compile (its own lightmap page) on one patch: the shader it was made from
 GENERATED = {"alamo_2/245C403D6C6EC60A05375A8BFC2376B0": "joekari_stone/stone_alamowall2a"}
 
-# 1.1's light: relit with the shipped alamosky (sun 1 1 .65 at 120 from 210 at 60) the map comes out near
-# twice as bright from above and three times on the south and west walls; 1.1's sun stood higher and was
-# weaker. Found by relighting and comparing the light per facing with 1.1's (lightcheck.py). Compile only.
-SKY_COMPILE = """textures/joekari_sky/alamosky
-{
-	qer_editorimage textures/joekari_sky/alamosky_ft.jpg
-	surfaceparm noimpact
-	surfaceparm nolightmap
-	surfaceparm nodlight
-	surfaceparm sky
-	q3map_lightimage textures/joekari_color/white_yellow.jpg
-	q3map_lightmapFilterRadius 0 8
-	q3map_sunExt 1 1 0.65 60 210 70 2 32
-	q3map_skyLight 30 3
-	skyparms textures/joekari_sky/alamosky - -
-}
-"""
+# 1.1's "_hi_lm" shaders double their lightmap (q3map_lightmapBrightness 2), which 1.1 never showed: its
+# compile lit all their surfaces by vertex (q3map2 made them shaders of its own, alamo_2/<hash>), so the church,
+# the yard and the floors would come out twice as bright as 1.1 showed them. Compile-only copies without it
+HI_LM_SHADERS = r"^textures/joekari_\w+/\w+_hi_lm$"
+
+
+def undoubled(names):
+    """1.1's definitions of the shaders `names`, without q3map_lightmapBrightness"""
+    import zipfile
+    text = ""
+    for pak in ("sg_pak0.pk3", "included_fanpak0.pk3"):
+        with zipfile.ZipFile(SG11 / "smokinguns" / pak) as z:
+            text += "".join(z.read(n).decode("latin-1") + "\n" for n in z.namelist() if n.endswith(".shader"))
+    out = ""
+    for name in sorted(names):
+        m = re.search(r"^" + re.escape(name) + r"\s*\{.*?^\}", text, re.M | re.S)
+        assert m, name
+        out += re.sub(r"^\s*q3map_lightmapBrightness.*\n", "", m.group(0), flags=re.M | re.I) + "\n"
+    return out
+
 
 FLAME = "textures/joekari_sfx/flame_lq"
 SOUPS = {"lights": [FLAME]}
@@ -90,11 +93,10 @@ textures/{name}
 """
 
 
-# the q3map2 keywords of 1.1's shaders that the copies keep (lightmap brightness, no bounce)
-HI_LM = "\n\tq3map_lightmapBrightness 2.0\n\tq3map_bounceScale 0.0"
+# the q3map2 keywords of 1.1's shaders that the copies keep (no bounce; not dirt_alamo1_hi_lm's doubling)
 NO_BOUNCE = "\n\tq3map_bounceScale 0.0"
 GAME_SHADERS = "// tools/maps/dm_alamo_2/map.py: shaders of the rebuilt dm_alamo_2\n" + \
-    ground("joekari_dirt/sgmaps_alamo_yard", HI_LM) + ground("joekari_dirt/sgmaps_alamo_ground", NO_BOUNCE) + \
+    ground("joekari_dirt/sgmaps_alamo_yard", NO_BOUNCE) + ground("joekari_dirt/sgmaps_alamo_ground", NO_BOUNCE) + \
     weathered("joekari_stone/sgmaps_alamowall2b", "joekari_stone/stone_alamowall2b", NO_BOUNCE) + \
     weathered("joekari_stone/sgmaps_alamowall2c", "joekari_stone/stone_alamowall2c", NO_BOUNCE) + \
     weathered("joekari_stone/sgmaps_alamoroof1", "joekari_stone/stone_alamoroof1") + \
@@ -214,8 +216,8 @@ def base_edit(text):
 
 def models(work):
     out = work / f"base/smokinguns/models/sgmaps/{NAME}"
-    blender(work, "soups", dict(SOUPS, bsp=str(work / f"orig/{NAME}.bsp"), map=str(work / f"{NAME}_decompiled.map"),
-                                out=str(out)))
+    blender(work, "soups", dict(SOUPS, bsp=str(work / f"orig/{NAME}.bsp"),
+                                map=str(work / f"{NAME}_decompiled.map"), out=str(out)))
     base = work / f"{NAME}_base.map"
     base.write_text(base_edit((work / f"{NAME}_decompiled.map").read_text()))
     paks = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fanpak0.pk3")]
@@ -245,8 +247,11 @@ def edit(text, work):
     (scripts / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n}}\n" for s in used))
-    # compile-only: the sun 1.1 was lit with (loaded before the pk3's shaders, so it wins; not packaged)
-    (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
+    # compile-only: the hi_lm shaders undoubled (loaded before the pk3's shaders, so they win; not packaged)
+    names = {"textures/" + n for n in re.findall(r"\bjoekari_\w+/\w+", text)}
+    names |= {m["shader"] for m in soups["models"]}
+    hi_lm = {n for n in names if re.match(HI_LM_SHADERS, n)}
+    (scripts / f"aa_{NAME}_light.shader").write_text(undoubled(hi_lm))
     ents = []
     # 1.1's misc_models, lit by vertex or lightmapped as in 1.1; a brush entity's are attached to it by
     # target, as in 1.1
