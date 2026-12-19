@@ -7,7 +7,9 @@ the bot means to keep by weapon kind, backing off when too near, weapons held at
 reloading in sight; from BalanceKill (g_balanceTest): kills per bot minute and their distance;
 from Shot: hit share per trigger pull by weapon kind and distance band, pellets hit per shotgun
 shell; from BotEnemy: the distance at which bots took on a new enemy; from BotNode:
-node changes per bot minute and the most common reasons."""
+node changes per bot minute and the most common reasons; from BotFight: per weapon kind, the fights
+of a second or more, the time spent nearer than, in and beyond the band, the speed towards the enemy
+and how they ended. --fights lists each of those fights, for a short test round."""
 import statistics
 import sys
 from collections import Counter, defaultdict
@@ -43,8 +45,9 @@ def pct(n, d):
     return f'{n / d:4.0%}' if d else '   -'
 
 
-states, enemies, nodes, killdist, shots = [], [], [], [], []
-for log in logs(sys.argv[1:]):
+LIST = '--fights' in sys.argv
+states, enemies, nodes, killdist, shots, fights = [], [], [], [], [], []
+for log in logs(a for a in sys.argv[1:] if a != '--fights'):
     for line in log.open(errors='replace'):
         if 'BotState:' in line:
             f = line.split('BotState:')[1].split()
@@ -54,6 +57,14 @@ for log in logs(sys.argv[1:]):
                                    visible=f[9] == '1', keepoff=f[10] == '1', bandmin=float(f[11]),
                                    bandmax=float(f[12]), move=f[13], away=float(f[14]),
                                    speed=float(f[15]), goal=f[16]))
+        elif 'BotFight:' in line:
+            f = line.split('BotFight:')[1].split()
+            if len(f) >= 15:
+                fights.append(dict(client=int(f[0]), enemy=int(f[1]), weapon=f[2], eweapon=f[3],
+                                   band=(float(f[4]), float(f[5])), d0=float(f[6]), d1=float(f[7]),
+                                   secs=float(f[8]), near=int(f[9]), inband=int(f[10]), far=int(f[11]),
+                                   closing=float(f[12]), other=int(f[13]), outcome=f[14],
+                                   moves=dict((m.split(':')[0], int(m.split(':')[1])) for m in f[15:])))
         elif 'BotEnemy:' in line:
             f = line.split('BotEnemy:')[1].split()
             enemies.append(dict(dist=float(f[2]), weapon=f[3], eweapon=f[4], visible=f[5] == '1'))
@@ -164,3 +175,37 @@ if shots:
                 print(f'  {b:8} {len(bs):6} shells: {sum(s["phits"] for s in bs) / len(bs):4.1f} of '
                       f'{sum(s["pellets"] for s in bs) / len(bs):4.1f} pellets'
                       + (f'; hits {len(hs)}: {sum(s["phits"] for s in hs) / len(hs):4.1f} pellets each' if hs else ''))
+
+long_fights = [f for f in fights if f['secs'] >= 1]
+if long_fights:
+    print(f'\nfights of a second or more ({len(long_fights)} of {len(fights)}): time nearer than, in and '
+          'beyond the band, speed towards the enemy (- away), time outside battle fight, how they ended')
+    print('  kind     fights  secs  start m  end m   near   in  far  closing u/s  other  died  enemy died  switched  lost'
+          '  movement')
+    byk = defaultdict(list)
+    for f in long_fights:
+        byk[kind(f['weapon'])].append(f)
+    for k in ('pistol', 'dual', 'fanned', 'rifle', 'sharps', 'shotgun', 'other'):
+        fs = byk.get(k)
+        if not fs:
+            continue
+        t = sum(f['secs'] for f in fs)
+        w = lambda key: sum(f[key] * f['secs'] for f in fs) / t
+        mv = Counter()
+        for f in fs:
+            for m, p in f['moves'].items():
+                mv[m] += p * f['secs']
+        oc = Counter(f['outcome'] for f in fs)
+        print(f'  {k:7} {len(fs):6} {statistics.median(f["secs"] for f in fs):5.1f} '
+              f'{statistics.median(f["d0"] for f in fs):7.1f} {statistics.median(f["d1"] for f in fs):6.1f}  '
+              f'{w("near"):4.0f}% {w("inband"):3.0f}% {w("far"):3.0f}%  {w("closing"):9.0f}  {w("other"):5.0f}%  '
+              f'{pct(oc["died"], len(fs))}        {pct(oc["enemy_died"], len(fs))}      {pct(oc["switched"], len(fs))}  {pct(oc["lost"], len(fs))}  '
+              + ' '.join(f'{m} {c / t:.0f}%' for m, c in mv.most_common(4)))
+if LIST and long_fights:
+    print('\neach fight of a second or more: bot, weapon, band, against whom, distance from start to end, '
+          'time near/in/far the band, speed towards the enemy, outcome, movement')
+    for f in long_fights:
+        print(f'  {f["client"]:2} {f["weapon"]:15} band {f["band"][0]:4.0f}-{min(f["band"][1], 999):<4.0f} m  '
+              f'vs {f["enemy"]:2} {f["eweapon"]:15} {f["d0"]:5.1f} -> {f["d1"]:5.1f} m in {f["secs"]:4.1f} s  '
+              f'near/in/far {f["near"]:3}/{f["inband"]:3}/{f["far"]:3}%  closing {f["closing"]:4.0f} u/s  '
+              f'{f["outcome"]:10}  other {f["other"]}%  ' + ' '.join(f'{m}:{p}' for m, p in f['moves'].items()))

@@ -88,6 +88,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define BOT_FIRE_RADIUS 100		// a burning molotov pool burns whoever touches it
 #define BOT_ESCAPE_TIME 250		// hundredths of a second: how far a bot runs from dynamite at most
 #define BOT_SHOTGUN_KEEPOFF 400	// about 14 m: pistols and rifles keep this far from a shotgun
+#define BOT_SHOTGUN_FIRE 2		// a shotgun fires up to this many times its weapons.cfg range
 #define BOT_ANCHOR_TIME 200		// hundredths of a second: the cover a bot fights near is at most 2 s away
 #define BOT_ANCHOR_LEASH 160	// about 5.5 m: how far from that cover it strays while fighting
 #define BOT_COVER_TIME				300
@@ -1892,6 +1893,12 @@ BotEnemy: <client> <enemy> <distance m> <weapon> <enemy's weapon> <visible 0|1> 
 BotState: <client> <node> <weapon> <health> <rounds loaded> <reloading 0|1> <enemy or -1>
 	<enemy's weapon> <distance m> <visible 0|1> <bot_keepoff applies 0|1> <band from m> <band to m>
 	<movement> <speed away from the enemy u/s> <speed u/s> <goal>  once a second
+BotFight: <client> <enemy> <weapon> <enemy's weapon> <band from m> <band to m> <distance at the start m>
+	<at the end m> <seconds> <% of the time nearer than the band> <% in it> <% beyond it>
+	<mean speed towards the enemy u/s, - away> <% in other AI nodes than battle fight> <outcome: died,
+	enemy_died (by anyone), switched (to another enemy), lost (no enemy)> <movement:% of the time>...  each fight,
+	from taking on an enemy to the end; band and weapons as at the start, the times by the band of
+	each frame
 A weapon is its weapons file name, "2x" first for two pistols, "fan-" first for a pistol fanned in
 g_balanceTest. The band is the distance BotFightingBand keeps to the enemy. The movement is what
 battle fight did in the bot's last frame there: keepoff (backing off by bot_keepoff), back, in, hold
@@ -1919,11 +1926,88 @@ static std::string BotLogWord(const char *s) {
 	return w;
 }
 
-static void BotLogDecisions(bot_state_t *bs) {
-	if (!bot_decisionlog.integer)
+static void BotEndFight(bot_state_t *bs, const char *outcome) {
+	const int ms = bs->fight_last - bs->fight_start;
+	bs->fight_start = 0;
+	if (ms <= 0)
 		return;
+	const float m = 0.0346f;
+	std::string moves;
+	for (int i = 0; i < 8 && bs->fight_move[i]; i++)
+		moves += va(" %s:%d", bs->fight_move[i], bs->fight_move_ms[i] * 100 / ms);
+	G_LogPrintf("BotFight: %d %d %s %s %.1f %.1f %.1f %.1f %.1f %d %d %d %.0f %d %s%s\n", bs->client,
+		bs->log_enemy, bs->fight_weapon, bs->fight_eweapon, bs->fight_band0 * m,
+		std::min(bs->fight_band1, 99999.0f) * m, bs->fight_dist0 * m, bs->fight_dist1 * m, ms / 1000.0f,
+		bs->fight_near * 100 / ms, bs->fight_in * 100 / ms, bs->fight_far * 100 / ms,
+		bs->fight_closing / ms, bs->fight_other_ms * 100 / ms, outcome, moves.c_str());
+}
+
+// the fight against the current enemy, every frame: see BotFight in BotLogDecisions
+static void BotLogFight(bot_state_t *bs, const gentity_t *enemy) {
+	const bool dead = bs->cur_ps.stats[STAT_HEALTH] <= 0;
+	if (bs->fight_start) {
+		const gentity_t *old = bs->log_enemy >= 0 ? &g_entities[bs->log_enemy] : nullptr;
+		const bool olddead = old && old->client && old->client->ps.stats[STAT_HEALTH] <= 0;
+		if (dead)
+			BotEndFight(bs, "died");
+		else if (olddead)
+			BotEndFight(bs, "enemy_died");
+		else if (!enemy)
+			BotEndFight(bs, "lost");
+		else if (bs->enemy != bs->log_enemy)
+			BotEndFight(bs, "switched");
+	}
+	if (!enemy || dead || enemy->client->ps.stats[STAT_HEALTH] <= 0)
+		return;
+	aas_entityinfo_t entinfo;
+	BotEntityInfo(bs->enemy, &entinfo);
+	float mindist, maxdist;
+	BotFightingBand(bs, entinfo.weapon, &mindist, &maxdist);
+	const float dist = Distance(bs->origin, enemy->r.currentOrigin);
+	if (!bs->fight_start) {
+		bs->fight_start = bs->fight_last = level.time;
+		bs->fight_dist0 = dist;
+		bs->fight_band0 = mindist;
+		bs->fight_band1 = maxdist;
+		Q_strncpyz(bs->fight_weapon, BotLoadoutName(bs->client).c_str(), sizeof(bs->fight_weapon));
+		Q_strncpyz(bs->fight_eweapon, BotLoadoutName(bs->enemy).c_str(), sizeof(bs->fight_eweapon));
+		bs->fight_near = bs->fight_in = bs->fight_far = bs->fight_other_ms = 0;
+		bs->fight_closing = 0;
+		memset(bs->fight_move, 0, sizeof(bs->fight_move));
+		memset(bs->fight_move_ms, 0, sizeof(bs->fight_move_ms));
+	}
+	const int dt = level.time - bs->fight_last;
+	bs->fight_last = level.time;
+	bs->fight_dist1 = dist;
+	if (dt <= 0)
+		return;
+	(dist < mindist ? bs->fight_near : dist > maxdist ? bs->fight_far : bs->fight_in) += dt;
+	vec3_t dir;
+	VectorSubtract(enemy->r.currentOrigin, bs->origin, dir);
+	dir[2] = 0;
+	VectorNormalize(dir);
+	bs->fight_closing += DotProduct(bs->cur_ps.velocity, dir) * dt;
+	if (!bs->ainodename || Q_stricmp(bs->ainodename, "battle fight") || !bs->move_path) {
+		bs->fight_other_ms += dt;
+		return;
+	}
+	for (int i = 0; i < 8; i++) {
+		if (!bs->fight_move[i] || !strcmp(bs->fight_move[i], bs->move_path)) {
+			bs->fight_move[i] = bs->move_path;
+			bs->fight_move_ms[i] += dt;
+			break;
+		}
+	}
+}
+
+static void BotLogDecisions(bot_state_t *bs) {
+	if (!bot_decisionlog.integer) {
+		bs->fight_start = 0;
+		return;
+	}
 	const gentity_t *enemy = bs->enemy >= 0 && bs->enemy < MAX_CLIENTS && g_entities[bs->enemy].inuse &&
 		g_entities[bs->enemy].client ? &g_entities[bs->enemy] : nullptr;
+	BotLogFight(bs, enemy);
 	const bool newenemy = enemy && bs->enemy != bs->log_enemy;
 	bs->log_enemy = enemy ? bs->enemy : -1;
 	if (!newenemy && level.time - bs->log_state_time < 1000)
@@ -2142,16 +2226,17 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 		VectorMA(sideward, 1, backward, sideward);
 		VectorNormalize(sideward);
 	} else {
+		// in and back mostly straight, with a little strafe: half strafing (45 degrees) a shotgun
+		// closed in at about 30 u/s and never reached its band, and a Sharps kept too near
 		if (dist > maxdist || !goback) {
 			bs->move_path = "in";
-			VectorAdd(sideward, forward, sideward);
+			VectorMA(forward, 0.35f, sideward, sideward);
 		} else if (dist < mindist && BotKeepsOffShotgun(bs, entinfo.weapon)) {
 			bs->move_path = "keepoff";
-			// from a shotgun mostly straight back, or it closes in while the bot strafes
 			VectorMA(backward, 0.35f, sideward, sideward);
 		} else if (dist < mindist) {
 			bs->move_path = "back";
-			VectorAdd(sideward, backward, sideward);
+			VectorMA(backward, 0.35f, sideward, sideward);
 		}
 		// near cover: strafe the other way rather than out into the open, or just sideways
 		if (BotStraysFromCover(bs, sideward)) {
@@ -3706,6 +3791,11 @@ void BotCheckAttack(bot_state_t *bs) {
 	// not at an enemy too near (the blast or fire would reach the bot) or out of reach: the
 	// fighting band moves the bot to throwing range first
 	if ((bs->weaponnum == WP_DYNAMITE || bs->weaponnum == WP_MOLOTOV) && !BotInThrowingRange(bs))
+		return;
+	// a shotgun holds its fire beyond twice its range, where most pellet damage is lost, and moves
+	// in: fired from 30 m, it ran dry and went to cover to reload, and its fights ended out of reach
+	if (IsShotgun(bs->cur_ps.weapon) &&
+		VectorLengthSquared(dir) > Square(BOT_SHOTGUN_FIRE * bg_weaponlist[bs->cur_ps.weapon].range))
 		return;
 	if (VectorLengthSquared(dir) < Square(100))
 		fov = 120;

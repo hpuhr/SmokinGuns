@@ -286,6 +286,16 @@ typedef struct bot_state_s
 	const char *move_path;							//how battle fight moved, for bot_decisionlog
 	int log_state_time;								//last BotState line of bot_decisionlog
 	int log_enemy;									//the enemy in the last BotState check, -1 none
+	// the fight against log_enemy, for the BotFight line of bot_decisionlog (BotLogFight)
+	int fight_start, fight_last;					//level.time of its first and last frame
+	float fight_dist0, fight_dist1;					//distance to the enemy then, units
+	float fight_band0, fight_band1;					//the band BotFightingBand kept at the start
+	int fight_near, fight_in, fight_far;			//ms nearer than, inside and beyond the band
+	float fight_closing;							//integral of the speed towards the enemy, u*ms
+	char fight_weapon[24], fight_eweapon[24];		//both loadouts at the start
+	const char *fight_move[8];						//battle fight movements and their ms
+	int fight_move_ms[8];
+	int fight_other_ms;								//ms in other AI nodes (chase, cover, ...)
 
 	int cmdweapon;
 	//
