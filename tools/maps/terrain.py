@@ -30,6 +30,9 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     trim         optional: the mesh ends at the terrain brushes' footprint, diving trim units below it
                  (for terrain that does not fill its bounding box: ground between hills, hills around a town);
                  holes in the footprint (a shaft, a cellar under a house) are cut out exactly
+    axial        optional: each triangle takes Quake's brush projection along the axis nearest its normal
+                 (texsize units per repeat), as 1.1's brushes had, instead of one projection along z that
+                 stretches the texture on steep slopes (hand-made hills); see axial()
 
 Where a brush that is not terrain stands on the ground (buildings, fences, walls, the sky box) the
 ground keeps its height, blending into the new shape over lock_blend units, so nothing floats or sinks.
@@ -442,6 +445,24 @@ def normals(v, f):
     return n
 
 
+def axial(v, f, texsize):
+    """Quake's brush texture projection per triangle, along the axis nearest its normal, z first on ties as
+    q3map2 does (z: s = x, t = -y; x: s = y, t = -z; y: s = x, t = -z), texsize units per repeat. A vertex
+    is split where triangles of different axes meet; the split copies keep the unsplit mesh's normal, so
+    only the texture has a seam there, as on 1.1's brushes. Returns (v, f, uv, n)."""
+    n = normals(v, f)
+    fn = np.abs(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]))
+    ax = np.argmax(fn[:, [2, 0, 1]], axis=1)  # 0 z, 1 x, 2 y
+    key = f * 3 + ax[:, None]
+    uniq, inv = np.unique(key.reshape(-1), return_inverse=True)
+    src, axis = uniq // 3, uniq % 3
+    p = v[src]
+    s = np.where(axis == 1, p[:, 1], p[:, 0])
+    t = np.where(axis == 0, -p[:, 1], -p[:, 2])
+    uv = np.stack([s / texsize[0], t / texsize[1]], 1)
+    return p, inv.reshape(-1, 3), uv, n[src]
+
+
 def drop_degenerate(v, f, min_area=0.01):
     """without triangles of (almost) no area and the vertices no triangle uses (assimp refuses their
     zero normals)"""
@@ -564,13 +585,16 @@ def main():
     v, f = drop_degenerate(v, f)
     # Quake 3 projects floor textures along z: s = x / width, t = -y / height
     uv = np.stack([v[:, 0] / cfg["texsize"][0], -v[:, 1] / cfg["texsize"][1]], 1)
+    sv, sf, sn = v, f, None
+    if cfg.get("axial"):
+        sv, sf, uv, sn = axial(v, f, cfg["texsize"])
     if cfg.get("blend"):
         # vertex alpha for a blending shader: the second ground texture in patches and on slopes
-        a = sample(Wb, X, Y, v)
-        report["tris"] = write_ply(out / "terrain.ply", v, f, uv, a)
+        a = sample(Wb, X, Y, sv)
+        report["tris"] = write_ply(out / "terrain.ply", sv, sf, uv, a, sn)
         report["blend_mean"] = float(a.mean())
     else:
-        report["tris"] = write_obj(out / "terrain.obj", v, f, "terrain", uv)
+        report["tris"] = write_obj(out / "terrain.obj", sv, sf, "terrain", uv, sn)
 
     k = max(1, int(round(cfg.get("clip_step", 48) / cfg["step"])))
     cv, cf = grid_mesh(X[::k, ::k], Y[::k, ::k], H[::k, ::k])
