@@ -46,10 +46,9 @@ LOST = {
     "drop": ["sg_plant/plant_pinebranch_back_nowind"],
     "remap": {"sg_plant/plant_pinebranch_nowind": "sg_plant/sgmaps_pinebranch"},
     "discs": {"sg_metal/metal_cartwheel": {"tex_centre": [0.5, 0.5], "tex_radius": 0.465}},
-    "lights": ["sg_sfx/sgfire"],
 }
-# the camp fire's light (1.1's light entities are not in its BSP)
-FIRE_LIGHT = {"light": "250", "_color": "1 0.62 0.3"}
+# no lights at the candles and the camp fire (sg_sfx/sgfire): 1.1's lightmaps show none, only the flames'
+# glow, and lights there lit the church and the houses orange and twice as bright inside
 
 # joekari's painted wheel (12 spokes) as in dm_fort; layout measured on wood_wheel1_trans
 WHEELS = {
@@ -309,8 +308,6 @@ def edit(text, work):
     for m in bld["models"] + wheels["models"]:
         ents.append({"classname": "misc_model", "origin": "0 0 0", "model": f"{path}/{m['model']}",
                      "_remap": f"*;textures/{m['shader']}", "spawnflags": "4", "_castshadows": "1"})
-    for p in lost["lights"]:
-        ents.append({"classname": "light", "origin": f"{p[0]} {p[1]} {p[2] + 16}", **FIRE_LIGHT})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return text
