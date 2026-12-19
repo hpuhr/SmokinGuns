@@ -6,6 +6,14 @@ luxels come out black where 1.1 shows the minimum light (dm_lago: the undersides
 ledges, about 73k luxels per map). They get the surface's normal. Found and first written in
 dm_lago/map.py; build.py runs it after every light.
 
+q3map2 also stores identical lightmap blocks once, and surfaces of different facing then share one deluxe
+block: br_farm's mine walls read the "up" of a sand floor elsewhere and render black in patches (and tiny
+curved surfaces, wheel rims, fit several facings into one luxel). A luxel is checked against every
+triangle on it. Where their normals differ by more than about 35 degrees and the direction leaves one of
+them under 0.3 (below which Daemon no longer restores the lightmap's brightness), or it is bad for any of
+them, it gets the mean of their normals, turned to one side (Daemon turns a normal that faces away from
+the light). Luxels that one flat surface or one triangle alone uses come out as before.
+
     deluxefix.py MAP.bsp LIGHTMAP_DIR [--dry]
 """
 import struct
@@ -22,34 +30,67 @@ def fix(bsp_path, lm_dir, dry=False):
     lump = [struct.unpack_from("<ii", b, 8 + 8 * i) for i in range(17)]
     verts = np.frombuffer(b[lump[10][0]:lump[10][0] + lump[10][1]], np.float32).reshape(-1, 11)
     index = np.frombuffer(b[lump[11][0]:lump[11][0] + lump[11][1]], np.int32)
-    tris = {}  # lightmap file number: triangles (vertex numbers)
+    tris = {}  # lightmap file number: triangles (vertex numbers) of each surface
     for k in range(lump[13][1] // 104):
         s = struct.unpack_from("<12i", b, lump[13][0] + k * 104)
         if s[2] in (1, 3) and s[7] >= 0 and s[6]:
             tris.setdefault(s[7], []).append(index[s[5]:s[5] + s[6]].reshape(-1, 3) + s[3])
     changed = 0
-    for lm, t in tris.items():
+    for lm, surfs in tris.items():
         f = Path(lm_dir) / f"lm_{lm + 1:04d}.tga"  # the deluxe map follows its lightmap
         if not f.exists():
             continue
         deluxe = Image.open(f)
         w, h = deluxe.size
-        t = np.concatenate(t)
-        ids = Image.new("I", (w, h), 0)
-        draw = ImageDraw.Draw(ids)
-        for i, tri in enumerate(t):
-            draw.polygon([tuple(p) for p in verts[tri, 5:7] * (w, h) - 0.5], fill=i + 1, outline=i + 1)
-        ids = np.asarray(ids)
-        normals = verts[t, 7:10].mean(1)
-        normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-6)
         pix = np.asarray(deluxe.convert("RGB")).astype(np.float32)
         d = pix / 127.5 - 1
         length = np.linalg.norm(d, axis=2)
-        n = normals[np.maximum(ids - 1, 0)]
-        bad = (ids > 0) & ((length < 0.5) | (np.abs((d * n).sum(2)) < 0.05 * np.maximum(length, 1e-6)))
+        unit = d / np.maximum(length, 1e-6)[..., None]
+        last = np.zeros((h, w, 3), np.float32)  # the normal of the last triangle drawn on a luxel
+        first = np.zeros((h, w, 3), np.float32)  # that of the first one drawn on it
+        nsum = np.zeros((h, w, 3), np.float32)  # the normals on it, turned to the first's side
+        count = np.zeros((h, w), np.int32)
+        worst = np.ones((h, w), np.float32)  # the smallest |dot(direction, normal)| of those
+        units = []  # a flat surface is drawn at once; a curved one triangle by triangle
+        for t in surfs:
+            normals = verts[t, 7:10].mean(1)
+            normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-6)
+            if np.abs(normals - normals[0]).max() < 1e-3:
+                units.append((t, normals))
+            else:
+                units += [(t[i:i + 1], normals[i:i + 1]) for i in range(len(t))]
+        for t, normals in units:
+            uv = verts[t, 5:7] * (w, h) - 0.5
+            x0, y0 = np.maximum(np.floor(uv.reshape(-1, 2).min(0)).astype(int) - 1, 0)
+            x1, y1 = np.minimum(np.ceil(uv.reshape(-1, 2).max(0)).astype(int) + 2, (w, h))
+            if x1 <= x0 or y1 <= y0:
+                continue
+            ids = Image.new("I", (x1 - x0, y1 - y0), 0)
+            draw = ImageDraw.Draw(ids)
+            for i, p in enumerate(uv - (x0, y0)):
+                draw.polygon([tuple(q) for q in p], fill=i + 1, outline=i + 1)
+            ids = np.asarray(ids)
+            on = ids > 0
+            if not on.any():
+                continue
+            n = normals[ids[on] - 1]
+            sub = (slice(y0, y1), slice(x0, x1))
+            new = on & (count[sub] == 0)
+            first[sub][new] = normals[ids[new] - 1]
+            side = np.where((n * first[sub][on]).sum(1, keepdims=True) < 0, -1, 1)
+            last[sub][on] = n
+            nsum[sub][on] += n * side
+            count[sub] += on
+            worst[sub][on] = np.minimum(worst[sub][on], np.abs((unit[sub][on] * n).sum(1)))
+        spread = np.linalg.norm(nsum, axis=2)
+        bad = (count > 0) & ((length < 0.5) | (worst < 0.05) | ((spread < 0.95 * count) & (worst < 0.3)))
+        mean = nsum / np.maximum(spread, 1e-6)[..., None]
+        n = np.where(((count > 1) & (spread > 0.5))[..., None], mean, last)
+        out = pix.copy()
+        out[bad] = np.clip((n[bad] + 1) * 127.5, 0, 255).round()
+        bad &= (out != pix).any(2)  # count only the luxels that change: a second run changes none
         if bad.any() and not dry:
-            pix[bad] = np.clip((n[bad] + 1) * 127.5, 0, 255)
-            Image.fromarray(pix.round().astype(np.uint8)).save(f, orientation=deluxe.info.get("orientation", -1))
+            Image.fromarray(out.astype(np.uint8)).save(f, orientation=deluxe.info.get("orientation", -1))
         changed += int(bad.sum())
     return changed
 
