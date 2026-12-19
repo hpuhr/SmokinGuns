@@ -13,6 +13,11 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     skip      shaders to leave out: back sides that q3map_backShader makes again from the front
     remap     optional {shader: shader the model gets instead}, such as a lightmapped copy of a
               vertex-lit shader (q3map2 gives a misc_model's vertices no light for rgbGen vertex)
+    drop_on   optional: model files (globs in `out`, .obj or .ply as tools/maps writes them) made from the
+              brush faces, such as ground.py's or buildings.py's; a model triangle lying on them (same
+              plane, same facing, most of it covered) is left out, since both would be drawn and flicker.
+              For brush surfaces the decompile placed too far off (sloped rock faces of dm_newtown miss
+              their decompiled face by up to 27 units in the plane) and so taken for models
 
 A surface of the world model is a model's when more than `share` (default 0.9) of its area lies on no
 face of a decompiled world brush with the same shader. Brush surfaces miss by a slight amount at most
@@ -75,6 +80,86 @@ class Faces:
         return False
 
 
+def model_tris(path):
+    """the triangles (k, 3, 3) of a model file as write_obj / write_ply write them, in Quake units, and their
+    normals from the vertex normals"""
+    V, N, F = [], [], []
+    lines = Path(path).read_text().splitlines()
+    if path.suffix == ".ply":
+        nv = next(int(l.split()[2]) for l in lines if l.startswith("element vertex"))
+        start = lines.index("end_header") + 1
+        for l in lines[start:start + nv]:
+            x = l.split()
+            V.append([float(v) for v in x[:3]]); N.append([float(v) for v in x[3:6]])
+        F = [[int(v) for v in l.split()[1:4]] for l in lines[start + nv:] if l.strip()]
+    else:
+        for l in lines:
+            if l.startswith("v "):
+                V.append([float(v) for v in l.split()[1:4]])
+            elif l.startswith("vn "):
+                N.append([float(v) for v in l.split()[1:4]])
+            elif l.startswith("f "):
+                f = [q.split("/") for q in l.split()[1:]]
+                F += [[int(f[0][0]) - 1, int(f[k][0]) - 1, int(f[k + 1][0]) - 1] for k in range(1, len(f) - 1)]
+    if not F:
+        return np.zeros((0, 3, 3)), np.zeros((0, 3))
+    to_quake = lambda a: np.stack([a[:, 0], -a[:, 2], a[:, 1]], 1)
+    V, F = to_quake(np.array(V)), np.array(F)
+    T = V[F]
+    n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
+    if len(N) == len(V):
+        vn = to_quake(np.array(N))[F].sum(1)
+        n = np.where((np.einsum("ij,ij->i", n, vn) < 0)[:, None], -n, n)
+    return T, n
+
+
+class Covers:
+    """the triangles of drop_on's models, by plane, for 'is this triangle drawn there already' tests"""
+
+    def __init__(self, paths):
+        T, n = zip(*[model_tris(p) for p in paths]) if paths else ((np.zeros((0, 3, 3)),), (np.zeros((0, 3)),))
+        T, n = np.concatenate(T), np.concatenate(n)
+        a = np.linalg.norm(n, axis=1)
+        ok = a > 1e-6
+        self.T, self.n = T[ok], n[ok] / a[ok, None]
+        self.d = np.einsum("ij,ij->i", self.n, self.T[:, 0])
+        self.lo, self.hi = self.T.min(1), self.T.max(1)
+
+    def share(self, t, n):
+        """the share of probe points of triangle t (normal n, its front) that lie on a covering triangle in
+        the same plane, facing the same way"""
+        c = t.mean(0)
+        P = np.vstack([c, 0.5 * (c + t), 0.25 * c + 0.375 * (t + np.roll(t, -1, 0))])
+        m = (self.n @ n > 0.999) & (np.abs(self.d - n @ c) < 0.2)
+        m &= ((self.lo <= t.max(0) + 0.5) & (self.hi >= t.min(0) - 0.5)).all(1)
+        T, N = self.T[m], self.n[m]
+        if not len(T):
+            return 0.0
+        inside = np.ones((len(T), len(P)), bool)
+        for e in range(3):
+            A, B = T[:, e], T[:, (e + 1) % 3]
+            inside &= np.einsum("kmj,kj->km", np.cross((B - A)[:, None], P[None] - A[:, None]), N) > -0.05
+        return float(inside.any(0).mean())
+
+
+def drop_covered(covers, shader, V, T, dropped):
+    """T without the triangles that lie on drop_on's models; notes each dropped one in dropped"""
+    p = V["p"].astype(float)
+    keep = []
+    for t in T:
+        g = np.cross(p[t[1]] - p[t[0]], p[t[2]] - p[t[0]])
+        a = np.linalg.norm(g)
+        if a < 1e-6:
+            keep.append(True)
+            continue
+        n = g / a if g @ V["n"][t].sum(0) >= 0 else -g / a
+        covered = covers.share(p[t], n) >= 0.75
+        keep.append(not covered)
+        if covered:
+            dropped.append([shader, np.round(p[t].mean(0)).astype(int).tolist(), round(float(a / 2))])
+    return T[np.array(keep, bool)]
+
+
 def main():
     cfg = json.load(open(sys.argv[1]))
     out = Path(cfg["out"])
@@ -83,6 +168,10 @@ def main():
     skip, remap, share = set(cfg.get("skip", ())), cfg.get("remap", {}), cfg.get("share", 0.9)
     parts = defaultdict(list)  # shader: [(verts, tris)]
     report = {"surfaces": 0, "model_surfaces": 0, "skipped_tris": 0, "unclear": []}
+    covers = None
+    if cfg.get("drop_on"):
+        covers = Covers(sorted({p for g in cfg["drop_on"] for p in out.glob(g)}))
+        report["dropped_on_models"] = []
     for shader, V, T in surfaces(read_bsp(cfg["bsp"])):
         report["surfaces"] += 1
         p = V["p"].astype(float)
@@ -104,6 +193,10 @@ def main():
         if shader in skip:
             report["skipped_tris"] += len(T)
             continue
+        if covers is not None:
+            T = drop_covered(covers, shader, V, T, report["dropped_on_models"])
+            if not len(T):
+                continue
         parts[shader].append((V, T))
 
     models, tris = [], defaultdict(int)
@@ -130,7 +223,7 @@ def main():
     report["tris"] = int(sum(tris.values()))
     report["models"] = models
     (out / "bspmodels.json").write_text(json.dumps(report, indent=1))
-    print(json.dumps({k: (len(v) if k == "unclear" else v) for k, v in report.items() if k != "models"}))
+    print(json.dumps({k: (len(v) if isinstance(v, list) else v) for k, v in report.items() if k != "models"}))
 
 
 if __name__ == "__main__":
