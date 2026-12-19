@@ -49,10 +49,10 @@ def undoubled(names):
 FLAME = "textures/joekari_sfx/flame_lq"
 SOUPS = {"lights": [FLAME]}
 # a light at each of 1.1's flames: lamps in the saloon and the houses, soft (_deviance) so that a lamp's
-# frame casts no hard stripes on the wall behind it; the church's candles (func_static_e1..8) get none,
-# 1.1's church is lit only by its windows and stays dim
+# frame casts no hard stripes on the wall behind it. 1.1's lightmaps show the church's candles
+# (func_static_e1..8) as faint glows on the aisle walls: weak lights
 LIGHT = {"light": "45", "_color": "1 0.72 0.42", "_deviance": "6", "_samples": "12"}
-CANDLES = r"func_static_e\d$"
+CANDLE = dict(LIGHT, light="8")
 
 
 
@@ -268,8 +268,8 @@ def edit(text, work):
                      "_remap": f"*;textures/{m['shader']}", "spawnflags": "4", "_castshadows": "1"})
     for lt in soups["lights"]:
         x, y, z = lt["origin"]
-        if not re.match(CANDLES, lt["entity"] or ""):
-            ents.append(dict({"classname": "light", "origin": f"{x} {y} {z + 2}"}, **LIGHT))
+        candle = re.match(r"func_static_e\d$", lt["entity"] or "")
+        ents.append(dict({"classname": "light", "origin": f"{x} {y} {z + 2}"}, **(CANDLE if candle else LIGHT)))
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return text
