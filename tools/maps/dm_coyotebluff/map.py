@@ -121,7 +121,10 @@ WHEELS = {
 # roofs (the up faces, ranked by area): (1.1 shader, weathered copy, normal map or None)
 ROOFS = [("sg_wood2/wood_wood6", "sg_wood2/sgmaps_cb_wood6", None),
          ("sg_wood2/wood_wood15", "sg_wood2/sgmaps_cb_wood15", "textures/sg_wood2/wood_wood15_norm"),
-         ("sg_wood1/wood_gibwood", "sg_wood1/sgmaps_cb_gibwood", "textures/sg_wood1/Wood_Gibwood_norm")]
+         # without the HD package's Wood_Gibwood_norm: with it the attic floors lit by a window's grazing light
+         # came out a third brighter than without it, with a straight brightness step along the texture's wrap
+         # line (/home/sk/tmp/sgmaps/normals/coyotebluff)
+         ("sg_wood1/wood_gibwood", "sg_wood1/sgmaps_cb_gibwood", None)]
 
 BUILDINGS = {
     "bevel_min_edge": 16, "fast_occlusion": True, "position_seed": True,
