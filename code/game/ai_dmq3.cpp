@@ -109,6 +109,9 @@ vmCvar_t bot_grapple;
 // fight near cover (BotFightNearCover): 1 all bots, 2 even client numbers only (a test), 0 none.
 // Off: in bot tests it won no more fights (50.2% against a 50.2% control) and cut kills by a quarter.
 vmCvar_t bot_tactics;
+// the weapon by the enemy's distance (BotRangeWeapon): 1 all bots, 2 even client numbers only
+// (a test), 0 the highest weapon as in 1.1
+vmCvar_t bot_rangeweapon;
 // pistols and rifles keep out of a shotgun's reach (BotKeepsOffShotgun): 1 all bots, 2 even
 // client numbers only (a test), 0 none
 vmCvar_t bot_keepoff;
@@ -627,6 +630,100 @@ static int BotChooseBestWeapon(playerState_t *ps, int oldweapon, qboolean throwa
 
 /*
 ==================
+BotRangeWeapon
+
+With bot_rangeweapon, the weapon the bot carries that wins most at its enemy's distance, in
+place of choice, the one BotChooseBestWeapon picked: shotguns up close, the Sharps far out. It changes
+weapons only for a clear gain (BOT_RANGE_GAIN), not while reloading, and not within
+BOT_RANGE_HOLD of the last change. Dynamite, molotovs and the gatling stay as they were chosen.
+Before, bots always took the highest slot: a shotgun at 60 m, a Sharps at 3 m.
+==================
+*/
+#define BOT_RANGE_SHORT 347		// 12 m
+#define BOT_RANGE_LONG 1156		// 40 m
+#define BOT_RANGE_GAIN 1.15f	// change for a 15% better weapon only
+#define BOT_RANGE_HOLD 1.5f		// seconds after a change
+
+// kills per death by band (below 12 m, 12 to 40 m, beyond), one pistol aimed and two pistols:
+// bot matches with one weapon each (round j0 of tests/server/balance-matrix.sh, 130000 kills)
+struct botRangeScore_t { int weapon; float one[3]; float two[3]; };
+static const botRangeScore_t botRangeScores[] = {
+	{WP_REM58,			{0.68f, 0.60f, 0.48f}, {0.97f, 1.01f, 0.78f}},
+	{WP_SCHOFIELD,		{0.87f, 0.81f, 0.56f}, {1.06f, 1.24f, 0.83f}},
+	{WP_PEACEMAKER,		{0.82f, 0.91f, 0.72f}, {0.95f, 1.35f, 1.38f}},
+	{WP_VANCLEEF,		{0.84f, 0.99f, 1.16f}, {1.05f, 1.44f, 1.46f}},
+	{WP_WINCHESTER66,	{1.16f, 1.14f, 1.33f}, {}},
+	{WP_LIGHTNING,		{1.26f, 1.24f, 1.33f}, {}},
+	{WP_SPENCER,		{1.17f, 1.27f, 1.77f}, {}},
+	{WP_SHARPS,			{0.71f, 1.19f, 2.41f}, {}},
+	{WP_REMINGTON_GAUGE,{1.42f, 0.98f, 0.68f}, {}},
+	{WP_SAWEDOFF,		{1.59f, 0.61f, 0.43f}, {}},
+	{WP_WINCH97,		{1.58f, 1.00f, 0.50f}, {}},
+};
+static_assert(sizeof(botRangeScores) / sizeof(botRangeScores[0]) == WP_WINCH97 - WP_REM58 + 1,
+	"botRangeScores: one entry per weapon from WP_REM58 to WP_WINCH97, in that order");
+
+static qboolean BotUsesRangeWeapons(bot_state_t *bs) {
+	return bot_rangeweapon.integer == 1 || (bot_rangeweapon.integer == 2 && !(bs->client & 1)) ?
+		qtrue : qfalse;
+}
+
+static qboolean BotHasRounds(const playerState_t *ps, int weapon) {
+	return ps->stats[STAT_WEAPONS] & (1 << weapon) && (ps->ammo[weapon] || ps->ammo[bg_weaponlist[weapon].clip]) ?
+		qtrue : qfalse;
+}
+
+// the score of a weapon choice at a band, WP_AKIMBO for two pistols (scored as the highest
+// pistol, the one BotChooseBestWeapon takes); 0 for one without rounds or not in the table
+static float BotRangeScore(const playerState_t *ps, int weapon, int band) {
+	if (weapon == WP_AKIMBO) {
+		for (int i = WP_VANCLEEF; i >= WP_REM58; i--)
+			if (BotHasRounds(ps, i))
+				return BotRangeScore(ps, i, band) / botRangeScores[i - WP_REM58].one[band] *
+					botRangeScores[i - WP_REM58].two[band];
+		return 0;
+	}
+	if (weapon < WP_REM58 || weapon > WP_WINCH97 || !BotHasRounds(ps, weapon))
+		return 0;
+	// a gun with an empty magazine has to be reloaded first
+	const float loaded = ps->ammo[weapon] ? 1.0f : 0.5f;
+	return botRangeScores[weapon - WP_REM58].one[band] * loaded;
+}
+
+static int BotRangeWeapon(bot_state_t *bs, int choice, float *enemydist) {
+	const playerState_t *ps = &bs->cur_ps;
+	aas_entityinfo_t entinfo;
+
+	if (!BotUsesRangeWeapons(bs) || bs->enemy < 0 || choice == WP_GATLING || choice == WP_DYNAMITE ||
+			choice == WP_MOLOTOV || choice == WP_KNIFE)
+		return choice;
+	BotEntityInfo(bs->enemy, &entinfo);
+	if (!entinfo.valid)
+		return choice;
+	const float dist = Distance(entinfo.origin, bs->origin);
+	*enemydist = dist;
+	const int band = dist < BOT_RANGE_SHORT ? 0 : dist < BOT_RANGE_LONG ? 1 : 2;
+	const int current = bs->weaponnum;
+	const float currentscore = BotRangeScore(ps, current, band);
+	if (currentscore > 0 && (BotIsReloading(bs) || FloatTime() - bs->weaponchange_time < BOT_RANGE_HOLD))
+		return current;
+	const qboolean akimbo = ps->stats[STAT_FLAGS] & SF_SEC_PISTOL ||
+		BG_CountTypeWeapons(WPS_PISTOL, ps->stats[STAT_WEAPONS]) >= 2 ? qtrue : qfalse;
+	int best = choice;
+	float bestscore = BotRangeScore(ps, choice, band);
+	for (int i = WP_REM58; i <= WP_WINCH97; i++) {
+		const int w = akimbo && bg_weaponlist[i].wp_sort == WPS_PISTOL ? WP_AKIMBO : i;
+		const float score = BotRangeScore(ps, w, band);
+		if (score > bestscore) {
+			best = w;
+			bestscore = score;
+		}
+	}
+	return currentscore > 0 && bestscore < currentscore * BOT_RANGE_GAIN ? current : best;
+}
+
+/*
+==================
 BotChooseWeapon
 ==================
 */
@@ -644,6 +741,10 @@ void BotChooseWeapon(bot_state_t *bs) {
 		const int loaded = empty ? BotOtherLoadedGun(ps) : 0;
 		newweaponnum = loaded && !BotInSafeSpot(bs) ? loaded :
 			BotChooseBestWeapon(&bs->cur_ps, bs->weaponnum, BotInThrowingRange(bs));
+		float enemydist = -1;	// set where BotRangeWeapon chose
+		if (newweaponnum != loaded)
+			newweaponnum = BotRangeWeapon(bs, newweaponnum, &enemydist);
+		const int ranged = enemydist >= 0 ? newweaponnum : -1;
 		// a lit dynamite or molotov can't be put away (PM_BeginWeaponChange): keep it until thrown,
 		// or its fuse runs out in the hand and it flies off at random
 		if ((ps->weapon == WP_DYNAMITE || ps->weapon == WP_MOLOTOV) && ps->stats[STAT_WP_MODE] < 0)
@@ -655,6 +756,11 @@ void BotChooseWeapon(bot_state_t *bs) {
 			if (entinfo.valid && Distance(entinfo.origin, bs->origin) < BOT_KNIFE_RANGE)
 				newweaponnum = WP_KNIFE;
 		}
+		// g_botLog: "BotWeapon: <client> <from> <to> <enemy distance in m>" for each change that
+		// BotRangeWeapon chose
+		if (bs->weaponnum != newweaponnum && newweaponnum == ranged && g_botLog.integer)
+			G_LogPrintf("BotWeapon: %d %d %d %.0f\n", bs->client, bs->weaponnum, newweaponnum,
+				enemydist * 0.0346f);
 		if (bs->weaponnum != newweaponnum) bs->weaponchange_time = FloatTime();
 		bs->weaponnum = newweaponnum;
 		//BotAI_Print(PRT_MESSAGE, "bs->weaponnum = %d\n", bs->weaponnum);
@@ -5031,6 +5137,7 @@ void BotSetupDeathmatchAI(void) {
 	trap_Cvar_Register(&bot_rocketjump, "bot_rocketjump", "1", 0);
 	trap_Cvar_Register(&bot_grapple, "bot_grapple", "0", 0);
 	trap_Cvar_Register(&bot_tactics, "bot_tactics", "0", 0);
+	trap_Cvar_Register(&bot_rangeweapon, "bot_rangeweapon", "1", 0);
 	trap_Cvar_Register(&bot_keepoff, "bot_keepoff", "1", 0);
 	trap_Cvar_Register(&bot_fastchat, "bot_fastchat", "0", 0);
 	trap_Cvar_Register(&bot_nochat, "bot_nochat", "0", 0);
