@@ -36,7 +36,7 @@ def copy_name(name):
 
 def shader(name, copy=None, backsplash=None, painted=False):
     """the global glass_factory renamed to the map's copy (copy: a shader name other than copy_name(name)).
-    backsplash: q3map_backsplash for the compile ("percent distance"; None: q3map2's default, 5% at 23 units).
+    backsplash: q3map_backsplash for the compile ("percent distance"; None: q3map2's default, 5% at 23).
     The default lights the glass by its own q3map_surfacelight: on a relit map the glass's lightmap and vertex
     light come out up to twice the wall's around it, and the window milky (dm_coyotebluff, dm_lago).
     painted: a window on a solid wall (lago's pardner/glass_factory, opaque in 1.1): black, not what lies behind."""
@@ -45,7 +45,8 @@ def shader(name, copy=None, backsplash=None, painted=False):
     end = text.index("\n}\n", start) + 3
     body = text[start:end].split("\n", 1)[1]
     if backsplash is not None:
-        body = body.replace("\tq3map_surfacelight 300\n", f"\tq3map_surfacelight 300\n\tq3map_backsplash {backsplash}\n")
+        light = "\tq3map_surfacelight 300\n"
+        body = body.replace(light, f"{light}\tq3map_backsplash {backsplash}\n")
     if painted:
         behind = "\t{\n\t\tmap $whiteimage\n\t\tblendFunc GL_ZERO GL_SRC_COLOR\n\t\trgbGen vertex\n\t}\n"
         assert behind in body
