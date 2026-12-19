@@ -130,12 +130,14 @@ class Covers:
         the same plane, facing the same way"""
         c = t.mean(0)
         P = np.vstack([c, 0.5 * (c + t), 0.25 * c + 0.375 * (t + np.roll(t, -1, 0))])
-        m = (self.n @ n > 0.999) & (np.abs(self.d - n @ c) < 0.2)
+        m = (self.n @ n > 0.999) & (np.abs(self.n @ c - self.d) < 2)
         m &= ((self.lo <= t.max(0) + 0.5) & (self.hi >= t.min(0) - 0.5)).all(1)
-        T, N = self.T[m], self.n[m]
+        T, N, D = self.T[m], self.n[m], self.d[m]
         if not len(T):
             return 0.0
-        inside = np.ones((len(T), len(P)), bool)
+        # in the plane of the covering triangle where the probe point is (planes a decompile apart may tilt
+        # by a hundredth of a degree)
+        inside = np.abs(P @ N.T - D).T < 0.2
         for e in range(3):
             A, B = T[:, e], T[:, (e + 1) % 3]
             inside &= np.einsum("kmj,kj->km", np.cross((B - A)[:, None], P[None] - A[:, None]), N) > -0.05
