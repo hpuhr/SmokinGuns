@@ -108,22 +108,26 @@ BUILDINGS = {
 }
 
 # compile-only (loaded before the pk3's shaders, never packaged): 1.1's sky shader with the sky light's colour
-# taken from the sky's top image and a stronger sky light (br_mexico's recipe). 1.1's shade is bluish (its south
-# and west walls 15.8 / 17.1 / 22.6 in red / green / blue); today's q3map2 lit them from this shader greyer and
-# weaker, and the sunlit tops at 0.75 of 1.1
-SKY_COMPILE = """textures/sg_sky/desertsky2
-{
+# taken from the sky's top image (br_mexico's recipe), the sun SUN instead of 90 and the sky's light SKY instead
+# of 140. 1.1's shade is bluish (its ground in the shade 18.5 / 21.6 / 31.4 in red / green / blue, the sunlit
+# ground 60.9 / 59.4 / 69.9: the sun adds 40 to the sky's 24); with 1.1's values today's q3map2 lit the ground
+# 15 / 16 / 20 in the shade and 78 / 74 / 78 in the sun (the sun adding 60 to 17: peach plaster and dirt where
+# 1.1's are lilac-grey); less sun and more sky give 1.1's ratio and colour (~/tmp/sgmaps/sancuchillo/suncolour.py)
+SUN = 60
+SKY = 230
+SKY_COMPILE = f"""textures/sg_sky/desertsky2
+{{
 	qer_editorimage env/desert_ft.tga
 	q3map_lightImage env/desert_up.jpg
 	surfaceparm noimpact
 	surfaceparm nolightmap
 	surfaceparm nodlight
 	surfaceparm sky
-	q3map_sunExt 1 .8 .6 90 30 37 1 16
+	q3map_sunExt 1 .8 .6 {SUN} 30 37 1 16
 	q3map_lightmapFilterRadius 0 8
-	q3map_skylight 155 5
+	q3map_skylight {SKY} 5
 	skyparms env/desert - -
-}
+}}
 """
 
 # br_santacruz's patch_weather(), patch_shader() and unshadowed_patches() read these from their module
@@ -173,14 +177,58 @@ def np_span(b):
     return v[:, 2].max() - v[:, 2].min()
 
 
+# wedges: cliffs.py's foot takes the ground as a slab under its tops (deepened(): a brush's downward faces become a
+# floor 32 units under its top), and a wedge of dirt whose sloped top and bottom meet in an edge, without a side
+# face there, grows past that edge along its top: over the hill's west rock face (-1007 -579 88) it filled the
+# air in front of the face, and the rock there was left out as buried (a hole through the hill). Such brushes get
+# vertical caulk sides round their corners in the cliffs.py input (no change to their shape)
+WEDGES = 45
+
+
+def walled(b):
+    """the brush's text with vertical caulk faces along the outline of its corners seen from above"""
+    import numpy as np
+    from scipy.spatial import ConvexHull
+    v = b.verts()[:, :2]
+    h = ConvexHull(v)
+    lines = []
+    for i, j in zip(h.vertices, np.roll(h.vertices, -1)):  # counter-clockwise
+        (ax, ay), (bx, by) = v[i], v[j]
+        lines.append(f"\t\t( {ax:.3f} {ay:.3f} 0.000 ) ( {ax:.3f} {ay:.3f} 64.000 ) ( {bx:.3f} {by:.3f} 0.000 ) "
+                     "common/caulk 0 0 0 0.25 0.25 134217728 0 0")
+    at = b.text.rindex("\n\t}")
+    return b.text[:at] + "\n" + "\n".join(lines) + b.text[at:]
+
+
+def wedges(world):
+    """the dirt brushes (cliffs.py's ground) that its foot (deepened()) would grow beyond their outline"""
+    import numpy as np
+    from cliffs import deepened
+    out = []
+    for b in world:
+        if ROCK in b.shaders or DIRT not in b.shaders or not len(b.verts()):
+            continue
+        d = deepened(b, CLIFFS_CFG["foot"].get("depth", 32))
+        if d is b:
+            continue
+        lo, hi = b.verts()[:, :2].min(0), b.verts()[:, :2].max(0)
+        dv = d.verts()[:, :2] if len(d.verts()) else lo[None]
+        if (dv.min(0) < lo - 1).any() or (dv.max(0) > hi + 1).any():
+            out.append(b)
+    return out
+
+
 def cliffs_map(text, work):
-    """the decompiled map for cliffs.py with the slabs' rock faces as dirt"""
+    """the decompiled map for cliffs.py with the slabs' rock faces as dirt and the wedges walled"""
     import mapfile
     world = mapfile.world_brushes(text)
     thin = slabs(world)
     assert len(thin) == COUNTS["slabs"], len(thin)
-    text = DG.replace_brushes(text, [], {b.span: b.text.replace(f" {ROCK} ", f" {DIRT} ") for b in world
-                                         if b.span in thin})
+    wedge = wedges(world)
+    print("wedges walled:", [b.verts().min(0).round().tolist() for b in wedge])
+    assert len(wedge) == WEDGES, len(wedge)
+    text = DG.replace_brushes(text, [], {**{b.span: b.text.replace(f" {ROCK} ", f" {DIRT} ") for b in world
+                                            if b.span in thin}, **{b.span: walled(b) for b in wedge}})
     path = work / f"{NAME}_cliffs.map"
     path.write_text(text)
     return path
