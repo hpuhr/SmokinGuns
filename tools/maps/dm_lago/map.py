@@ -143,6 +143,14 @@ textures/{name}
 """
 
 
+# The window glass: glass.py's copy of the global glass_factory, compiled without q3map2's default backsplash
+# (5% of the glass's surface light, 23 units off it), which lit the glass to twice the wall around it (the west
+# hut's window 36 against the wall's 21); in 1.1's lightmaps the glass is as bright as its wall (median 1.00,
+# /home/sk/tmp/sgmaps/glass/v4/glasswall.py). pardner/glass_factory (the hut west of the bank, four windows, and
+# the saloon's upper window) is opaque in 1.1: the glass image times the lightmap, painted on solid blocks with no
+# room behind. As see-through glass it showed the block's own lit wall through the panes; the painted copy draws
+# black where the glass shows what lies behind, the reflection and the glass image as the other windows.
+PAINTED = "sg_glass/sgmaps_lago_painted_glass"
 GAME_SHADERS = f"""// tools/maps/dm_lago/map.py: shaders of the rebuilt dm_lago and br_lago
 {CLIFFS}
 {{
@@ -196,11 +204,13 @@ textures/joekari_wood/sgmaps_wheel1_edge
 		diffuseMap textures/joekari_wood/wood_wheel1_edge
 	}}
 }}
-""" + "".join(weathered_shader(WEATHERED[k], ROOFS[k]) for k in ROOFS) + glass.shader(NAME)
+""" + "".join(weathered_shader(WEATHERED[k], ROOFS[k]) for k in ROOFS) + glass.shader(NAME, backsplash="0 0") + \
+    glass.shader(NAME, PAINTED, backsplash="0 0", painted=True)
 
 # shaders of new surfaces that take another shader's line in maps/<map>.tex (material, colour)
 TEX_ALIASES = {CLIFFS: "textures/" + ROCK, "textures/" + LEAVES: "textures/sg_plant/plant_orange",
-               **{"textures/" + v: "textures/" + k for k, v in WEATHERED.items()}, **glass.tex_alias(NAME)}
+               **{"textures/" + v: "textures/" + k for k, v in WEATHERED.items()}, **glass.tex_alias(NAME),
+               "textures/" + PAINTED: "textures/pardner/glass_factory"}
 
 
 def blender(work, script, cfg, name=None):
@@ -456,8 +466,7 @@ def edit(text, work):
         ents.append(dict({"classname": "light", "origin": f"{x:.0f} {y:.0f} {z:.0f}"}, **TORCH))
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
-    # pardner/glass_factory is 1.1's glass_factory under another name (the saloon's upper window): the same copy
-    return glass.swap(text, NAME).replace(" pardner/glass_factory ", f" {glass.copy_name(NAME)} ")
+    return glass.swap(text, NAME).replace(" pardner/glass_factory ", f" {PAINTED} ")
 
 
 def package(work, out):
