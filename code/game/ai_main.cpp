@@ -1510,6 +1510,7 @@ int BotAIStartFrame(int time) {
 	trap_Cvar_Update(&bot_rangeweapon);
 	trap_Cvar_Update(&bot_decisionlog);
 	trap_Cvar_Update(&bot_keepoff);
+	trap_Cvar_Update(&bot_retreat);
 	trap_Cvar_Update(&bot_fastchat);
 	trap_Cvar_Update(&bot_nochat);
 	trap_Cvar_Update(&bot_testrchat);

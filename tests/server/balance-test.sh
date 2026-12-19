@@ -8,6 +8,7 @@
 # TACTICS (bot_tactics: 0 default, 1 bots fight near cover, 2 only those with an even client number),
 # RANGEWEAPON (bot_rangeweapon: 1 default, the weapon by the enemy's distance; 2 even clients only; 0),
 # KEEPOFF (bot_keepoff: 1 default, pistols and rifles keep out of shotgun reach; 2 even clients only; 0),
+# RETREAT (bot_retreat: 1 default, wounded bots fall back to cover; 2 even clients only; 0),
 # DECISIONS (bot_decisionlog: 0 default; 1 logs what bots decide, for tools/bot_decisions.py),
 # LADDERS (1: the bot files with ladders of build/hdpkg/smokinguns/sgbots_src.dpkdir if there; 0: 1.1's).
 # Each match restarts the same map with the same bots. A map given as map@n is played once
@@ -67,7 +68,7 @@ run_map() {
 		$BOTPAK \
 		-set g_weaponConfig "$CONFIG" -set g_balanceTest "${BALANCE:-1}" -set g_botLog 1 \
 		-set bot_tactics "${TACTICS:-0}" -set bot_keepoff "${KEEPOFF:-1}" \
-		-set bot_decisionlog "${DECISIONS:-0}" \
+		-set bot_decisionlog "${DECISIONS:-0}" -set bot_retreat "${RETREAT:-1}" \
 		-set bot_rangeweapon "${RANGEWEAPON:-1}" \
 		-set bot_minplayers 0 -set g_gametype 0 -set fraglimit 0 \
 		-set timelimit "$MATCH_MINUTES" -set nextmap "map_restart 0" \

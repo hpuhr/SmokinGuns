@@ -268,6 +268,8 @@ typedef struct bot_state_s
 	vec3_t cover_point;								//the spot, 0 0 0 if none
 	int cover_time;									//level.time until which it is kept
 	float cover_until;								//FloatTime() the bot stays in cover at most
+	float retreat_until;							//FloatTime() a retreat (BotRetreatGoal) lasts, then the wait in cover
+	int act_retreat_time;							//retreated, for g_botLog
 
 	// cover to fight near, see BotFightNearCover
 	vec3_t anchor_point;							//a spot near the bot its enemy cannot see, 0 0 0 if none

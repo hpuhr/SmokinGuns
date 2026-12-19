@@ -117,6 +117,8 @@ vmCvar_t bot_decisionlog;
 // pistols and rifles keep out of a shotgun's reach (BotKeepsOffShotgun): 1 all bots, 2 even
 // client numbers only (a test), 0 none
 vmCvar_t bot_keepoff;
+// wounded bots fall back to cover (BotRetreatGoal): 1 all bots, 2 even client numbers only (a test), 0 none
+vmCvar_t bot_retreat;
 vmCvar_t bot_rocketjump;
 vmCvar_t bot_fastchat;
 vmCvar_t bot_nochat;
@@ -1754,8 +1756,8 @@ A weapon is its weapons file name, "2x" first for two pistols, "fan-" first for 
 g_balanceTest. The band is the distance BotFightingBand keeps to the enemy. The movement is what
 battle fight did in the bot's last frame there: keepoff (backing off by bot_keepoff), back, in, hold
 (strafing in its band), strays (turned back to cover), blocked (first direction failed), stuck,
-knife, air, chase, nearcover, ladder, gatling, cover (out of rounds, to cover), danger (away from
-dynamite), avoid; "-" in other nodes. Spaces in nodes and goals become underscores.
+knife, air, chase, nearcover, ladder, gatling, cover (out of rounds, to cover), retreat (wounded, to
+cover, BotRetreatGoal), danger (away from dynamite), avoid; "-" in other nodes. Spaces in nodes and goals become underscores.
 ==================
 */
 static std::string BotLoadoutName(int client) {
@@ -2865,6 +2867,7 @@ std::string BotRecentActivity(int client, gentity_t *attacker) {
 	if (recent(bs->act_buy_time)) add("buy");
 	if (recent(bs->act_buywait_time)) add("buywait");
 	if (recent(bs->act_cover_time)) add("cover");
+	if (recent(bs->act_retreat_time)) add("retreat");
 	if (recent(bs->act_fire_time)) add("fire");
 	if (!recent(bs->act_move_time)) add("still");
 	if (recent(bs->act_enemy_time)) add("enemy");
@@ -2984,6 +2987,66 @@ qboolean BotCoverGoal(bot_state_t *bs, const vec3_t enemyorigin, bot_goal_t *goa
 		return qfalse;
 	BotGoalAt(bs->cover_point, goal);
 	bs->act_cover_time = level.time;
+	return qtrue;
+}
+
+/*
+==================
+BotRetreatGoal, BotRetreating
+
+With bot_retreat, a wounded bot falls back to cover: below BOT_RETREAT_HEALTH, hit in the last
+BOT_RETREAT_HIT ms and skilled enough to aim on the run, it runs for the nearest spot its enemy
+cannot see (as BotCoverGoal), for at most BOT_RETREAT_RUN s, while battle fight keeps aiming and
+firing. Out of sight it waits in battle cover for BOT_RETREAT_WAIT s (AINode_Battle_Fight) and
+fights whoever shows up. An enemy nearer than BOT_RETREAT_STAND, or no such spot: it fights on.
+It starts only on a hit, so a wounded bot still takes on new enemies. Before, bots fought on
+whatever their health (1.1 had Quake 3's retreat compiled out; it ran for items such as health).
+==================
+*/
+#define BOT_RETREAT_HEALTH 40
+#define BOT_RETREAT_HIT 2000
+#define BOT_RETREAT_RUN 4
+#define BOT_RETREAT_STAND 250		// about 8.7 m
+
+static qboolean BotRetreats(bot_state_t *bs) {
+	if (!(bot_retreat.integer == 1 || (bot_retreat.integer == 2 && !(bs->client & 1))))
+		return qfalse;
+	if (bs->cur_ps.stats[STAT_HEALTH] >= BOT_RETREAT_HEALTH || bs->cur_ps.weapon == WP_KNIFE)
+		return qfalse;
+	return bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_ATTACK_SKILL, 0, 1) > 0.3f ?
+		qtrue : qfalse;
+}
+
+qboolean BotRetreating(bot_state_t *bs) {
+	return bs->retreat_until > FloatTime() && BotRetreats(bs) ? qtrue : qfalse;
+}
+
+qboolean BotRetreatGoal(bot_state_t *bs, const vec3_t enemyorigin, bot_goal_t *goal) {
+	vec3_t enemyeye;
+
+	if (!BotRetreats(bs) || Distance(enemyorigin, bs->origin) < BOT_RETREAT_STAND) {
+		bs->retreat_until = 0;
+		return qfalse;
+	}
+	if (bs->retreat_until <= FloatTime()) {
+		if (!bs->act_hurt_time || level.time - bs->act_hurt_time > BOT_RETREAT_HIT)
+			return qfalse;
+		bs->retreat_until = FloatTime() + BOT_RETREAT_RUN;
+		bs->cover_time = 0;
+	}
+	VectorCopy(enemyorigin, enemyeye);
+	enemyeye[2] += DEFAULT_VIEWHEIGHT;
+	if (bs->cover_time < level.time) {
+		if (!BotFindHiddenSpot(bs, enemyeye, 96, 640, BOT_COVER_TIME, bs->cover_point))
+			VectorClear(bs->cover_point);
+		bs->cover_time = level.time + 2000;
+	}
+	if (VectorCompare(bs->cover_point, vec3_origin)) {
+		bs->retreat_until = 0;
+		return qfalse;
+	}
+	BotGoalAt(bs->cover_point, goal);
+	bs->act_retreat_time = level.time;
 	return qtrue;
 }
 
@@ -5269,6 +5332,7 @@ void BotSetupDeathmatchAI(void) {
 	trap_Cvar_Register(&bot_rangeweapon, "bot_rangeweapon", "1", 0);
 	trap_Cvar_Register(&bot_decisionlog, "bot_decisionlog", "0", 0);
 	trap_Cvar_Register(&bot_keepoff, "bot_keepoff", "1", 0);
+	trap_Cvar_Register(&bot_retreat, "bot_retreat", "1", 0);
 	trap_Cvar_Register(&bot_fastchat, "bot_fastchat", "0", 0);
 	trap_Cvar_Register(&bot_nochat, "bot_nochat", "0", 0);
 	trap_Cvar_Register(&bot_testrchat, "bot_testrchat", "0", 0);

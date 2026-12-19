@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Head to head of bots with and without a bot behaviour in the same games, set to 2 so that only
-bots with an even client number have it (TACTICS=2 or RANGEWEAPON=2 of
+bots with an even client number have it (TACTICS=2, RANGEWEAPON=2 or RETREAT=2 of
 tests/server/balance-test.sh).
   tools/bot_ab.py <balancetest root> <label prefix>...
 For each label: kills of one group by the other and the share the even group won, with its 95%
@@ -13,7 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 KILL = re.compile(r'Kill: (\d+) (\d+) \d+:')
-WORDS = ('reload', 'cover', 'fire', 'still')
+WORDS = ('reload', 'cover', 'retreat', 'fire', 'still')
 
 root = Path(sys.argv[1])
 for label in sys.argv[2:]:

@@ -2422,6 +2422,12 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 			AIEnter_Battle_Cover(bs, "battle fight: reloading out of sight");
 			return qfalse;
 		}
+		// retreated out of sight: wait there a little (BotRetreatGoal)
+		if (BotRetreating(bs)) {
+			bs->retreat_until = FloatTime() + BOT_RETREAT_WAIT;
+			AIEnter_Battle_Cover(bs, "battle fight: retreated out of sight");
+			return qfalse;
+		}
 		if (BotWantsToChase(bs)) {
 			AIEnter_Battle_Chase(bs, "battle fight: enemy out of sight");
 			return qfalse;
@@ -2465,6 +2471,10 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 		// out of rounds with the enemy beyond knife reach: run for cover and reload there
 		if (BotCoverGoal(bs, entinfo.origin, &cover)) {
 			bs->move_path = "cover";
+			bx.ai.BotMoveToGoal(&moveresult, bs->ms, &cover, bs->tfl);
+		} else if (BotRetreatGoal(bs, entinfo.origin, &cover)) {
+			// wounded: back to cover, aiming and firing on the way
+			bs->move_path = "retreat";
 			bx.ai.BotMoveToGoal(&moveresult, bs->ms, &cover, bs->tfl);
 		} else
 			//do attack movements
@@ -2524,8 +2534,8 @@ int AINode_Battle_Cover(bot_state_t *bs) {
 		AIEnter_Battle_Fight(bs, "battle cover: found enemy");
 		return qfalse;
 	}
-	// reloaded, or waited long enough
-	if (!BotIsReloading(bs) || bs->cover_until < FloatTime()) {
+	// reloaded and not waiting after a retreat, or waited long enough
+	if ((!BotIsReloading(bs) && !BotRetreating(bs)) || bs->cover_until < FloatTime()) {
 		bs->cover_time = 0;
 		if (bs->enemy >= 0 && BotWantsToChase(bs))
 			AIEnter_Battle_Chase(bs, "battle cover: reloaded");

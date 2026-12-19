@@ -91,6 +91,9 @@ int BotWantsToChase(bot_state_t *bs);
 qboolean BotIsReloading(bot_state_t *bs);
 qboolean BotEscapeDanger(bot_state_t *bs, bot_moveresult_t *moveresult);
 qboolean BotCoverGoal(bot_state_t *bs, const vec3_t enemyorigin, bot_goal_t *goal);
+qboolean BotRetreatGoal(bot_state_t *bs, const vec3_t enemyorigin, bot_goal_t *goal);
+qboolean BotRetreating(bot_state_t *bs);
+#define BOT_RETREAT_WAIT 3			// s a retreated bot waits in cover (BotRetreatGoal)
 //returns true if the bot wants to help
 int BotWantsToHelp(bot_state_t *bs);
 //returns true if the bot can and wants to rocketjump
@@ -182,6 +185,7 @@ extern vmCvar_t bot_tactics;
 extern vmCvar_t bot_rangeweapon;
 extern vmCvar_t bot_decisionlog;
 extern vmCvar_t bot_keepoff;
+extern vmCvar_t bot_retreat;
 extern vmCvar_t bot_rocketjump;
 extern vmCvar_t bot_fastchat;
 extern vmCvar_t bot_nochat;
