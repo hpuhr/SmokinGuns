@@ -838,8 +838,8 @@ void BotChangeViewAngles(bot_state_t *bs, float thinktime) {
 	if (bs->ideal_viewangles[PITCH] > 180) bs->ideal_viewangles[PITCH] -= 360;
 	//
 	if (bs->enemy >= 0) {
-		factor = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_VIEW_FACTOR, 0.01f, 1);
-		maxchange = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_VIEW_MAXCHANGE, 1, 1800);
+		factor = BotSkillFloat(bs, CHARACTERISTIC_VIEW_FACTOR, 0.01f, 1);
+		maxchange = BotSkillFloat(bs, CHARACTERISTIC_VIEW_MAXCHANGE, 1, 1800);
 	}
 	else {
 		factor = 0.05f;
@@ -1475,6 +1475,7 @@ int BotAILoadMap( int restart ) {
 	if (!restart) {
 		bx.BotLibLoadMap( Cvar::GetValue("mapname").c_str() );
 	}
+	BotLoadSkillConfig();
 
 	for (i = 0; i < MAX_CLIENTS; i++) {
 		if (botstates[i] && botstates[i]->inuse) {

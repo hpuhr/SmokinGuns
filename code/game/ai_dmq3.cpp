@@ -36,6 +36,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "g_local.h"
 
 #include <algorithm>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -114,6 +115,8 @@ vmCvar_t bot_tactics;
 vmCvar_t bot_rangeweapon;
 // what bots decide, to the game log (BotLogDecisions): 1 on, 0 off
 vmCvar_t bot_decisionlog;
+// a bot skill file of the server's own (BotLoadSkillConfig)
+vmCvar_t g_botSkillConfig;
 // pistols and rifles keep out of a shotgun's reach (BotKeepsOffShotgun): 1 all bots, 2 even
 // client numbers only (a test), 0 none
 vmCvar_t bot_keepoff;
@@ -630,6 +633,143 @@ static int BotChooseBestWeapon(playerState_t *ps, int oldweapon, qboolean throwa
 		}
 	}
 	return oldweapon;
+}
+
+/*
+==================
+BotLoadSkillConfig, BotSkillFloat
+
+The bot skill file: the characteristics that make a bot fight better or worse, per skill level,
+in place of those of its character file (all bots share bots/male1_c.c). The server reads
+configs/bots.cfg of the game package at every map start, then the file g_botSkillConfig names, in
+the game folder of the home path or else in configs/ of the package; a later file changes only
+the values it gives. A skill between two sections that give a key is interpolated; a key no
+section of a skill gives comes from the character file. Format, comments with //:
+	skill 1
+	{
+		aimAccuracy 0.65
+	}
+==================
+*/
+struct botSkillKey_t { const char *name; int characteristic; };
+static const botSkillKey_t botSkillKeys[] = {
+	{"attackSkill", CHARACTERISTIC_ATTACK_SKILL},
+	{"aimSkill", CHARACTERISTIC_AIM_SKILL},
+	{"aimAccuracy", CHARACTERISTIC_AIM_ACCURACY},
+	{"reactionTime", CHARACTERISTIC_REACTIONTIME},
+	{"fireThrottle", CHARACTERISTIC_FIRETHROTTLE},
+	{"alertness", CHARACTERISTIC_ALERTNESS},
+	{"viewFactor", CHARACTERISTIC_VIEW_FACTOR},
+	{"viewMaxChange", CHARACTERISTIC_VIEW_MAXCHANGE},
+};
+#define BOT_SKILL_KEYS (int)(sizeof(botSkillKeys) / sizeof(botSkillKeys[0]))
+static float botSkillValues[6][BOT_SKILL_KEYS];
+static bool botSkillGiven[6][BOT_SKILL_KEYS];
+
+static void BotParseSkillConfig(const char *text, const char *name) {
+	std::string clean;
+	for (const char *p = text; *p; p++) {
+		if (p[0] == '/' && p[1] == '/') {
+			while (*p && *p != '\n')
+				p++;
+			if (!*p)
+				break;
+		}
+		clean += *p;
+	}
+	std::istringstream in(clean);
+	std::string word;
+	int skill = 0;
+	bool inside = false;
+	while (in >> word) {
+		if (word == "skill" && !inside) {
+			if (!(in >> skill) || skill < 1 || skill > 5) {
+				Log::Warn("%s: skill must be 1 to 5", name);
+				return;
+			}
+		} else if (word == "{" && skill) {
+			inside = true;
+		} else if (word == "}" && inside) {
+			inside = false;
+			skill = 0;
+		} else if (inside) {
+			float value;
+			if (!(in >> value)) {
+				Log::Warn("%s: skill %d: %s needs a number", name, skill, word);
+				return;
+			}
+			int k = 0;
+			while (k < BOT_SKILL_KEYS && Q_stricmp(botSkillKeys[k].name, word.c_str()))
+				k++;
+			if (k == BOT_SKILL_KEYS) {
+				Log::Warn("%s: skill %d: unknown key %s", name, skill, word);
+				continue;
+			}
+			botSkillValues[skill][k] = value;
+			botSkillGiven[skill][k] = true;
+		} else {
+			Log::Warn("%s: unexpected %s", name, word);
+			return;
+		}
+	}
+}
+
+static qboolean BotReadSkillFile(const char *name, qboolean pak) {
+	fileHandle_t f;
+	const int len = pak ? myOpenPakFile(name, f) : trap_FS_FOpenFile(name, &f, fsMode_t::FS_READ);
+	if (len < 0)
+		return qfalse;
+	std::string text(len, '\0');
+	trap_FS_Read(&text[0], len, f);
+	trap_FS_FCloseFile(f);
+	BotParseSkillConfig(text.c_str(), name);
+	return qtrue;
+}
+
+#define BOT_SKILL_FILE "configs/bots.cfg"
+
+void BotLoadSkillConfig(void) {
+	memset(botSkillGiven, 0, sizeof(botSkillGiven));
+	if (!BotReadSkillFile(BOT_SKILL_FILE, qtrue))
+		Log::Warn("%s is missing from the game package: bots fight as their character file says",
+			BOT_SKILL_FILE);
+	if (g_botSkillConfig.string[0]) {
+		const std::string shipped = std::string("configs/") + g_botSkillConfig.string;
+		if (BotReadSkillFile(g_botSkillConfig.string, qfalse))
+			Log::Notice("Bot skills changed by %s", g_botSkillConfig.string);
+		else if (BotReadSkillFile(shipped.c_str(), qtrue))
+			Log::Notice("Bot skills changed by %s", shipped);
+		else
+			Log::Warn("g_botSkillConfig: can't read %s in the game folder of the home path, nor %s "
+				"in the game package", g_botSkillConfig.string, shipped);
+	}
+}
+
+float BotSkillFloat(bot_state_t *bs, int characteristic, float min, float max) {
+	int k = 0;
+	while (k < BOT_SKILL_KEYS && botSkillKeys[k].characteristic != characteristic)
+		k++;
+	const float skill = Math::Clamp(bs->settings.skill, 1.0f, 5.0f);
+	float value;
+	if (k == BOT_SKILL_KEYS) {
+		value = bx.ai.Characteristic_BFloat(bs->character, characteristic, min, max);
+	} else {
+		// the nearest skills at or below and at or above that give the key
+		int lo = (int)skill, hi = (int)ceilf(skill);
+		while (lo >= 1 && !botSkillGiven[lo][k])
+			lo--;
+		while (hi <= 5 && !botSkillGiven[hi][k])
+			hi++;
+		if (lo < 1 && hi > 5)
+			return bx.ai.Characteristic_BFloat(bs->character, characteristic, min, max);
+		if (lo < 1)
+			value = botSkillValues[hi][k];
+		else if (hi > 5 || hi == lo)
+			value = botSkillValues[lo][k];
+		else
+			value = botSkillValues[lo][k] + (skill - lo) / (hi - lo) * (botSkillValues[hi][k] - botSkillValues[lo][k]);
+	}
+	return Math::Clamp(value, min, max);
 }
 
 /*
@@ -1873,7 +2013,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 	//
 	memset(&moveresult, 0, sizeof(bot_moveresult_t));
 	//
-	attack_skill = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_ATTACK_SKILL, 0, 1);
+	attack_skill = BotSkillFloat(bs, CHARACTERISTIC_ATTACK_SKILL, 0, 1);
 	jumper = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_JUMPER, 0, 1);
 	jumper = 0.1f;
 	croucher = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_CROUCHER, 0, 1);
@@ -2344,7 +2484,7 @@ int BotFindEnemy(bot_state_t *bs, int curenemy) {
 	entitynum=0;
 	lastdist=1000000;
 
-	alertness = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_ALERTNESS, 0, 1);
+	alertness = BotSkillFloat(bs, CHARACTERISTIC_ALERTNESS, 0, 1);
 	easyfragger = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_EASY_FRAGGER, 0, 1);
 	//check if the health decreased
 	healthdecrease = bs->lasthealth > bs->inventory[INVENTORY_HEALTH];
@@ -2503,12 +2643,12 @@ void BotAimAtEnemy(bot_state_t *bs) {
 	//
 	//BotAI_Print(PRT_MESSAGE, "client %d: aiming at client %d\n", bs->entitynum, bs->enemy);
 	//
-	aim_skill = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_AIM_SKILL, 0, 1);
-	aim_accuracy = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_AIM_ACCURACY, 0, 1);
+	aim_skill = BotSkillFloat(bs, CHARACTERISTIC_AIM_SKILL, 0, 1);
+	aim_accuracy = BotSkillFloat(bs, CHARACTERISTIC_AIM_ACCURACY, 0, 1);
 	//
 	if (aim_skill > 0.95) {
 		//don't aim too early
-		reactiontime = 0.5 * bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_REACTIONTIME, 0, 1);
+		reactiontime = 0.5 * BotSkillFloat(bs, CHARACTERISTIC_REACTIONTIME, 0, 5);
 		if (bs->enemysight_time > FloatTime() - reactiontime) return;
 		if (bs->teleport_time > FloatTime() - reactiontime) return;
 	}
@@ -3016,7 +3156,7 @@ static qboolean BotRetreats(bot_state_t *bs) {
 		return qfalse;
 	if (bs->cur_ps.stats[STAT_HEALTH] >= BOT_RETREAT_HEALTH || bs->cur_ps.weapon == WP_KNIFE)
 		return qfalse;
-	if (bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_ATTACK_SKILL, 0, 1) <= 0.3f)
+	if (BotSkillFloat(bs, CHARACTERISTIC_ATTACK_SKILL, 0, 1) <= 0.3f)
 		return qfalse;
 	// up against a healthy enemy: its own, or another that can see it
 	for (int i = 0; i < level.maxclients; i++) {
@@ -3535,14 +3675,14 @@ void BotCheckAttack(bot_state_t *bs) {
 	//
 	BotEntityInfo(attackentity, &entinfo);
 	//
-	reactiontime = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_REACTIONTIME, 0, 1);
+	reactiontime = BotSkillFloat(bs, CHARACTERISTIC_REACTIONTIME, 0, 5);
 	if (bs->enemysight_time > FloatTime() - reactiontime) return;
 	if (bs->teleport_time > FloatTime() - reactiontime) return;
 	//if changing weapons
 	if (bs->weaponchange_time > FloatTime() - 0.1) return;
 	//check fire throttle characteristic
 	if (bs->firethrottlewait_time > FloatTime()) return;
-	firethrottle = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_FIRETHROTTLE, 0, 1);
+	firethrottle = BotSkillFloat(bs, CHARACTERISTIC_FIRETHROTTLE, 0, 1);
 	if (bs->firethrottleshoot_time < FloatTime()) {
 		if (random() > firethrottle) {
 			bs->firethrottlewait_time = FloatTime() + firethrottle;
@@ -3626,7 +3766,7 @@ void BotCheckAttack(bot_state_t *bs) {
 			fan = qfalse;
 		// pistols fire once per press: BotPistolTrigger presses and releases frame by frame
 		if (bg_weaponlist[bs->cur_ps.weapon].wp_sort == WPS_PISTOL) {
-			const float attack_skill = bx.ai.Characteristic_BFloat(bs->character,
+			const float attack_skill = BotSkillFloat(bs,
 				CHARACTERISTIC_ATTACK_SKILL, 0, 1);
 
 			bs->pistol_trigger = (fan && !bs->cur_ps.weapon2) ? 2 : 1;
@@ -3713,7 +3853,7 @@ void BotMapScripts(bot_state_t *bs) {
 			bs->flags |= BFL_IDEALVIEWSET;
 			VectorSubtract(buttonorg, bs->eye, dir);
 			vectoangles(dir, bs->ideal_viewangles);
-			aim_accuracy = bx.ai.Characteristic_BFloat(bs->character, CHARACTERISTIC_AIM_ACCURACY, 0, 1);
+			aim_accuracy = BotSkillFloat(bs, CHARACTERISTIC_AIM_ACCURACY, 0, 1);
 			bs->ideal_viewangles[PITCH] += 8 * crandom() * (1 - aim_accuracy);
 			bs->ideal_viewangles[PITCH] = AngleMod(bs->ideal_viewangles[PITCH]);
 			bs->ideal_viewangles[YAW] += 8 * crandom() * (1 - aim_accuracy);
@@ -5356,6 +5496,7 @@ void BotSetupDeathmatchAI(void) {
 	trap_Cvar_Register(&bot_tactics, "bot_tactics", "0", 0);
 	trap_Cvar_Register(&bot_rangeweapon, "bot_rangeweapon", "1", 0);
 	trap_Cvar_Register(&bot_decisionlog, "bot_decisionlog", "0", 0);
+	trap_Cvar_Register(&g_botSkillConfig, "g_botSkillConfig", "", CVAR_SERVERINFO);
 	trap_Cvar_Register(&bot_keepoff, "bot_keepoff", "1", 0);
 	trap_Cvar_Register(&bot_retreat, "bot_retreat", "1", 0);
 	trap_Cvar_Register(&bot_fastchat, "bot_fastchat", "0", 0);
