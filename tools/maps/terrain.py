@@ -131,7 +131,8 @@ def sink_grounded(brushes, fields, depth=16, tol=3):
         bot = v[v[:, 2] < v[:, 2].min() + 4]
         i = np.clip(np.round((bot[:, 0] - X[0, 0]) / step), 0, X.shape[1] - 1).astype(int)
         j = np.clip(np.round((bot[:, 1] - Y[0, 0]) / step), 0, X.shape[0] - 1).astype(int)
-        if np.median(np.abs(C[j, i] - bot[:, 2])) > tol:
+        # written so that NaN (no ground known there) counts as off the ground
+        if not np.median(np.abs(C[j, i] - bot[:, 2])) <= tol:
             continue
         k = 0
 
