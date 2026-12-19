@@ -21,6 +21,9 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
                   the like: lightgrid, weapclip, slick
     position_seed    optional: the trim boards' random texture offsets come from their positions, not from
                   one running sequence, so a part two maps share (dm_ and br_) comes out the same in both
+    bands         optional: {shader: {"s": [[u0, u1], ...], "t": [[v0, v1], ...], "depth", "min_face"}}:
+                  the bands a texture paints across each tile (a banded crate's rails, a box car's posts), in
+                  tile units of s or t, raised as boards where 1.1 drew them (no refit, unlike crates)
 
 What becomes a model: world brushes whose seen faces all have plain opaque shaders (no alpha, blending,
 light emission, sky, deformation). They stay in the map as unseen collision (tools/maps/<map>/map.py gives
@@ -632,6 +635,46 @@ def crate_boards(solid, i, counts, size, layout):
     return out
 
 
+def band_boards(solid, i, size, layout):
+    """the bands face i's texture paints across each tile (layout["s"]: bands of s, running along t; "t":
+    bands of t) as boards standing out of it, cut to the face where 1.1 drew them; a band the face's edge cuts
+    to less than 0.6 of its width is left out, and so is a face narrower than layout["min_face"] units (the
+    ends of walls, whose texture runs on from the next face, if at all)"""
+    n, _, shader = solid.faces[i]
+    poly = mapfile.face_polygon(solid, i)
+    if len(poly) < 3:
+        return []
+    u, v = frame_axes(n) if abs(n[2]) < 0.9 else (np.array([1.0, 0, 0]), np.array([0, 1.0, 0]))
+    if min(np.ptp(poly @ u), np.ptp(poly @ v)) < layout.get("min_face", 0):
+        return []
+    M, o = tex_frame(n, solid.tex[i])
+    Minv = np.linalg.inv(M)
+    tile_units = np.array([np.linalg.norm(Minv[:, 0]) * size[0], np.linalg.norm(Minv[:, 1]) * size[1]])
+    depth = float(np.clip(layout["depth"] * min(tile_units), 0.8, 2.2))
+
+    def side_tex(m):  # as crate_boards: the sides carry the top's texture, projected along the face normal
+        return shader, solid.tex[i]
+
+    out = []
+    for axis, key in ((0, "s"), (1, "t")):
+        m = M[axis]
+        tex = (poly @ m - o[axis]) / size[axis]  # tile units
+        for k in range(int(np.floor(tex.min())), int(np.ceil(tex.max()))):
+            for a, b in layout.get(key, []):
+                lo, hi = (k + a) * size[axis] + o[axis], (k + b) * size[axis] + o[axis]
+                part = clip_half_3d(poly, m, lo)
+                part = clip_half_3d(part, -m, -hi) if len(part) >= 3 else []
+                if len(part) < 3:
+                    continue
+                part = np.array(part)
+                if np.ptp(part @ m) < 0.6 * (hi - lo):
+                    continue
+                board = prism_solid(part, n, -0.5, depth, shader, solid.tex[i], side_tex)
+                board.proj = n
+                out.append(board)
+    return out
+
+
 def grid_cells(poly, n, cell):
     """a convex face cut along a grid of `cell` units in its plane: a vertex alpha needs vertices"""
     u, v = frame_axes(n) if abs(n[2]) < 0.9 else (np.array([1.0, 0, 0]), np.array([0, 1.0, 0]))
@@ -757,6 +800,13 @@ def main():
                         layout = crates.get("layouts", {}).get(s.faces[i][2], crates["layout"])
                         boards += crate_boards(s, i, fits[id(s)][i][0], shaders.size(s.faces[i][2]), layout)
                         min_edge = 1e9  # the boards cover its edges
+            for i in (seen if group == "brush" and cfg.get("bands") else []):
+                lay = cfg["bands"].get(s.faces[i][2])
+                if lay and s.faces[i][0][2] > -0.5:
+                    found = band_boards(s, i, shaders.size(s.faces[i][2]), lay)
+                    boards += found
+                    report["band_boards"] = report.get("band_boards", 0) + len(found)
+                    min_edge = 1e9 if found else min_edge  # a band's end would hang over a bevel
             parts, ne = build_solid_mesh(None, s, seen, occ, min_edge, bevel_width(s))
             report["bevelled_edges"] += ne
             for poly, k, fn, _ in parts:
