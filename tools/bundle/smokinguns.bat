@@ -11,4 +11,5 @@ if exist "%DIR%\hd\extrapaks.txt" set /p HD=<"%DIR%\hd\extrapaks.txt"
 set "HDARGS="
 if defined HD set HDARGS=-pakpath "%DIR%\hd" -set fs_extrapaks "!HD!"
 endlocal & set "DIR=%DIR%" & set "HDARGS=%HDARGS%"
-start "" "%DIR%\daemon.exe" -libpath "%DIR%" -homepath "%DIR%\home" -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx %HDARGS% %*
+rem sv_networkScope 2: a game hosted from the menu lets players in from the internet too
+start "" "%DIR%\daemon.exe" -libpath "%DIR%" -homepath "%DIR%\home" -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set sv_networkScope 2 %HDARGS% %*

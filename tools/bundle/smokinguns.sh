@@ -9,5 +9,7 @@ if [ -d "$DIR/hd/smokinguns" ]; then
 	HD=$(for d in "$DIR"/hd/smokinguns/*.dpk; do n=$(basename "$d" .dpk); printf 'smokinguns/%s ' "${n%_*}"; done)
 	set -- -pakpath "$DIR/hd" -set fs_extrapaks "${HD% }" "$@"
 fi
+# sv_networkScope 2: a game hosted from the menu lets players in from the internet too; Daemon
+# lets only the LAN into a game hosted from the client
 exec "$DIR/daemon" -libpath "$DIR" -homepath "$DIR/home" \
-	-set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx "$@"
+	-set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set sv_networkScope 2 "$@"
