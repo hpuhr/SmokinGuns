@@ -103,6 +103,14 @@ void BotRecordNodeSwitch(bot_state_t *bs, const char *node, const char *str, con
 	ClientName(bs->client, netname, sizeof(netname));
 	Com_sprintf(nodeswitch[numnodeswitches], 144, "%s at %2.1f entered %s: %s from %s\n", netname, FloatTime(), node, str, s);
 	bs->ainodename = node;
+	// bot_decisionlog: "BotNode: <client> <node> <reason>"
+	if (bot_decisionlog.integer) {
+		std::string word = node;
+		for (char &c : word)
+			if (c == ' ')
+				c = '_';
+		G_LogPrintf("BotNode: %d %s %s%s%s\n", bs->client, word.c_str(), s, *str ? " " : "", str);
+	}
 #ifdef DEBUG
 	if (0) {
 		BotAI_Print(PRT_MESSAGE, "%s", nodeswitch[numnodeswitches]);
@@ -2434,9 +2442,12 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 	//choose the best weapon to fight with
 	BotChooseWeapon(bs);
 
+	bs->move_path = "none";
 	if (BotEscapeDanger(bs, &moveresult)) {
 		// lit dynamite near: away from it first
+		bs->move_path = "danger";
 	} else if(override){
+		bs->move_path = "avoid";
 		bot_goal_t goal;
 
 		goal.entitynum = 0;
@@ -2452,9 +2463,10 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 	} else {
 		bot_goal_t cover;
 		// out of rounds with the enemy beyond knife reach: run for cover and reload there
-		if (BotCoverGoal(bs, entinfo.origin, &cover))
+		if (BotCoverGoal(bs, entinfo.origin, &cover)) {
+			bs->move_path = "cover";
 			bx.ai.BotMoveToGoal(&moveresult, bs->ms, &cover, bs->tfl);
-		else
+		} else
 			//do attack movements
 			moveresult = BotAttackMove(bs, bs->tfl);
 	}

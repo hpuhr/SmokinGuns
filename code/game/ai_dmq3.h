@@ -180,6 +180,7 @@ extern int maxclients;		//maximum number of clients
 extern vmCvar_t bot_grapple;
 extern vmCvar_t bot_tactics;
 extern vmCvar_t bot_rangeweapon;
+extern vmCvar_t bot_decisionlog;
 extern vmCvar_t bot_keepoff;
 extern vmCvar_t bot_rocketjump;
 extern vmCvar_t bot_fastchat;

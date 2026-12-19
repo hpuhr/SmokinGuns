@@ -279,6 +279,9 @@ typedef struct bot_state_s
 
 	qboolean on_ladder;								//climbing, for g_botLog's BotLadder lines
 	float ladder_z;									//height where it got on
+	const char *move_path;							//how battle fight moved, for bot_decisionlog
+	int log_state_time;								//last BotState line of bot_decisionlog
+	int log_enemy;									//the enemy in the last BotState check, -1 none
 
 	int cmdweapon;
 	//

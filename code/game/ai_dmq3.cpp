@@ -112,6 +112,8 @@ vmCvar_t bot_tactics;
 // the weapon by the enemy's distance (BotRangeWeapon): 1 all bots, 2 even client numbers only
 // (a test), 0 the highest weapon as in 1.1
 vmCvar_t bot_rangeweapon;
+// what bots decide, to the game log (BotLogDecisions): 1 on, 0 off
+vmCvar_t bot_decisionlog;
 // pistols and rifles keep out of a shotgun's reach (BotKeepsOffShotgun): 1 all bots, 2 even
 // client numbers only (a test), 0 none
 vmCvar_t bot_keepoff;
@@ -1714,6 +1716,90 @@ static void BotFightingBand(bot_state_t *bs, int enemyweapon, float *mindist, fl
 
 /*
 ==================
+BotLoadoutName, BotLogDecisions
+
+bot_decisionlog 1 (default 0) writes what bots decide to the game log, for tools/bot_decisions.py:
+BotNode: <client> <node> <reason>  each change of AI node (BotRecordNodeSwitch)
+BotEnemy: <client> <enemy> <distance m> <weapon> <enemy's weapon> <visible 0|1>  each new enemy
+BotState: <client> <node> <weapon> <health> <rounds loaded> <reloading 0|1> <enemy or -1>
+	<enemy's weapon> <distance m> <visible 0|1> <bot_keepoff applies 0|1> <band from m> <band to m>
+	<movement> <speed away from the enemy u/s> <speed u/s> <goal>  once a second
+A weapon is its weapons file name, "2x" first for two pistols, "fan-" first for a pistol fanned in
+g_balanceTest. The band is the distance BotFightingBand keeps to the enemy. The movement is what
+battle fight did in the bot's last frame there: keepoff (backing off by bot_keepoff), back, in, hold
+(strafing in its band), strays (turned back to cover), blocked (first direction failed), stuck,
+knife, air, chase, nearcover, ladder, gatling, cover (out of rounds, to cover), danger (away from
+dynamite), avoid; "-" in other nodes. Spaces in nodes and goals become underscores.
+==================
+*/
+static std::string BotLoadoutName(int client) {
+	const gclient_t *cl = g_entities[client].client;
+	const char *name = BG_WeaponConfigName(cl->ps.weapon);
+	std::string label = name ? name : "none";
+	if (cl->ps.weapon2)
+		return "2x" + label;
+	if (cl->balanceFan && bg_weaponlist[cl->ps.weapon].wp_sort == WPS_PISTOL)
+		return "fan-" + label;
+	return label;
+}
+
+static std::string BotLogWord(const char *s) {
+	std::string w = s && *s ? s : "-";
+	for (char &c : w)
+		if (c == ' ')
+			c = '_';
+	return w;
+}
+
+static void BotLogDecisions(bot_state_t *bs) {
+	if (!bot_decisionlog.integer)
+		return;
+	const gentity_t *enemy = bs->enemy >= 0 && bs->enemy < MAX_CLIENTS && g_entities[bs->enemy].inuse &&
+		g_entities[bs->enemy].client ? &g_entities[bs->enemy] : nullptr;
+	const bool newenemy = enemy && bs->enemy != bs->log_enemy;
+	bs->log_enemy = enemy ? bs->enemy : -1;
+	if (!newenemy && level.time - bs->log_state_time < 1000)
+		return;
+	const float dist = enemy ? Distance(bs->origin, enemy->r.currentOrigin) : -1;
+	const int visible = enemy && BotEntityVisible(bs->entitynum, bs->eye, bs->viewangles, 360, bs->enemy) > 0;
+	if (newenemy)
+		G_LogPrintf("BotEnemy: %d %d %.1f %s %s %d\n", bs->client, bs->enemy, dist * 0.0346f,
+			BotLoadoutName(bs->client).c_str(), BotLoadoutName(bs->enemy).c_str(), visible);
+	if (level.time - bs->log_state_time < 1000)
+		return;
+	bs->log_state_time = level.time;
+	const playerState_t *ps = &bs->cur_ps;
+	int keepoff = 0;
+	float mindist = -1, maxdist = -1, away = 0;
+	if (enemy) {
+		aas_entityinfo_t entinfo;
+		BotEntityInfo(bs->enemy, &entinfo);
+		keepoff = BotKeepsOffShotgun(bs, entinfo.weapon);
+		BotFightingBand(bs, entinfo.weapon, &mindist, &maxdist);
+		vec3_t dir;
+		VectorSubtract(bs->origin, enemy->r.currentOrigin, dir);
+		dir[2] = 0;
+		VectorNormalize(dir);
+		away = DotProduct(ps->velocity, dir);
+	}
+	bot_goal_t goal;
+	char goalname[64] = "";
+	if (bx.ai.BotGetTopGoal(bs->gs, &goal))
+		bx.ai.BotGoalName(goal.number, goalname, sizeof(goalname));
+	const bool reloading = ps->weaponstate == WEAPON_RELOADING ||
+		(ps->weapon2 && ps->weapon2state == WEAPON_RELOADING);
+	const bool fighting = bs->ainodename && !Q_stricmp(bs->ainodename, "battle fight");
+	G_LogPrintf("BotState: %d %s %s %d %d %d %d %s %.1f %d %d %.1f %.1f %s %.0f %.0f %s\n", bs->client,
+		BotLogWord(bs->ainodename).c_str(), BotLoadoutName(bs->client).c_str(), ps->stats[STAT_HEALTH],
+		ps->ammo[ps->weapon] + (ps->weapon2 ? ps->ammo[ps->weapon2] : 0), reloading ? 1 : 0,
+		enemy ? bs->enemy : -1, enemy ? BotLoadoutName(bs->enemy).c_str() : "-", dist * 0.0346f, visible,
+		keepoff, mindist * 0.0346f, std::min(maxdist, 99999.0f) * 0.0346f,
+		fighting && bs->move_path ? bs->move_path : "-", away, VectorLength(ps->velocity),
+		BotLogWord(goalname).c_str());
+}
+
+/*
+==================
 BotAttackMove
 ==================
 */
@@ -1735,6 +1821,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 	//the distance towards the enemy
 	dist = VectorNormalize(forward);
 
+	bs->move_path = "gatling";
 	//if the bot uses a gatling
 	if(dist>60 && bs->weaponnum == WP_GATLING && g_entities[bs->client].client->ps.stats[STAT_GATLING_MODE]) {
 		return moveresult;
@@ -1742,6 +1829,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 
 	//
 	if (bs->attackchase_time > FloatTime()) {
+		bs->move_path = "chase";
 		//create the chase goal
 		goal.entitynum = attackentity;
 		goal.areanum = bs->lastenemyareanum;
@@ -1778,6 +1866,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 		}
 		// TheDoctor: fall = crouch
 		if (bs->cur_ps.groundEntityNum == ENTITYNUM_NONE) {
+			bs->move_path = "air";
 			croucher = 1.0f;
 			moveresult.type = MOVE_CROUCH;
 			return moveresult;
@@ -1818,6 +1907,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 	if (bs->weaponnum == WP_KNIFE || (entinfo.weapon==WP_KNIFE && dist<200)
 		|| ((entinfo.flags & BFL_RELOAD || bs->flags & BFL_RELOAD2) && dist<140) || dist<70) {
 		// TheDoctor: attack!
+		bs->move_path = "knife";
 		movetype = MOVE_WALK;
 		bs->weaponnum=WP_KNIFE;
 		if (dist<60 || (g_entities[bs->client].client->ps.ammo[WP_KNIFE]>1 && dist<1500)) {
@@ -1846,6 +1936,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 
 
 
+	bs->move_path = "nearcover";
 	if (BotFightNearCover(bs, &entinfo, &moveresult, tfl)) {
 		return moveresult;
 	}
@@ -1876,21 +1967,27 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 	//reverse the vector depending on the strafe direction
 	if (bs->flags & BFL_STRAFERIGHT) VectorNegate(sideward, sideward);
 	//walk forward or backward to get at the ideal attack distance
+	bs->move_path = "hold";
 	if (bs->cur_ps.torsoAnim==BOTH_LADDER || bs->cur_ps.torsoAnim==BOTH_LADDER_STAND) {
+		bs->move_path = "ladder";
 		// TheDoctor: does not work?
 		VectorMA(sideward, 1, backward, sideward);
 		VectorNormalize(sideward);
 	} else {
 		if (dist > maxdist || !goback) {
+			bs->move_path = "in";
 			VectorAdd(sideward, forward, sideward);
 		} else if (dist < mindist && BotKeepsOffShotgun(bs, entinfo.weapon)) {
+			bs->move_path = "keepoff";
 			// from a shotgun mostly straight back, or it closes in while the bot strafes
 			VectorMA(backward, 0.35f, sideward, sideward);
 		} else if (dist < mindist) {
+			bs->move_path = "back";
 			VectorAdd(sideward, backward, sideward);
 		}
 		// near cover: strafe the other way rather than out into the open, or just sideways
 		if (BotStraysFromCover(bs, sideward)) {
+			bs->move_path = "strays";
 			bs->flags ^= BFL_STRAFERIGHT;
 			bs->attackstrafe_time = 0;
 			CrossProduct(hordir, up, sideward);
@@ -1906,6 +2003,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 	if (BotMoveInDir(&moveresult, bs, sideward, 400, movetype, tfl)) {
 		return moveresult;
 	} else {
+		bs->move_path = "blocked";
 		//movement failed, flip the strafe direction
 		bs->flags ^= BFL_STRAFERIGHT;
 		bs->attackstrafe_time = - bs->thinktime*10;
@@ -1946,6 +2044,7 @@ bot_moveresult_t BotAttackMove(bot_state_t *bs, int tfl) {
 //	}
 
 	//bot couldn't do any usefull movement
+	bs->move_path = "stuck";
 	bs->attackchase_time = FloatTime() + 6;
 	return moveresult;
 }
@@ -5029,6 +5128,7 @@ void BotDeathmatchAI(bot_state_t *bs, float thinktime) {
 		ClientName(bs->client, name, sizeof(name));
 		BotAI_Print(PRT_ERROR, "%s at %1.1f switched more than %d AI nodes\n", name, FloatTime(), MAX_NODESWITCHES);
 	}
+	BotLogDecisions(bs);
 	//
 	bs->lastframe_health = bs->inventory[INVENTORY_HEALTH];
 	bs->lasthitcount = bs->cur_ps.persistant[PERS_HITS];
@@ -5138,6 +5238,7 @@ void BotSetupDeathmatchAI(void) {
 	trap_Cvar_Register(&bot_grapple, "bot_grapple", "0", 0);
 	trap_Cvar_Register(&bot_tactics, "bot_tactics", "0", 0);
 	trap_Cvar_Register(&bot_rangeweapon, "bot_rangeweapon", "1", 0);
+	trap_Cvar_Register(&bot_decisionlog, "bot_decisionlog", "0", 0);
 	trap_Cvar_Register(&bot_keepoff, "bot_keepoff", "1", 0);
 	trap_Cvar_Register(&bot_fastchat, "bot_fastchat", "0", 0);
 	trap_Cvar_Register(&bot_nochat, "bot_nochat", "0", 0);

@@ -1339,6 +1339,7 @@ int BotAISetupClient(int client, struct bot_settings_s *settings, qboolean resta
 
 	bs->inuse = qtrue;
 	bs->client = client;
+	bs->log_enemy = -1;
 	bs->entitynum = client;
 	bs->setupcount = 4;
 	bs->entergame_time = FloatTime();
@@ -1507,6 +1508,7 @@ int BotAIStartFrame(int time) {
 	trap_Cvar_Update(&bot_grapple);
 	trap_Cvar_Update(&bot_tactics);
 	trap_Cvar_Update(&bot_rangeweapon);
+	trap_Cvar_Update(&bot_decisionlog);
 	trap_Cvar_Update(&bot_keepoff);
 	trap_Cvar_Update(&bot_fastchat);
 	trap_Cvar_Update(&bot_nochat);
