@@ -261,6 +261,8 @@ typedef struct bot_state_s
 	int act_enemy_time;								//had an enemy
 	int act_rounds;									//rounds loaded at the last check
 	int act_cover_time;								//went for cover to reload
+	int act_hurt_time;								//lost health (also for BotInFight)
+	int act_health;									//health at the last check
 
 	// cover from the enemy while reloading, see BotCoverGoal
 	vec3_t cover_point;								//the spot, 0 0 0 if none

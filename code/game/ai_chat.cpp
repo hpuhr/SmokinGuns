@@ -356,7 +356,35 @@ int BotVisibleEnemies(bot_state_t *bs) {
 
 /*
 ==================
+BotInFight
+
+Whether the bot is fighting: an enemy in sight, hurt in the last BOT_FIGHT_HURT seconds, or in a
+battle node against a living enemy (also out of its sight, e.g. reloading in cover). Bots stood
+still to chat, mostly to reply to other bots' kill messages, and were shot meanwhile: in bot
+matches they spent a tenth of their time standing, most of it chatting.
+==================
+*/
+#define BOT_FIGHT_HURT 5
+
+static qboolean BotInFight(bot_state_t *bs) {
+	if (bs->act_hurt_time && level.time - bs->act_hurt_time < BOT_FIGHT_HURT * 1000)
+		return qtrue;
+	if (bs->enemy >= 0 && (bs->ainode == AINode_Battle_Fight || bs->ainode == AINode_Battle_Chase ||
+			bs->ainode == AINode_Battle_Cover || bs->ainode == AINode_Battle_Retreat ||
+			bs->ainode == AINode_Battle_NBG)) {
+		aas_entityinfo_t entinfo;
+		BotEntityInfo(bs->enemy, &entinfo);
+		if (entinfo.valid && !EntityIsDead(&entinfo))
+			return qtrue;
+	}
+	return BotVisibleEnemies(bs) ? qtrue : qfalse;
+}
+
+/*
+==================
 BotValidChatPosition
+
+Also: not while fighting (BotInFight)
 ==================
 */
 int BotValidChatPosition(bot_state_t *bs) {
@@ -365,6 +393,8 @@ int BotValidChatPosition(bot_state_t *bs) {
 
 	//if the bot is dead all positions are valid
 	if (BotIsDead(bs)) return qtrue;
+	//no chat while fighting
+	if (BotInFight(bs)) return qfalse;
 	//must be on the ground
 	//if (bs->cur_ps.groundEntityNum != ENTITYNUM_NONE) return qfalse;
 	//do not chat if in lava or slime

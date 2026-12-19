@@ -2835,6 +2835,9 @@ static void BotTrackActivity(bot_state_t *bs) {
 		bs->act_move_time = level.time;
 	if (bs->enemy >= 0)
 		bs->act_enemy_time = level.time;
+	if (ps->stats[STAT_HEALTH] < bs->act_health)
+		bs->act_hurt_time = level.time;
+	bs->act_health = ps->stats[STAT_HEALTH];
 }
 
 /*
