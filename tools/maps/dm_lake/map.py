@@ -37,6 +37,28 @@ OLD_MESSAGE = "Green Hill Lake by L3th4l -  Original concept by Lt. frag"
 MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
 # the counts edit() expects (br_lake/map.py has its own)
 COUNTS = {"ground": 1468, "bank": 62, "volumes": 833, "boulders": 228, "water": 1}
+# the floor of the light: 1.1's lightmaps never fall below 7 (14% of their luxels; its worldspawn has only
+# "ambient" "5"), the relight's went down to 1-5 (floor 5, 4% of the luxels): its shade read 0.61 of 1.1's
+# (~/tmp/sgmaps/floor/floorstat.py). A _minlight of 1.1's floor, the same for br_lake
+MINLIGHT = 7
+# compile-only (loaded before the pk3's shaders, never packaged): the warehouse's and its cellar's hanging lamps
+# (patches of sg_sfx/ywhite, surface light 10000) lit their pools at 0.78 of 1.1's light above the floor (cellar
+# under the lamps 20-22 against 26-28; 128-unit cells of the warehouse 0.78-0.81, ~/tmp/sgmaps/floor/grid.py):
+# 13000 brings them to 0.92-1.02. (br_lake's lamps are sg_sfx/ywhite2: its dark cells there are fewer, left as
+# they are; this copy is unused there)
+LAMP_COMPILE = """textures/sg_sfx/ywhite
+{
+	qer_editorimage textures/sg_sfx/ywhite.tga
+	q3map_lightimage textures/sg_sfx/ywhite.tga
+	surfaceparm nomarks
+	surfaceparm nolightmap
+	q3map_surfacelight 13000
+	{
+		map textures/sg_sfx/ywhite.tga
+		blendFunc GL_ONE GL_ONE
+	}
+}
+"""
 
 # 1.1's alphaMod volumes: q3map_alphaMod set A on the ground's vertices; grass_rock_blend shows the rock by
 # 1 - A (alphaGen oneminusvertex). The terrain takes the rock weight from 1.1's BSP, where q3map2 set it on
@@ -381,7 +403,9 @@ def base_edit(text, work):
     text = text[:at] + "".join(t for t in seal if t is not None) + text[at:]
     old = f'"message" "{OLD_MESSAGE}"'
     assert old in text
-    return text.replace(old, f'"message" "{MESSAGE}"', 1)
+    text = text.replace(old, f'"message" "{MESSAGE}"', 1)
+    assert "minlight" not in text.split("// brush 0", 1)[0].lower()
+    return text.replace('"classname" "worldspawn"', f'"classname" "worldspawn"\n\t"_minlight" "{MINLIGHT}"', 1)
 
 
 def parts(v, f):
@@ -538,6 +562,7 @@ def edit(text, work):
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "sgmaps_lake.shader").write_text(GAME_SHADERS)
+    (scripts / "aa_lake_lamp.shader").write_text(LAMP_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n}}\n" for s in used))
     lit = {"classname": "misc_model", "origin": "0 0 0", "spawnflags": "4", "_castshadows": "1"}
