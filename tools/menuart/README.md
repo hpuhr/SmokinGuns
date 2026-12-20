@@ -75,8 +75,9 @@ Small parts render at the aspect of their rect on a 16:9 screen, so round things
 
 The boards are the table's planks stained dark in a moulded frame with brass corner brackets, one for each
 shape of popup so the frame keeps its width; the popups' windows have `border 0`, the frame is in the picture.
-The button plate is cut from a part of the planks without a joint. `ui_flat.py ui/wq3_assets PHOTO` draws the
-demo menu's photograph from a map view (`m87p48_414p2_40_2_m28_hd.png` of dm_fort, step 1 above).
+The button plate is cut from a part of the planks without a joint. `ui_flat.py ui/wq3_assets PHOTO ui/bg` draws
+the demo menu's photograph from a map view (`m87p48_414p2_40_2_m28_hd.png` of dm_fort, step 1 above), and
+the loading screen's cream mount round the map's levelshot (`ui/bg/photo.png`).
 
 ## The logo
 
