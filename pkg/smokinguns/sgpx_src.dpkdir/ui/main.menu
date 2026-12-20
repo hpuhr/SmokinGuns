@@ -37,7 +37,7 @@ menuDef {
 itemDef {
       	name createserver_button
 	group grpStart_area
-      	rect 141 108 157 29
+      	rect 200 121 97 21
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show createserver_pic ; fadein text_createserver }
@@ -51,7 +51,7 @@ itemDef {
 itemDef {
       	name createserver_button
 	group grpStart_area
-      	rect 97 137 225 29
+      	rect 111 142 217 21
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show createserver_pic ; fadein text_createserver }
@@ -65,7 +65,7 @@ itemDef {
 itemDef {
       	name createserver_button
 	group grpStart_area
-      	rect 114 166 218 29
+      	rect 111 164 230 21
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show createserver_pic ; fadein text_createserver }
@@ -79,7 +79,7 @@ itemDef {
 itemDef {
       	name createserver_button
 	group grpStart_area
-      	rect 147 195 185 29
+      	rect 164 185 186 21
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show createserver_pic ; fadein text_createserver }
@@ -93,7 +93,7 @@ itemDef {
 itemDef {
       	name createserver_button
 	group grpStart_area
-      	rect 136 224 118 29
+      	rect 166 206 184 21
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show createserver_pic ; fadein text_createserver }
@@ -107,7 +107,7 @@ itemDef {
 itemDef {
       	name createserver_button
 	group grpStart_area
-      	rect 145 254 101 29
+      	rect 175 228 99 21
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show createserver_pic ; fadein text_createserver }
@@ -259,7 +259,7 @@ itemDef {
 itemDef {
       	name settings_button
 	group grpStart_area
-      	rect 593 11 14 36
+      	rect 594 11 14 34
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show settings_pic ; fadein text_settings }
@@ -274,7 +274,7 @@ itemDef {
 itemDef {
       	name settings_button
 	group grpStart_area
-      	rect 509 47 102 36
+      	rect 562 45 48 34
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show settings_pic ; fadein text_settings }
@@ -289,7 +289,7 @@ itemDef {
 itemDef {
       	name settings_button
 	group grpStart_area
-      	rect 498 84 112 36
+      	rect 515 78 96 34
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show settings_pic ; fadein text_settings }
@@ -304,7 +304,7 @@ itemDef {
 itemDef {
       	name settings_button
 	group grpStart_area
-      	rect 499 120 130 36
+      	rect 515 112 115 34
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show settings_pic ; fadein text_settings }
@@ -319,7 +319,7 @@ itemDef {
 itemDef {
       	name settings_button
 	group grpStart_area
-      	rect 483 156 124 36
+      	rect 486 146 96 34
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show settings_pic ; fadein text_settings }
@@ -334,7 +334,7 @@ itemDef {
 itemDef {
       	name settings_button
 	group grpStart_area
-      	rect 483 192 98 36
+      	rect 490 180 69 34
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show settings_pic ; fadein text_settings }

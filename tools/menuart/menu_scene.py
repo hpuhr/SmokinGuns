@@ -234,12 +234,12 @@ def build(cam):
     # create: the Peacemaker, muzzle to the left, the cartridges below its barrel
     g = groups['create']
     pm = gun('peacemaker', g)
-    put(pm, cam, 0.335, 0.375, 192)
-    spots = [(0.215, 0.495, 20), (0.255, 0.520, 75), (0.300, 0.500, 150), (0.345, 0.530, -30), (0.240, 0.570, 110),
-             (0.395, 0.505, 200)]
+    put(pm, cam, 0.360, 0.405, 192)
+    spots = [(0.260, 0.430, 20), (0.300, 0.455, 75), (0.345, 0.435, 150), (0.390, 0.465, -30), (0.285, 0.500, 110),
+             (0.435, 0.445, 200)]
     for i, (fx, fy, a) in enumerate(spots):
         put(props.cartridge(g, f'round{i}'), cam, fx, fy, a)
-    put(props.cartridge(g, 'spent0', spent=True), cam, 0.305, 0.585, 35)
+    put(props.cartridge(g, 'spent0', spent=True), cam, 0.350, 0.515, 35)
 
     # join: the Schofield flat, the Remington crossing over it, muzzles up, the grips above the text
     g = groups['join']
@@ -252,9 +252,9 @@ def build(cam):
     # settings: the oil can, a spare cylinder, the rod and its brush, top right
     g = groups['settings']
     put(props.oil_can(g), cam, 0.905, 0.215, 20)
-    put(props.spare_cylinder(g), cam, 0.800, 0.250, 70)
-    put(props.cleaning_rod(g), cam, 0.755, 0.415, 18)
-    put(props.bore_brush(g), cam, 0.905, 0.445, 200)
+    put(props.spare_cylinder(g), cam, 0.825, 0.245, 70)
+    put(props.cleaning_rod(g), cam, 0.760, 0.375, 18)
+    put(props.bore_brush(g), cam, 0.870, 0.415, 200)
 
     # demos: two cabinet photographs, bottom left, left of the text
     g = groups['demos']
@@ -316,7 +316,7 @@ def check_frame(cam, groups, margin=0.01):
 VIEWS = {
     'singleplayer': ('create', -12, 1.05, (0.10, 0.06)),
     'multiplayer': ('join', 10, 1.30, (-0.06, 0.04)),
-    'settings': ('settings', 18, 1.45, (0.08, 0.02)),
+    'settings': ('settings', 18, 1.80, (0.08, 0.19)),
     'demos': ('demos', -8, 1.05, (0.10, 0.04)),
 }
 
