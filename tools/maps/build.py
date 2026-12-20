@@ -211,6 +211,10 @@ def main():
             shutil.copy(orig / f"{name}.ai", out / "maps")
         if (maps / name).is_dir():
             shutil.copytree(maps / name, out / "maps" / name)
+            # the light stage's deluxefix leaves the patches out; patches lit by _minlight alone hold no light
+            # direction and render black in Daemon (du_highnoon's cellar vaults, dm_mine, dm_sancuchillo)
+            print("patch luxels given the surface's normal:",
+                  deluxefix.fix(out / "maps" / f"{name}.bsp", out / "maps" / name, patches=True))
         for n in aliases:
             a_orig = work / "alias" / n
             shutil.rmtree(a_orig, ignore_errors=True)
@@ -221,8 +225,8 @@ def main():
             for ext in ("bsp", "tex", "aas"):
                 shutil.copy(out / "maps" / f"{name}.{ext}", out / "maps" / f"{n}.{ext}")
             # the engine finds external lightmaps by the bsp's own name: maps/<alias>/lm_*.tga
-            if (maps / name).is_dir():
-                shutil.copytree(maps / name, out / "maps" / n)
+            if (out / "maps" / name).is_dir():
+                shutil.copytree(out / "maps" / name, out / "maps" / n)
             if (a_orig / f"{n}.ai").exists():
                 shutil.copy(a_orig / f"{n}.ai", out / "maps")
         if mod and hasattr(mod, "package"):

@@ -18,7 +18,7 @@ reads. Luxels of other surfaces come out as before.
 
 patches=True (--patches) also mends the patches' luxels, tessellated here as the engine does (du_highnoon:
 the flat patches round the cellar vaults, lit by _minlight alone, held no direction and rendered black).
-Off by default: build.py runs without it, so the maps lit so far stay as they are.
+build.py's light stage runs without it, its package stage with it on the package's copy of the lightmaps.
 
     deluxefix.py MAP.bsp LIGHTMAP_DIR [--dry] [--patches]
 """
