@@ -35,14 +35,15 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     blend        {"noise": [[wavelength, weight], ...], "bias", "softness"}: vertex alpha for a second stage,
                  1 / (1 + exp(-(x - bias) / softness)) of the noise x (zero mean, unit deviation)
     tris         the decimation's target
-    bevel        optional, default false: every brush's distance field also takes its bounding box's planes (Quake's
-                 axial bevels). The largest plane distance alone underestimates the distance past a brush's acute
-                 edges, so thin wedge brushes grew into plates, and the push's distance to other solids jumped where a
-                 brush's box plus margin ended (dm_station: a flat ledge 20 units deep along the box's top, unlit
-                 under it). With the bevels the field is the union's exactly on the brushes and continuous off them
-    fade         optional {"shaders", "near": [d0, d1]}: the push is 0 within d0 of the brushes with a face of one of
-                 these shaders (solid or not, e.g. the sky made common/skip for the input) and full from d1 on, so the
-                 rock's edge against them stays where 1.1's was (a rim against the sky seen from below)
+    bevel        optional, default false: every brush's distance field also takes its bounding box's planes
+                 (Quake's axial bevels). The largest plane distance alone underestimates the distance past a
+                 brush's acute edges, so thin wedge brushes grew into plates, and the push's distance to other
+                 solids jumped where a brush's box plus margin ended (dm_station: a flat ledge 20 units deep along
+                 the box's top, unlit under it). With the bevels the field is the union's exactly on the brushes
+                 and continuous off them
+    fade         optional {"shaders", "near": [d0, d1]}: the push is 0 within d0 of the brushes with a face of
+                 one of these shaders (solid or not, e.g. the sky made common/skip for the input) and full from
+                 d1 on, so the rock's edge against them stays where 1.1's was (a rim against the sky from below)
     foot         optional {"shaders", "radius", "sink", "depth", "keep", "bury", "lock", "lock_factor"}: a
                  gentle sloped foot where the rock meets the ground, instead of the rock face standing straight
                  on it. Ground = solid brushes with a face of one of "shaders" (default: every other solid),
@@ -59,6 +60,10 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
                  within "lock" (default 6) units of the ground's surface ("lock_factor", default 50: the
                  factor of Blender's vertex group): the line where rock enters ground stays smooth, without
                  the teeth a straight face decimated against the ground gets. Off by default.
+                 "uv_side" (optional, a normal's z): the foot's triangles (within radius of the ground) with a
+                 normal's z under it take the side axis of the projection, not the top one: the rock's layers run
+                 along the foot as on the face above (du_showdown: projected from above, stone_rock2's horizontal
+                 strata crossed the sloped foot as a band of streaks at right angles to the rock's base)
 
 The rock brushes stay as solid, unseen collision (tools/maps/<map>/map.py gives their rock faces an unseen
 shader that still seals the map and casts shadows); the model lies 1 to amp + iso units in front of them.
@@ -148,13 +153,16 @@ def standard(x):
     return (x - x.mean()) / (x.std() + 1e-12)
 
 
-def axial_uv(v, f, n, size, tex):
+def axial_uv(v, f, n, size, tex, side=None):
     """Quake's brush projection per triangle along the axis nearest its normal (mapfile.texture_vecs with
-    the rock's texture settings); vertices are split where the axis changes. Returns (v, f, uv, n)."""
+    the rock's texture settings); vertices are split where the axis changes. Triangles in the mask side take
+    the nearest side axis (x or y) whatever their normal. Returns (v, f, uv, n)."""
     fn = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
     fn /= np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9)
     # q3map2's choice: the base axis with the largest dot product, earlier ones first on ties
     dots = fn @ mapfile.BASEAXIS[0::3].T
+    if side is not None:
+        dots[side, :2] = -np.inf
     best = np.zeros(len(f), int)
     bv = dots[:, 0].copy()
     for i in range(1, 6):
@@ -377,7 +385,14 @@ def main():
         report["locked"] = int(lock.sum())
         V, F = decimate_sparing(V, F, cfg["tris"], name, lock, foot.get("lock_factor", 50))
     N = normals(V, F)
-    V, F, UV, N = axial_uv(V, F, N, cfg["tex"]["size"], cfg["tex"]["tex"])
+    side = None
+    if foot and foot.get("uv_side"):
+        fz = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
+        fz = fz[:, 2] / np.maximum(np.linalg.norm(fz, axis=1), 1e-9)
+        dgv = ndimage.map_coordinates(G, idx(V), order=1, mode="nearest")
+        side = (dgv[F].max(1) < foot["radius"]) & (fz < foot["uv_side"]) & (fz > -0.3)
+        report["uv_side"] = int(side.sum())
+    V, F, UV, N = axial_uv(V, F, N, cfg["tex"]["size"], cfg["tex"]["tex"], side)
     bl = cfg["blend"]
     x = standard(sum(w * standard(value_noise(V, wl, 50 + k)) for k, (wl, w) in enumerate(bl["noise"])))
     alpha = 1 / (1 + np.exp(-(x - bl["bias"]) / bl["softness"]))
