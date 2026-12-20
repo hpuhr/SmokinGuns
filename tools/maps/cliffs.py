@@ -35,6 +35,14 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     blend        {"noise": [[wavelength, weight], ...], "bias", "softness"}: vertex alpha for a second stage,
                  1 / (1 + exp(-(x - bias) / softness)) of the noise x (zero mean, unit deviation)
     tris         the decimation's target
+    bevel        optional, default false: every brush's distance field also takes its bounding box's planes (Quake's
+                 axial bevels). The largest plane distance alone underestimates the distance past a brush's acute
+                 edges, so thin wedge brushes grew into plates, and the push's distance to other solids jumped where a
+                 brush's box plus margin ended (dm_station: a flat ledge 20 units deep along the box's top, unlit
+                 under it). With the bevels the field is the union's exactly on the brushes and continuous off them
+    fade         optional {"shaders", "near": [d0, d1]}: the push is 0 within d0 of the brushes with a face of one of
+                 these shaders (solid or not, e.g. the sky made common/skip for the input) and full from d1 on, so the
+                 rock's edge against them stays where 1.1's was (a rim against the sky seen from below)
     foot         optional {"shaders", "radius", "sink", "depth", "keep", "bury", "lock", "lock_factor"}: a
                  gentle sloped foot where the rock meets the ground, instead of the rock face standing straight
                  on it. Ground = solid brushes with a face of one of "shaders" (default: every other solid),
@@ -85,11 +93,15 @@ def clusters(bsp, P):
     return leafs[-at - 1, 0]
 
 
-def planes_of(b):
-    return np.array([f[0] for f in b.faces]), np.array([f[1] for f in b.faces])
+def planes_of(b, bevel=False):
+    n, d = np.array([f[0] for f in b.faces]), np.array([f[1] for f in b.faces])
+    v = b.verts() if bevel else ()
+    if len(v):
+        n, d = np.vstack([n, np.eye(3), -np.eye(3)]), np.concatenate([d, v.max(0), -v.min(0)])
+    return n, d
 
 
-def brush_field(grid, origin, step, brushes, margin):
+def brush_field(grid, origin, step, brushes, margin, bevel=False):
     """min over the brushes of max over their planes of the plane distance (negative inside): the union's
     zero set exactly; off it a lower bound of the distance. Evaluated within margin of each brush."""
     shape = np.array(grid.shape)
@@ -101,7 +113,7 @@ def brush_field(grid, origin, step, brushes, margin):
         hi = np.minimum(np.ceil((v.max(0) + margin - origin) / step).astype(int) + 1, shape)
         if (hi <= lo).any():
             continue
-        n, d = planes_of(b)
+        n, d = planes_of(b, bevel)
         axes = [origin[k] + step * np.arange(lo[k], hi[k]) for k in range(3)]
         D = np.full(tuple(hi - lo), -np.inf, np.float32)
         for nk, dk in zip(n, d):
@@ -111,7 +123,7 @@ def brush_field(grid, origin, step, brushes, margin):
         grid[sl] = np.minimum(grid[sl], D)
 
 
-def point_field(P, brushes, margin, far):
+def point_field(P, brushes, margin, far, bevel=False):
     """the same at points P: distance (lower bound) to the nearest brush, at most far"""
     out = np.full(len(P), far)
     for b in brushes:
@@ -121,7 +133,7 @@ def point_field(P, brushes, margin, far):
         sel = np.where((P >= v.min(0) - margin).all(1) & (P <= v.max(0) + margin).all(1))[0]
         if not len(sel):
             continue
-        n, d = planes_of(b)
+        n, d = planes_of(b, bevel)
         out[sel] = np.minimum(out[sel], (P[sel] @ n.T - d).max(1))
     return out
 
@@ -162,16 +174,16 @@ def axial_uv(v, f, n, size, tex):
     return p, inv.reshape(-1, 3), uv, n[src]
 
 
-def reach_cap(V, N, amp, rc, bsp, solids, report):
+def reach_cap(V, N, amp, rc, bsp, solids, report, bevel=False):
     """amp capped at rc["max"] where a player's eye can be: the point rc["eye"] units out along the normal is
     in a vis cluster, in no brush, and has a brush rc["floor"] = [lo, hi] units below it; the cap fades out
     over rc["fade"] units from those vertices"""
     from scipy.spatial import cKDTree
     E = V + N * rc["eye"]
-    ok = (clusters(bsp, E) >= 0) & (point_field(E, solids, 16, 16) > 0)
+    ok = (clusters(bsp, E) >= 0) & (point_field(E, solids, 16, 16, bevel) > 0)
     floor = np.zeros(len(V), bool)
     for dz in np.arange(rc["floor"][0], rc["floor"][1] + 1, 6):
-        floor |= point_field(E - [0, 0, dz], solids, 8, 8) <= 0
+        floor |= point_field(E - [0, 0, dz], solids, 8, 8, bevel) <= 0
     at = ok & floor & (amp > rc["max"])
     report["reach_capped"] = int(at.sum())
     if not at.any():
@@ -238,6 +250,7 @@ def main():
         return all(shaders.suitable(s) or "surfaceparm sky" in (shaders.block(s) or "").lower() for s in seen)
     others = [b for b in brushes if not set(b.shaders) & mine and solid(b)]
     step, iso, keep = cfg["voxel"], cfg["iso"], cfg["keep"]
+    bevel = cfg.get("bevel", False)
     foot = cfg.get("foot")
     if foot:
         keep = max(keep, foot.get("keep", foot["radius"]))
@@ -249,7 +262,7 @@ def main():
     shape = tuple((np.ceil((v.max(0) + margin - origin) / step) + 1).astype(int))
     print("grid", shape, flush=True)
     R = np.full(shape, margin, np.float32)
-    brush_field(R, origin, step, rock, margin)
+    brush_field(R, origin, step, rock, margin, bevel)
     O = np.full(shape, margin, np.float32)
     lo, hi = v.min(0) - margin, v.max(0) + margin
     near = [b for b in others
@@ -260,8 +273,8 @@ def main():
         is_ground = [not fs or bool(set(b.shaders) & fs) for b in near]
         G = np.full(shape, margin, np.float32)
         depth = foot.get("depth", 32)
-        brush_field(G, origin, step, [deepened(b, depth) for b, g in zip(near, is_ground) if g], margin)
-        brush_field(O, origin, step, [b for b, g in zip(near, is_ground) if not g], margin)
+        brush_field(G, origin, step, [deepened(b, depth) for b, g in zip(near, is_ground) if g], margin, bevel)
+        brush_field(O, origin, step, [b for b, g in zip(near, is_ground) if not g], margin, bevel)
         # the radius only where the ground faces up: a sharp corner against a step's or a slab's side, where a
         # fillet would stand up as a rock column
         gz = np.gradient(G, axis=2)
@@ -273,7 +286,7 @@ def main():
         Orest, O = O, np.minimum(O, G)
         del b_, h
     else:
-        brush_field(O, origin, step, near, margin)
+        brush_field(O, origin, step, near, margin, bevel)
         A = np.minimum(R, O)
 
     from skimage import measure
@@ -309,7 +322,7 @@ def main():
     used = np.unique(F)
     N = normals(V, F)
     dc = cfg["displace"]
-    d_other = point_field(V[used], others, dc["near"][3] + 8, dc["near"][3] + 8)
+    d_other = point_field(V[used], others, dc["near"][3] + 8, dc["near"][3] + 8, bevel)
     noise = sum(w * standard(value_noise(V[used] / np.array([wl_across, wl_across, wl_up]), 1.0, 70 + k))
                 for k, (wl_across, wl_up, w) in enumerate(dc["noise"]))
     noise = np.clip(0.5 + 0.3 * standard(noise), 0, 1)
@@ -317,6 +330,12 @@ def main():
     amp = dc["low"] * smoothstep(d0, d1, d_other) + (dc["amp"] - dc["low"]) * smoothstep(d2, d3, d_other)
     flat = smoothstep(0.5, 0.8, np.abs(N[used, 2]))
     amp = np.minimum(amp, dc["low"] * smoothstep(d0, d1, d_other) * flat + amp * (1 - flat))
+    if cfg.get("fade"):
+        fd = cfg["fade"]
+        fb = [b for b in brushes if set(b.shaders) & set(fd["shaders"]) and len(b.verts())]
+        d_fade = point_field(V[used], fb, fd["near"][1] + 8, fd["near"][1] + 8, bevel)
+        amp = amp * smoothstep(fd["near"][0], fd["near"][1], d_fade)
+        report["faded"] = int((d_fade < fd["near"][1]).sum())
     rock_side = dr[used] <= do[used]
     pushed, sunk = rock_side, ~rock_side
     if foot:
@@ -325,7 +344,7 @@ def main():
                    ndimage.map_coordinates(Orest, idx(V[used]), order=1, mode="nearest"))
         pushed, sunk = rock_side | on_foot, ~rock_side & ~on_foot
     if dc.get("reach") and cfg.get("bsp"):
-        amp = reach_cap(V[used], N[used], amp, dc["reach"], cfg["bsp"], rock + others, report)
+        amp = reach_cap(V[used], N[used], amp, dc["reach"], cfg["bsp"], rock + others, report, bevel)
     V[used] += (N[used] * (amp * noise * pushed)[:, None])
     # the other side: one unit into the solid it lies on, along that solid's gradient
     o = used[sunk]
