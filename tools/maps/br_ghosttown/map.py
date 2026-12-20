@@ -29,3 +29,4 @@ recipe.NAME = "br_ghosttown"
 
 models, edit, package = recipe.models, recipe.edit, recipe.package
 TEX_ALIASES = recipe.TEX_ALIASES
+LIGHT_FLOOR = recipe.LIGHT_FLOOR

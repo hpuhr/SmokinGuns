@@ -33,6 +33,7 @@ HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/s
 OLD_MESSAGE = "Ghost Town made by !NuB!Donut & !NuB!muffin"
 MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
 COUNTS = {"grass": 50, "model_clips": 416, "patches": 34}
+LIGHT_FLOOR = 9.9  # 1.1's lightmap floor (build.py's light check; 1.1's _minLight 10)
 
 
 def load(name):
@@ -147,8 +148,12 @@ TEX_ALIASES = {GROUND: "textures/" + GRASS, **{"textures/" + b: "textures/" + a 
 # F1..F4), so the blue comes from a second sun from overhead spread over 85 degrees (FILL, the top image's colour)
 # and the sky light is lowered. The moon's colour and strength, FILL and SKY_LIGHT fitted to 1.1's lightmaps per
 # shader and facing (the ground, the roofs and the main walls; fast relights with one light at a time,
-# ~/tmp/sgmaps/ghosttown/lt/fitsky.py)
-MOON_COLOUR, MOON, FILL, SKY_LIGHT = "1 .75 .84", 69, 61, 33
+# ~/tmp/sgmaps/ghosttown/lt/fitsky.py). Nothing may be darker than 1.1 at the same spot (players must stay
+# visible), where 1.1 is dark at most ~1.15 of it: with moon 69 and FILL 61 the walls came out N 0.94, S 0.88 of 1.1
+# at the same spots (~/tmp/sgmaps/bright/scan.py, the ground and the cornfield left out; the light check above the
+# floor: N 0.84, W 0.91), so the moon is 82, FILL 52 and a third, low sun from the north (NORTH_FILL, the sky's
+# colour) lights the north faces: walls up 1.04, N 1.02, E 1.00, S 0.98, W 1.00
+MOON_COLOUR, MOON, FILL, SKY_LIGHT, NORTH_FILL = "1 .75 .84", 82, 52, 33, 12
 SKY_COMPILE = f"""textures/{SKY}
 {{
 	qer_editorimage env/danight/danight_ft.tga
@@ -157,6 +162,7 @@ SKY_COMPILE = f"""textures/{SKY}
 	surfaceparm sky
 	q3map_sunExt {MOON_COLOUR} {MOON} 266.5 15 1 16
 	q3map_sunExt .24 .27 1 {FILL} 0 90 85 64
+	q3map_sunExt .24 .27 1 {NORTH_FILL} 90 25 40 32
 	q3map_lightmapFilterRadius 0 8
 	q3map_skylight {SKY_LIGHT} 5
 	skyparms env/danight/danight 128 -
@@ -195,6 +201,31 @@ LIGHTS = {(-413, 535, 210): 30.6, (-293, 514, 225): 45.1, (-238, 626, 73): 30.1,
 # along the nave's middle and up the tower's, the nave's from three relights (~/tmp/sgmaps/ghosttown/lt/C16, C25:
 # the excess in the view scales with them), the tower's from the nave's light per distance
 CHURCH_FILL = {**{(1177, y, 150): 12 for y in (650, 735, 820, 905, 990)}, (875, 985, 110): 7, (875, 985, 230): 7}
+# with those the tower's foot and the church's north wall (under the rose window, where 1.1's luxels reach 22-40)
+# stayed at 0.7-0.9 of 1.1 at the same spots: more point lights fitted to 1.1's lightmaps
+# (~/tmp/sgmaps/bright/fill.py), the tower's in its shortfall's colour, the north wall's white as 1.1's luxels
+# there; {origin: strength}. At the fit (x1) the tower box came out 0.77-1.06 of 1.1 per facing, the north wall's
+# 0.86-1.07; at x1.6 and x1.3 0.84-1.14 and 0.88-1.20, but the renders by the rose window and up the tower's wall
+# 1.3-1.5 of 1.1 (where 1.1 is dark: at most ~1.15), so x1.2 and x1
+TOWER_FILL = {(860, 970, 36): 4.4, (884, 970, 36): 3.2, (884, 946, 180): 1.9, (836, 970, 180): 2.3,
+              (836, 994, 204): 1, (884, 994, 180): 1.9, (932, 994, 36): 1}
+TOWER_COLOUR = "0.84 0.81 1"
+NORTH_WALL_FILL = {(1048, 1008, 112): 11.4, (1048, 1040, 112): 7.7, (1112, 1040, 112): 5.1, (1080, 1040, 112): 3.3,
+                   (1080, 1040, 144): 2.6, (1240, 1040, 112): 1.6, (1176, 1072, 80): 0.7}
+# the rooms behind the windows (glass_glass and window_1 panes, most in func_breakables): 1.1's lightmaps 13-32
+# within 64 units of the panes inside and 14-16 at 64-160, the relight's at the floor (10) there
+# (~/tmp/sgmaps/bright/srcprobe.py). A white point light 16 units in from each such pane, strength by the
+# shortfall at 64-160 units, shared among neighbours within 200 units: 0.93-1.07 of 1.1 by the panes, 0.8-0.86 in
+# the rooms. (The porch by the pane at (292 -1744 78) none: a light there left its floor 1.3-1.7 of 1.1)
+PANE_FILL = {(1456, -50, 57): 9.3, (1300, -50, 57): 8.5, (1074, -50, 57): 12.2,
+             (-470, -1386, 66): 3, (-498, -1528, 66): 2.7, (-590, -1528, 64): 2.9, (-591, -1042, 128): 3.1,
+             (-591, -1010, 128): 3.1, (-591, -1042, 66): 1.8, (-682, -1528, 65): 2.9, (-695, -1042, 66): 2.2,
+             (-771, -1528, 66): 3, (-863, -1528, 64): 2.8, (-955, -1528, 65): 2.7, (-1044, -1528, 66): 3.1,
+             (-1136, -1528, 64): 2.3}
+# br_ghosttown's vault door (func_breakable bars of metal_mat2 at x 97..104, y 642..699, z 156..226): 1.1 lit its
+# front 29-38 where the walls round it are 9-13, the relight at the floor (10). A spotlight on it from the room
+# (origin, target, the cone's radius there, strength): front 34-37, the shelves behind 26-32 (1.1: 19-28)
+SAFE_SPOT = ((40, 670, 190), (97, 670, 190), 45, 15)
 LIGHT_COMPILE = """textures/sg_sfx/lightyellow_bright
 {
 	qer_editorimage textures/sg_sfx/lightyellow.tga
@@ -414,8 +445,15 @@ def edit(text, work):
     sources = {c for _, c in light_sources(src)}
     assert sources <= set(LIGHTS), sorted(sources - set(LIGHTS))
     ents += light_entities(src, work / f"orig/{NAME}.bsp", LIGHTS)
-    ents += [{"classname": "light", "origin": "%g %g %g" % p, "light": f"{v:g}", "_color": "1 1 1"}
-             for p, v in CHURCH_FILL.items()]
+    ents += [{"classname": "light", "origin": "%g %g %g" % p, "light": f"{v:g}", "_color": col}
+             for fill, col in ((CHURCH_FILL, "1 1 1"), (TOWER_FILL, TOWER_COLOUR), (NORTH_WALL_FILL, "1 1 1"),
+                              (PANE_FILL, "1 1 1"))
+             for p, v in fill.items()]
+    if NAME == "br_ghosttown":
+        (o, at, radius, v) = SAFE_SPOT
+        ents += [{"classname": "light", "origin": "%g %g %g" % o, "light": f"{v:g}", "_color": "1 1 1",
+                  "target": "safe_spot", "radius": f"{radius:g}"},
+                 {"classname": "info_null", "origin": "%g %g %g" % at, "targetname": "safe_spot"}]
     assert '"_minLight"' not in text[:3000]
     text = text.replace('"classname" "worldspawn"', f'"classname" "worldspawn"\n"_minLight" "{MINLIGHT}"', 1)
     for e in ents:
@@ -426,9 +464,6 @@ def edit(text, work):
 
 
 def package(work, out):
-    """the game shaders go into the package with the map (the same file for dm_ and br_ghosttown); the packaged
-    deluxe maps get the patches' luxels mended too (du_highnoon's, dm_mine's)"""
-    import deluxefix
+    """the game shaders go into the package with the map (the same file for dm_ and br_ghosttown)"""
     (out / "scripts").mkdir(exist_ok=True)
     (out / "scripts" / "sgmaps_ghosttown.shader").write_text(GAME_SHADERS)
-    print("patch luxels mended:", deluxefix.fix(out / f"maps/{NAME}.bsp", out / f"maps/{NAME}", patches=True))
