@@ -7,6 +7,8 @@ Writes into OUTDIR (ui/bg of a package):
   items.png     the same picture where the props are, transparent elsewhere: the menu draws it over the glow
   <button>_h.png  a soft warm glow round one group of props, shown under items.png while the mouse is over
                 the group's button (create_h, join_h, settings_h, demos_h, exit_h)
+  <view>.png   the submenus' backgrounds (singleplayer, multiplayer, settings, demos), from the close views
+                view_<view>.png when they were rendered: darker, so the menus' panels and text stand out
 and works out each group's button rects in the menu's 640 x 480 coordinates: boxes round six horizontal
 bands of the group, which follow a diagonal group more closely than one box. --menu writes them
 into the group's *_button items of ui/main.menu (one item per rect).
@@ -34,6 +36,21 @@ def vignette(w, h):
     v = 1 - 0.38 * np.clip(r - 0.45, 0, 1) ** 1.4
     top = 1 - 0.18 * np.clip(1 - yy / (0.3 * h), 0, 1) ** 2
     return (v * top)[..., None]
+
+
+BACKGROUND_LIGHT = 0.42        # the submenus' backgrounds: this much of the light, in linear terms
+
+
+def backgrounds(src, out):
+    for f in sorted(src.glob('view_*.png')):
+        img = np.asarray(Image.open(f).convert('RGB'), np.float32) / 255
+        h, w = img.shape[:2]
+        v = vignette(w, h) ** 1.6
+        lin = img ** 2.2 * BACKGROUND_LIGHT * v
+        rgb = (np.clip(lin, 0, 1) ** (1 / 2.2) * 255 + 0.5).astype(np.uint8)
+        name = f.stem[5:]
+        Image.fromarray(rgb).save(out / f'{name}.png', optimize=True)
+        print('background', name)
 
 
 def rects(mask, w, h, bands=6, threshold=64):
@@ -101,6 +118,7 @@ def main():
         glow[..., 3] = (al * 240).astype(np.uint8)
         Image.fromarray(glow).save(out / f'{name}.png', optimize=True)
     overlaps(group_rects)
+    backgrounds(src, out)
     if '--menu' in sys.argv:
         write_menu(sys.argv[sys.argv.index('--menu') + 1], group_rects)
 

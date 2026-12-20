@@ -310,6 +310,49 @@ def check_frame(cam, groups, margin=0.01):
         print(f'frame {name:9s} x {x0:.3f}-{x1:.3f} y {y0:.3f}-{y1:.3f} {" ".join(msg)}')
 
 
+# the submenus' backgrounds: close views of the table, each round its group's props.
+# (group, yaw in degrees round the group, distance as a multiple of the group's size, picture offset of the
+# group from the centre, as fractions of the picture: the menus' panels cover the middle)
+VIEWS = {
+    'singleplayer': ('create', -12, 1.05, (0.10, 0.06)),
+    'multiplayer': ('join', 10, 1.30, (-0.06, 0.04)),
+    'settings': ('settings', 18, 1.45, (0.08, 0.02)),
+    'demos': ('demos', -8, 1.05, (0.10, 0.04)),
+}
+
+
+def view_camera(cam, group, yaw, dist, offset):
+    """move the camera close to a group of props: the same pitch as the main view, turned by yaw round the
+    group's centre, the group off the picture's centre by offset; a shallow depth of field"""
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    pts = []
+    for o in group.all_objects:
+        if o.type != 'MESH':
+            continue
+        e = o.evaluated_get(dg)
+        vs = e.data.vertices
+        step = max(1, len(vs) // 2000)
+        pts += [e.matrix_world @ vs[i].co for i in range(0, len(vs), step)]
+    P = np.array([p[:] for p in pts])
+    lo, hi = P.min(0), P.max(0)
+    centre = Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, 0))
+    size = max(hi[0] - lo[0], hi[1] - lo[1])
+    fwd = cam.matrix_world.to_3x3() @ Vector((0, 0, -1))
+    R = Matrix.Rotation(math.radians(yaw), 3, 'Z')
+    fwd = R @ fwd
+    cam.rotation_euler = (R @ cam.matrix_world.to_3x3()).to_euler()
+    d = size * dist * cam.data.lens / cam.data.sensor_width * 1.0
+    cam.location = centre - fwd * d
+    bpy.context.view_layer.update()
+    # shift the lens so the group sits off the centre
+    cam.data.shift_x = -offset[0]
+    cam.data.shift_y = offset[1] * H / W
+    cam.data.dof.focus_distance = d
+    cam.data.dof.aperture_fstop = 2.8
+    bpy.context.view_layer.update()
+
+
 def render(sc, path, samples=None, transparent=False, denoise=True):
     if samples:
         sc.cycles.samples = samples
@@ -329,10 +372,12 @@ def main():
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
     if '--pass' not in a:
         import subprocess
-        for p in (['full'] if ONLY_FULL else PASSES):
+        views = [v for v in a if v.startswith('view_')]
+        for p in views or (['full'] if ONLY_FULL else PASSES):
             subprocess.run([sys.executable, os.path.abspath(__file__)] + a + ['--pass', p], check=True)
         return
     which = a[a.index('--pass') + 1]
+    a = [v for v in a if not v.startswith('view_')]
     sc = setup(samples)
     global W, H
     if preview:
@@ -343,6 +388,11 @@ def main():
     lights(sc)
     groups = build(cam)
     path = os.path.join(out, which + '.png')
+    if which.startswith('view_'):
+        g, yaw, dist, off = VIEWS[which[5:]]
+        view_camera(cam, groups[g], yaw, dist, off)
+        render(sc, path)
+        return
     if which == 'full':
         render(sc, path)
         return

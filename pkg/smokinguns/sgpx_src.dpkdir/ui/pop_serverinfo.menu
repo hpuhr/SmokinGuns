@@ -21,8 +21,7 @@ menuDef {
 		rect 0 0 360 340
 		style 3
 		background "ui/wq3_assets/menu_pop3.tga"
-		border 1
-		bordercolor 1 .75 0 1
+		border 0
 		visible 1
 		decoration
 		}

@@ -24,8 +24,7 @@ itemDef {
 	style 3
 	background "ui/wq3_assets/menu_pop2.tga"
 	visible 1
-	border 1
-	bordercolor 1 .75 0 1
+	border 0
 	decoration
 	}
 

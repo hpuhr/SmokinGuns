@@ -24,6 +24,8 @@ with it, so the buttons stay on their props.
 | `props.py` | the props in metres: cartridges, cards, oil can, spare cylinder, rod, brush, photographs, and their materials |
 | `menu_scene.py` | the scene: table, lights, camera, layout by picture position; renders `full`, `items` and `mask_<group>` |
 | `menu_compose.py` | the menu's pictures: `main.png`, `items.png`, the five `*_h.png` glows; writes the button rects |
+| `ui_parts.py` | the menus' parts: popup boards, the button plate and its lit rim, the back and go cartridges |
+| `ui_flat.py` | flat pictures: the demo menu's cabinet photograph |
 | `logo_scene.py` | the "Smokin' Guns" logo: ivory lettering on an arch with a dark outline, a smoking Peacemaker at each end |
 
 ## Making the pictures
@@ -39,9 +41,35 @@ Run Blender's Python (`~/tools/stunts_remaster/env/bin/python`) memory-capped:
    with OptiX). `--preview` renders a quarter size, `--only-full` only the whole picture, `--pass P` one pass.
 4. `menu_compose.py RENDERS build/hdpkg/smokinguns/sghdui_src.dpkdir/ui/bg` writes the pictures. Daemon loads
    `main.png` where the menu names `ui/bg/main.tga`, so the old `.tga` files of these names are deleted there.
-5. `menu_compose.py ... --menu pkg/smokinguns/sgpx_src.dpkdir/ui/main.menu` also writes the button rects into the `*_button` items of `pkg/smokinguns/sgpx_src.dpkdir/ui/main.menu`.
+5. `menu_compose.py RENDERS OUT --menu pkg/smokinguns/sgpx_src.dpkdir/ui/main.menu` also writes the button
+   rects into the `*_button` items of that menu, when props have moved.
 
 The connect screen (`ui/connect.menu`) shows `ui/bg/main` too.
+
+## The submenus' backgrounds
+
+`menu_scene.py RENDERS view_singleplayer view_multiplayer view_settings view_demos` renders close views of
+the same table (`VIEWS`: the group, a turn round it, the distance, where it sits in the picture), with a
+shallow depth of field. `menu_compose.py` makes them darker (`BACKGROUND_LIGHT`) with a stronger vignette and
+writes `singleplayer.png`, `multiplayer.png` (join and create server), `settings.png` and `demos.png` to
+`ui/bg`.
+
+## Panels and buttons
+
+`ui_parts.py ui/wq3_assets` renders, each part in a process of its own (about a minute in all):
+
+| Picture | Used by |
+|---|---|
+| `menu_pop.png` | wide popups: multiplayer, quit |
+| `menu_pop2.png` | medium popups: password, specify server, create favourite, vid and sound restart |
+| `menu_pop3.png` | large popups: error, find player, server info |
+| `button.png`, `button_selected.png` | every button; the second is drawn over the first while the mouse is on it |
+| `menu_go.png`, `menu_back.png` and `_h` | the cartridges in the bottom corners of the submenus |
+
+The boards are the table's planks stained dark in a moulded frame with brass corner brackets, one for each
+shape of popup so the frame keeps its width; the popups' windows have `border 0`, the frame is in the picture.
+The button plate is cut from a part of the planks without a joint. `ui_flat.py ui/wq3_assets PHOTO` draws the
+demo menu's photograph from a map view (`m87p48_414p2_40_2_m28_hd.png` of dm_fort, step 1 above).
 
 ## The logo
 
