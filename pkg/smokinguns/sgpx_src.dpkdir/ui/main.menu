@@ -37,7 +37,7 @@ menuDef {
 itemDef {
       	name createserver_button
 	group grpStart_area
-      	rect 131 144 199 96
+      	rect 132 139 212 155
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show createserver_pic ; fadein text_createserver }
@@ -81,20 +81,7 @@ itemDef {
 itemDef {
       	name joinserver_button
 	group grpStart_area
-      	rect 350 277 215 147
-	type ITEM_TYPE_BUTTON
-      	style 0
-	mouseEnter { show joinserver_pic ; fadein text_joinserver }
-	mouseExit { hide joinserver_pic ; fadeout text_joinserver }
-      	action { play "sound/misc/menu4.wav" ; 
-		open pop_multiplayer }
-      	visible 1
-    	}
-
-itemDef {
-      	name joinserver_button
-	group grpStart_area
-      	rect 412 186 106 92
+      	rect 375 210 204 270
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show joinserver_pic ; fadein text_joinserver }
@@ -137,7 +124,7 @@ itemDef {
 itemDef {
       	name settings_button
 	group grpStart_area
-      	rect 479 78 158 102
+      	rect 449 13 191 195
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show settings_pic ; fadein text_settings }
@@ -182,21 +169,7 @@ itemDef {
 itemDef {
       	name demos_button
 	group grpStart_area
-      	rect 64 405 241 75
-	type ITEM_TYPE_BUTTON
-      	style 0
-	mouseEnter { show demos_pic ; fadein text_demos }
-	mouseExit { hide demos_pic ; fadeout text_demos }
-      	action { play "sound/misc/menu4.wav" ;  
-			close main ;
-		open demo }
-      	visible 1
-    	}
-
-itemDef {
-      	name demos_button
-	group grpStart_area
-      	rect 144 353 87 53
+      	rect 64 366 207 114
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show demos_pic ; fadein text_demos }
@@ -240,7 +213,7 @@ itemDef {
 itemDef {
       	name quit_button
 	group grpStart_area
-      	rect 0 245 163 104
+      	rect 0 239 166 127
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show quit_pic ; fadein text_quit }
