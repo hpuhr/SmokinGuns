@@ -77,7 +77,12 @@ CLIFFS = {"voxel": 6, "iso": 2.5, "keep": 9,
           "tex": {"size": [512, 512], "tex": [0, 0, 0, 0.5, 0.5]},
           "blend": {"noise": [[700, 1.0], [260, 0.6], [90, 0.25]], "bias": 0.4, "softness": 0.35},
           "tris": 50000,
-          "foot": {"shaders": [SAND, PAVING], "radius": 40, "sink": 7}}
+          "foot": {"shaders": [SAND, PAVING], "radius": 40, "sink": 7},
+          # the brushes' box planes in the distance fields: without them the push's distance to the thin
+          # non-axial brushes in front of the south rock jumped at their boxes' edges (a flat ledge along a line,
+          # unlit under it, rock_sw); no push near the sky (common/skip in the rock input): pushed 30 units out the
+          # rock filled the gaps under the sky lid that 1.1 shows above the south-west wall
+          "bevel": True, "fade": {"shaders": ["common/skip"], "near": [0, 48]}}
 ROCK_IMAGES = ("sg_stone/stone_rock5", "sg_stone/stone_rock5b")
 
 # the sand of the tracks with its own image again, shifted against the repeats, in broad patches
@@ -168,6 +173,10 @@ MINLIGHT = 8
 # sun 60 sky 200 up 0.94, the walls 0.5 to 0.61; with the lamps below up 1.04, the walls 0.7 to 0.88
 # (~/tmp/sgmaps/station/lt/relight.py)
 SUN, SKY_LIGHT = 60, 200
+# and a fill sun FILL from the south-east (315, 40 up): without it the east faces lay at 0.73 and the south at
+# 0.86 of 1.1's light, darker than 1.1. Relights (~/tmp/sgmaps/rockinv/st_*): 5 and 9 at 315/25 moved E to
+# 0.79/0.84; 25 at 330/40 gave E 1.21 S 1.00 up 1.35, 45 E 1.61; 18 at 315/40 aims at E and S about 1.0
+FILL = 18
 SKY_COMPILE = f"""textures/{SKY}
 {{
 	qer_editorimage env/bleak-outlook512_ft.tga
@@ -176,6 +185,7 @@ SKY_COMPILE = f"""textures/{SKY}
 	surfaceparm nodlight
 	surfaceparm sky
 	q3map_sunExt 1 1 1 {SUN} 282 16 2 8
+	q3map_sunExt 1 1 1 {FILL} 315 40 2 8
 	q3map_lightmapFilterRadius 0 8
 	q3map_skylight {SKY_LIGHT} 3
 	skyparms env/bleak-outlook512 128 -
