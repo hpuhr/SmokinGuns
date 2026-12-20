@@ -46,6 +46,14 @@ def undoubled(names):
     return out
 
 
+# the floor and the fill of the light. 1.1 lit the town with "_ambient" "8" on top of everything (its lightmaps never
+# fall below 8 8 4); today's q3map2 leaves the key without effect (relit at 8, 12 and 15: the same lightmaps), so the
+# relight went down to 1-5 and its shade read 0.75 of 1.1's, the walls of the town (128-unit cells) 0.70 at the
+# 30-70th percentiles (~/tmp/sgmaps/floor/floorstat.py, grid.py, clcheck.py). A _minlight of 1.1's floor and a weak
+# warm floodlight: shade 1.05 of 1.1's, the walls below 0.9 of 1.1 from 37% of their area to 12%, the facings
+# 1.10-1.23 (up 1.36, 1.29 before). Floodlight 20 lifted the facings to 1.28-1.42
+WORLD_LIGHT = {"_minlight": "8", "_floodlight": "255 230 160 1024 12"}
+
 FLAME = "textures/joekari_sfx/flame_lq"
 SOUPS = {"lights": [FLAME]}
 # a light at each of 1.1's flames: lamps in the saloon and the houses, soft (_deviance) so that a lamp's
@@ -227,6 +235,9 @@ def models(work):
 def edit(text, work):
     import mapfile
     text = base_edit(text)
+    assert "minlight" not in text.split("// brush 0", 1)[0].lower()
+    text = text.replace('"classname" "worldspawn"', '"classname" "worldspawn"' + "".join(
+        f'\n\t"{k}" "{v}"' for k, v in WORLD_LIGHT.items()), 1)
     out = work / f"base/smokinguns/models/sgmaps/{NAME}"
     soups = json.loads((out / "soups.json").read_text())
     assert soups["report"]["tris"] == 101518 and soups["report"]["entities"] == 91, soups["report"]
