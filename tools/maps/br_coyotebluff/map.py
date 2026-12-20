@@ -28,6 +28,13 @@ recipe.COUNTS = {"rock": 2357, "boulders": 262, "volumes": 388, "wheels": 3, "lo
 models, edit, package = recipe.models, recipe.edit, recipe.package
 TEX_ALIASES = recipe.TEX_ALIASES
 
+# the window glass's compile-only light (dm_coyotebluff/map.py's GLASS_LIGHT, LIGHT_COMPILE): dm's 480/960 lifted
+# br's cells near 1.1's glass_glass only from 0.35-0.63 to 0.61-0.86 of 1.1's light; 660 and 1320: a median 0.84-1.05,
+# facings 0.74-1.02 (~/tmp/sgmaps/floor/halo.py, facings.py)
+recipe.GLASS_LIGHT = {"textures/sg_glass/sgmaps_coyotebluff_glass": 660}
+recipe.LIGHT_COMPILE = recipe.LIGHT_COMPILE.replace("q3map_surfacelight 960", "q3map_surfacelight 1320")
+assert "1320" in recipe.LIGHT_COMPILE
+
 # 1.1's night light is blue: relit with the shipped danight (sun .5 .37 .3, sky light of the sky image's colour)
 # the camp's up faces came out at a third of 1.1's light above the minimum and brown, the bluffs brown where
 # 1.1's are blue-grey (lightcheck.py). A compile-only copy with a bluer sun and sky light, found by relighting

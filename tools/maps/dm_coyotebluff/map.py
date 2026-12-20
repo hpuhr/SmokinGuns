@@ -206,6 +206,28 @@ def rock_shader(name, base, second):
 """
 
 
+# compile-only surface light of the window glass: glass.py's copy (300, backsplash 3 23) in GLASS_LIGHT, 1.1's
+# glass_glass (600, from the pk3) in LIGHT_COMPILE. The rooms read 0.82 of 1.1's light above the floor around 1.1's
+# glass_glass (~/tmp/sgmaps/floor/winprobe.py), the 128-unit cells near them 0.63-0.83; 480 and 960 lift those
+# cells to a median 1.0-1.05 of 1.1's, facings 0.88-1.01. br_coyotebluff sets its own (br_coyotebluff/map.py)
+GLASS_LIGHT = {"textures/sg_glass/sgmaps_coyotebluff_glass": 480}
+LIGHT_COMPILE = """textures/sg_glass/glass_glass
+{
+ 	qer_editorimage textures/sg_glass/glass_glasstex.tga
+	qer_trans 0.7 
+
+	surfaceparm nolightmap
+	surfaceparm trans
+
+	q3map_surfacelight 960
+
+	{
+	map textures/effects/sg_tinfx.tga
+	tcGen environment
+	blendfunc GL_ONE GL_ONE
+	}
+}
+"""
 GAME_SHADERS = f"""// tools/maps/dm_coyotebluff/map.py: shaders of the rebuilt dm_coyotebluff and br_coyotebluff
 """ + rock_shader(BLUFFS, BLUFF, "sg_stone/stone_dra_hillrock1_1") + \
     rock_shader(BOULDERS, BOULDER, BLUFF) + f"""
@@ -287,6 +309,18 @@ TEX_ALIASES = {BLUFFS: "textures/" + BLUFF, BOULDERS: "textures/" + BOULDER,
 TEX_ALIASES.update(glass.tex_alias(NAME))
 TEX_ALIASES["textures/" + NEW_WATER] = "textures/" + WATER
 
+
+
+def compile_shaders(text):
+    """the work copy of the game shaders, with GLASS_LIGHT's surface lights (compile-only: the packaged file keeps
+    glass.py's values). q3map2 reads a scripts dir in readdir order and keeps a shader's first definition, so an aa_
+    copy does not reliably win over this file"""
+    import re
+    for name, v in GLASS_LIGHT.items():
+        text, n = re.subn(r"(^" + re.escape(name) + r"\s*\{[^}]*?q3map_surfacelight\s+)[\d.]+", rf"\g<1>{v}", text,
+                          count=1, flags=re.M | re.I)
+        assert n == 1, name
+    return text
 
 def blender(work, script, cfg, name=None):
     """run a generator; name: of its settings, log and report when one generator runs twice"""
@@ -527,7 +561,8 @@ def edit(text, work):
     used = sorted({l.split()[15] for l in text.splitlines() if f" {HIDDEN}" in l and l.strip().startswith("(")})
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
-    (scripts / "sgmaps_coyotebluff.shader").write_text(GAME_SHADERS)
+    (scripts / "sgmaps_coyotebluff.shader").write_text(compile_shaders(GAME_SHADERS))
+    (scripts / f"aa_{NAME}_light.shader").write_text(LIGHT_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n}}\n" for s in used))
     # compile-only: the sky's light as 1.1 had it (loaded before the pk3's shaders, so it wins; not packaged)
