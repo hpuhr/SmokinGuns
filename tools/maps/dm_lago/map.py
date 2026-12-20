@@ -93,6 +93,27 @@ WHEELS = {
 # flames without a light of their own) lit the walls and porches around them, 1.1's BSP keeps no light
 # entities: a light at each lantern, soft (_deviance) so a lantern's frame casts no hard stripes.
 MINLIGHT = 24
+# ... and today's q3map2 truncates the worldspawn's _color (1 .75 .37) times 24 to (24 18 8): the floor's blue was
+# 8 against 1.1's 10 (~/tmp/sgmaps/floor/floorstat.py). The same hue with blue .425 gives 1.1's (24 18 10).
+OLD_COLOUR, COLOUR = "1.000000 0.751583 0.372335", "1 0.75 0.425"
+# compile-only sky shader (dm_lago's silvercitysky; br_lago's sky is another, so this one is unused there): 1.1's
+# shade is greyer than the relight's, its walls in the shade at (30 26 23) against (28 21 15) (lightcheck: N, E, W
+# 0.41-0.51 of 1.1's light above the floor; ~/tmp/sgmaps/floor/grid.py: 128-unit cells of the town in the shade
+# 0.66-0.74). A wide bluish fill from overhead, as dm_ghosttown's: relit with 12 and 18, 18 brought the shaded
+# ground to 0.82 and the shaded walls to 0.70 (one fill round; the rest is open)
+SKY_COMPILE = """textures/sg_sky/silvercitysky
+{
+	qer_editorimage env/redrocksky_ft.tga
+	surfaceparm noimpact
+	surfaceparm nolightmap
+	surfaceparm sky
+	q3map_sunExt 1 .52 .15 90 271 32 1 16
+	q3map_sunExt .25 .55 1 18 0 90 85 64
+	q3map_lightmapFilterRadius 0 8
+	q3map_skylight 100 5
+	skyparms env/redrocksky - -
+}
+"""
 LANTERN = "pardner/sgfire"
 LIGHT = {"light": "45", "_color": "1 0.85 0.62", "_deviance": "4", "_samples": "8"}
 # the mine's torches (sg_sfx/sgfire on 1.1's baked models) lit the tunnels orange; today's q3map2 takes no
@@ -429,12 +450,16 @@ def edit(text, work):
     old = f'"_minlight" "15"'
     assert old in text
     text = text.replace(old, f'"_minlight" "{MINLIGHT}"', 1)
+    old = f'"_color" "{OLD_COLOUR}"'
+    assert text.split("// brush 0", 1)[0].count(old) == 1
+    text = text.replace(old, f'"_color" "{COLOUR}"', 1)
     # compile-only shaders of the hidden brushes: solid and unseen. The ground brushes are trans (the new
     # ground lies in and over them; their caulk copies seal the map); the rest stay structural and opaque
     used = sorted({l.split()[15] for l in text.splitlines() if f" {HIDDEN}" in l and l.strip().startswith("(")})
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "sgmaps_lago.shader").write_text(GAME_SHADERS)
+    (scripts / "aa_lago_sky.shader").write_text(SKY_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n"
         + ("\tsurfaceparm trans\n" if s[len(HIDDEN):] in GROUND else "") + "}\n" for s in used))
