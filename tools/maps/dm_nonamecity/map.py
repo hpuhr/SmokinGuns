@@ -40,19 +40,23 @@ MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
 # keys of the relight, in place of 1.1's: with only 1.1's sky and _minlight the relit lightmaps came out at
 # 0.3-0.5 of 1.1's (dm) and 0.1-0.2 (br, 1.1 was bluish and bright); a tinted ambient brings them to
 # 0.87-0.99 (dm) and 1.04-1.28 (br) on every facing (build.py's light check); trough: what fills the six
-# horse troughs (water in summer, ice in winter); counts: what edit() expects
+# horse troughs (water in summer, ice in winter); counts: what edit() expects. The light's floor: 1.1's lightmaps
+# never fall below 24 (dm) and 21 (br), grey, on 42-47% of their luxels; the relight's _minlight (1.1's 15 and 10,
+# tinted by the _color) left a floor of (13 14 15) and (8 9 10) where the ambient doesn't reach, and the shade
+# read 0.83-0.86 of 1.1's (~/tmp/sgmaps/floor/floorstat.py): a _minlight whose tinted floor is at least 1.1's
+# in brightness (dm 26: 23 25 26; br 25: 20 22 25)
 VARIANTS = {
     "dm": {
         "ground": "sg_blend/grass_dirt", "ground_tex": ("sg_grass/grass_grass1", "sg_dirt/dirt_floor8"),
         "hill": "sg_grass/grass_phong", "hill_tex": ("sg_grass/grass_grass1", "sg_grass/grass_mc2"),
-        "hill_size": [128, 128], "light": {"_color": "0.9 0.95 1.0", "_ambient": "24"},
+        "hill_size": [128, 128], "light": {"_color": "0.9 0.95 1.0", "_ambient": "24", "_minlight": "26"},
         "trough": "sg_water/water_water4",
         "counts": {"ground": 146, "hills": 165, "volumes": 101, "lost": 20, "wheels": 8, "discs": 4, "troughs": 6},
     },
     "br": {
         "ground": "sg_blend/snow_to_dirt", "ground_tex": ("sg_snow/snow_sno1", "sg_dirt/dirt_floor8"),
         "hill": "sg_snow/snow_phong", "hill_tex": ("sg_snow/snow_sno1", "sg_snow/snow_sno3"),
-        "hill_size": [128, 86.5], "light": {"_color": "0.8 0.9 1.0", "_ambient": "28"},
+        "hill_size": [128, 86.5], "light": {"_color": "0.8 0.9 1.0", "_ambient": "28", "_minlight": "25"},
         "trough": "sg_glass/glass_nolight2x",
         "counts": {"ground": 158, "hills": 165, "volumes": 101, "lost": 19, "wheels": 8, "discs": 4, "troughs": 6},
     },
@@ -662,6 +666,8 @@ def with_light(text):
     head, rest = text.split("\n\t// brush 0\n", 1)
     assert '"classname" "worldspawn"' in head
     head = re.sub(r'\n\t"_?color" "[^"]*"', "", head)
+    for k in V["light"]:  # 1.1's own key of that name (_minlight) gives way
+        head = re.sub(r'\n\t"' + re.escape(k) + r'" "[^"]*"', "", head, flags=re.I)
     keys = "".join(f'\n\t"{k}" "{v}"' for k, v in V["light"].items())
     head = head.replace('\t"classname" "worldspawn"', '\t"classname" "worldspawn"' + keys, 1)
     return head + "\n\t// brush 0\n" + rest
