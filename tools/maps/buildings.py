@@ -600,13 +600,29 @@ def prism_solid(poly, n, z0, z1, shader, tex, side_tex):
     return Solid(faces, texes)
 
 
-def crate_boards(solid, i, counts, size, layout):
+def crate_boards(solid, i, counts, size, layout, poly=None):
     """the frame and brace of each tile of crate face i as boards standing out of it: the parts the
-    texture paints, raised, with the same texture on top"""
+    texture paints, raised, with the same texture on top. The tiles fill the face's box in texture space;
+    where the face (poly, fit_crate's) does not fill it (a crate turned in plan, whose top is a turned
+    square; a gable) the boards are cut to the face, and a piece left with under a quarter of its board
+    goes (a sliver along the edge)"""
     n, _, shader = solid.faces[i]
     M, o = tex_frame(n, solid.tex[i])
     d = n @ mapfile.face_polygon(solid, i)[0]
     Minv = np.linalg.inv(M)
+    edges = []  # (inward normal in the face plane, distance) of each edge of a face that doesn't fill its box
+    if poly is not None and len(poly) >= 3:
+        st = (poly @ M.T - o)[:, :2]
+        area = 0.5 * abs(np.dot(st[:, 0], np.roll(st[:, 1], -1)) - np.dot(st[:, 1], np.roll(st[:, 0], -1)))
+        if area < 0.995 * np.prod(np.ptp(st, 0)):
+            c = poly.mean(0)
+            for a, b in zip(poly, np.roll(poly, -1, 0)):
+                m = np.cross(n, b - a)
+                if np.linalg.norm(m) < 1e-6:
+                    continue
+                m /= np.linalg.norm(m)
+                m = m if m @ (c - a) > 0 else -m
+                edges.append((m, float(m @ a)))
     tile_units = np.array([np.linalg.norm(Minv[:, 0]) * size[0], np.linalg.norm(Minv[:, 1]) * size[1]])
     depth = float(np.clip(layout["depth"] * min(tile_units), 0.8, 2.2))
 
@@ -637,6 +653,15 @@ def crate_boards(solid, i, counts, size, layout):
                 if len(uv) < 3:
                     continue
                 pts = np.array([Minv @ (np.array([(ts + u) * size[0], (tt + v) * size[1], d]) + o) for u, v in uv])
+                if edges:
+                    span = lambda q: sum(np.linalg.norm(np.cross(q[k] - q[0], q[k + 1] - q[0]))  # noqa: E731
+                                         for k in range(1, len(q) - 1))
+                    whole = span(pts)
+                    for m, e in edges:
+                        if len(pts) >= 3:
+                            pts = np.array(clip_half_3d(pts, m, e))
+                    if len(pts) < 3 or span(pts) < 0.25 * whole:
+                        continue
                 board = prism_solid(pts, n, -0.5, depth * rel, shader, solid.tex[i], side_tex)
                 board.proj = n
                 out.append(board)
@@ -814,7 +839,8 @@ def main():
                     if fits[id(s)].get(i):
                         # a shader's own layout (crates["layouts"]), else the common one
                         layout = crates.get("layouts", {}).get(s.faces[i][2], crates["layout"])
-                        boards += crate_boards(s, i, fits[id(s)][i][0], shaders.size(s.faces[i][2]), layout)
+                        counts, poly = fits[id(s)][i]
+                        boards += crate_boards(s, i, counts, shaders.size(s.faces[i][2]), layout, poly)
                         min_edge = 1e9  # the boards cover its edges
             for i in (seen if group == "brush" and cfg.get("bands") else []):
                 lay = cfg["bands"].get(s.faces[i][2])
