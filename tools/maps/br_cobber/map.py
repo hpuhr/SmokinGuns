@@ -86,7 +86,10 @@ ROOM_COLOUR = "0.98 1 1"
 ROOMS = [(1908, 733, 244, 69), (3200, 1152, -128, 10), (3426, 1403, 384, 28), (3168, 1600, 64, 66),
          (2004, 1442, 128, 12), (3211, 1067, 107, 69), (3051, 981, -128, 120), (3200, 1344, -105, 30),
          (1984, 832, 173, 44), (3193, 1173, 0, 80), (3456, 1408, 149, 28), (3115, 1493, 43, 32),
-         (3160, 1296, 112, 80), (1804, 716, 175, 45), (1956, 1280, 128, 101)]
+         (3160, 1296, 112, 80), (1804, 716, 175, 45), (1956, 1280, 128, 101),
+         # the alley east of the bank (x 3150-3650, y 1050-1550) is lit white in 1.1's lightmaps too, which the
+         # relight left at 0.6-0.8 of 1.1 (upmap.py); two fills bring it to 0.9-1.5 (25 adds about 5-10, 45 30-40)
+         (3360, 1400, 64, 27), (3380, 1200, 64, 27)]
 
 # compile-only sky shader (loaded before the pk3's shaders, never packaged): 1.1's sunlit ground and walls are
 # about a tenth brighter than the relight from the shipped sundownsky (sun 80, sky light 55), and its shade gets
@@ -198,7 +201,10 @@ GAME_SHADERS = f"""// tools/maps/br_cobber/map.py: shaders of the rebuilt br_cob
 
 # the windows' glass (func_breakable brushes): 1.1's sg_glass/glass_glass is only an additive environment map,
 # which Daemon draws as a milky haze over the rooms behind it (1.1 shows them clearly); a copy with the reflection
-# dimmed, with 1.1's light emission for q3map2 (the glass_factory windows of other maps: tools/maps/glass.py)
+# dimmed, with 1.1's light emission for q3map2 (the glass_factory windows of other maps: tools/maps/glass.py).
+# The patches under the hotel's windows stay at 0.5-0.8 of 1.1's light; a stronger glass doesn't fit here: 1150
+# put the side facings at 1.5-1.85 of 1.1 (1.3-1.5 without the backsplash), and 900 without the backsplash
+# darkened the rooms by the panes to 0.8 of 600's (relights ~/tmp/sgmaps/rockinv/cob_v3, v4, g800, g900)
 GLASS = "sg_glass/glass_glass"
 GLASS_COPY = "sg_glass/sgmaps_cobber_glass"
 GAME_SHADERS += f"""
