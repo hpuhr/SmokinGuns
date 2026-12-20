@@ -19,6 +19,9 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     full_names  optional: shaders outside textures/ (models/misc/horse_brown) keep their whole name in
               drop, remap and the models, instead of losing as many characters as "textures/" has
 Each model says whether it was a triangle soup ("soup": 1.1 lit it by vertex) or planar (lightmapped).
+Zero-length vertex normals (1.1's bed, pitchfork and candle soups in ghosttown, wqfx/flapper in hangemhigh) get
+the mean of the face normals round the vertex: q3map2's model loader (assimp) reports "FindInvalidDataProcess
+fails on mesh normals: Found zero-length vector" on them; the report's "zero_normals" counts them.
 No bpy needed. A surface counts as lost when none of its triangles lies in the plane of a brush face with
 its shader (within 0.5 units) with its centre inside that brush's bounds; surfaces partly on brushes
 (T-junction fixes of brush faces) stay.
@@ -47,6 +50,32 @@ def read_bsp(path):
         if s[2] in (1, 3):  # planar, triangle soup
             surfs.append((sh[s[0]], s[3], s[4], idx[s[5]:s[5] + s[6]].reshape(-1, 3), s[2] == 3))
     return dv, surfs
+
+
+def mend_normals(path):
+    """an OBJ's zero-length vertex normals replaced by the mean of the normals of the faces round the vertex (up
+    where none); returns how many (the file is rewritten only when there are some)"""
+    lines = path.read_text().splitlines()
+    v = np.array([l.split()[1:4] for l in lines if l.startswith("v ")], float)
+    vn_at = [i for i, l in enumerate(lines) if l.startswith("vn ")]
+    vn = np.array([lines[i].split()[1:4] for i in vn_at], float).reshape(-1, 3)
+    bad = np.linalg.norm(vn, axis=1) < 1e-6
+    if not bad.any():
+        return 0
+    acc = np.zeros_like(vn)
+    for l in lines:
+        if l.startswith("f "):
+            idx = [c.split("/") for c in l.split()[1:]]
+            p = v[[int(c[0]) - 1 for c in idx]]
+            n = np.cross(p[1] - p[0], p[2] - p[0])
+            for c in idx:
+                if len(c) > 2 and c[2]:
+                    acc[int(c[2]) - 1] += n
+    for k in np.nonzero(bad)[0]:
+        n = acc[k] / max(np.linalg.norm(acc[k]), 1e-9) if np.linalg.norm(acc[k]) > 1e-9 else np.array([0, 0, 1.0])
+        lines[vn_at[k]] = "vn %.6f %.6f %.6f" % tuple(n)
+    path.write_text("\n".join(lines) + "\n")
+    return int(bad.sum())
 
 
 def disc_brush(c, axis, e1, R, shader, thick=2.0):
@@ -134,6 +163,9 @@ def main():
         model = f"lost_{k:02d}.obj"
         tris[name] = tris.get(name, 0) + write_obj(out / model, np.array(V), np.array(F), "m", np.array(UV),
                                                     np.array(N))
+        zero = mend_normals(out / model)
+        if zero:
+            report["zero_normals"] = report.get("zero_normals", 0) + zero
         models.append({"model": model, "shader": name, "soup": bool(soup)})
     report["tris"] = tris
     report["tris_total"] = sum(tris.values())
