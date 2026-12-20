@@ -37,7 +37,77 @@ menuDef {
 itemDef {
       	name createserver_button
 	group grpStart_area
-      	rect 132 139 212 155
+      	rect 141 108 157 29
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show createserver_pic ; fadein text_createserver }
+	mouseExit { hide createserver_pic ; fadeout text_createserver }
+      	action { play "sound/misc/menu4.wav" ; 
+			close main ;
+			open skirmish }
+      	visible 1
+    	}
+
+itemDef {
+      	name createserver_button
+	group grpStart_area
+      	rect 97 137 225 29
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show createserver_pic ; fadein text_createserver }
+	mouseExit { hide createserver_pic ; fadeout text_createserver }
+      	action { play "sound/misc/menu4.wav" ; 
+			close main ;
+			open skirmish }
+      	visible 1
+    	}
+
+itemDef {
+      	name createserver_button
+	group grpStart_area
+      	rect 114 166 218 29
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show createserver_pic ; fadein text_createserver }
+	mouseExit { hide createserver_pic ; fadeout text_createserver }
+      	action { play "sound/misc/menu4.wav" ; 
+			close main ;
+			open skirmish }
+      	visible 1
+    	}
+
+itemDef {
+      	name createserver_button
+	group grpStart_area
+      	rect 147 195 185 29
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show createserver_pic ; fadein text_createserver }
+	mouseExit { hide createserver_pic ; fadeout text_createserver }
+      	action { play "sound/misc/menu4.wav" ; 
+			close main ;
+			open skirmish }
+      	visible 1
+    	}
+
+itemDef {
+      	name createserver_button
+	group grpStart_area
+      	rect 136 224 118 29
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show createserver_pic ; fadein text_createserver }
+	mouseExit { hide createserver_pic ; fadeout text_createserver }
+      	action { play "sound/misc/menu4.wav" ; 
+			close main ;
+			open skirmish }
+      	visible 1
+    	}
+
+itemDef {
+      	name createserver_button
+	group grpStart_area
+      	rect 145 254 101 29
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show createserver_pic ; fadein text_createserver }
@@ -81,7 +151,72 @@ itemDef {
 itemDef {
       	name joinserver_button
 	group grpStart_area
-      	rect 375 210 204 270
+      	rect 411 148 46 45
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show joinserver_pic ; fadein text_joinserver }
+	mouseExit { hide joinserver_pic ; fadeout text_joinserver }
+      	action { play "sound/misc/menu4.wav" ; 
+		open pop_multiplayer }
+      	visible 1
+    	}
+
+itemDef {
+      	name joinserver_button
+	group grpStart_area
+      	rect 380 193 120 45
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show joinserver_pic ; fadein text_joinserver }
+	mouseExit { hide joinserver_pic ; fadeout text_joinserver }
+      	action { play "sound/misc/menu4.wav" ; 
+		open pop_multiplayer }
+      	visible 1
+    	}
+
+itemDef {
+      	name joinserver_button
+	group grpStart_area
+      	rect 348 238 197 45
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show joinserver_pic ; fadein text_joinserver }
+	mouseExit { hide joinserver_pic ; fadeout text_joinserver }
+      	action { play "sound/misc/menu4.wav" ; 
+		open pop_multiplayer }
+      	visible 1
+    	}
+
+itemDef {
+      	name joinserver_button
+	group grpStart_area
+      	rect 341 283 219 45
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show joinserver_pic ; fadein text_joinserver }
+	mouseExit { hide joinserver_pic ; fadeout text_joinserver }
+      	action { play "sound/misc/menu4.wav" ; 
+		open pop_multiplayer }
+      	visible 1
+    	}
+
+itemDef {
+      	name joinserver_button
+	group grpStart_area
+      	rect 353 328 206 45
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show joinserver_pic ; fadein text_joinserver }
+	mouseExit { hide joinserver_pic ; fadeout text_joinserver }
+      	action { play "sound/misc/menu4.wav" ; 
+		open pop_multiplayer }
+      	visible 1
+    	}
+
+itemDef {
+      	name joinserver_button
+	group grpStart_area
+      	rect 365 374 180 45
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show joinserver_pic ; fadein text_joinserver }
@@ -124,7 +259,82 @@ itemDef {
 itemDef {
       	name settings_button
 	group grpStart_area
-      	rect 449 13 191 195
+      	rect 593 11 14 36
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show settings_pic ; fadein text_settings }
+	mouseExit { hide settings_pic ; fadeout text_settings }
+      	action { play "sound/misc/menu4.wav" ; 
+			close main ;
+		open setup_menu;
+		open control_menu }
+      	visible 1
+    	}
+
+itemDef {
+      	name settings_button
+	group grpStart_area
+      	rect 509 47 102 36
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show settings_pic ; fadein text_settings }
+	mouseExit { hide settings_pic ; fadeout text_settings }
+      	action { play "sound/misc/menu4.wav" ; 
+			close main ;
+		open setup_menu;
+		open control_menu }
+      	visible 1
+    	}
+
+itemDef {
+      	name settings_button
+	group grpStart_area
+      	rect 498 84 112 36
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show settings_pic ; fadein text_settings }
+	mouseExit { hide settings_pic ; fadeout text_settings }
+      	action { play "sound/misc/menu4.wav" ; 
+			close main ;
+		open setup_menu;
+		open control_menu }
+      	visible 1
+    	}
+
+itemDef {
+      	name settings_button
+	group grpStart_area
+      	rect 499 120 130 36
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show settings_pic ; fadein text_settings }
+	mouseExit { hide settings_pic ; fadeout text_settings }
+      	action { play "sound/misc/menu4.wav" ; 
+			close main ;
+		open setup_menu;
+		open control_menu }
+      	visible 1
+    	}
+
+itemDef {
+      	name settings_button
+	group grpStart_area
+      	rect 483 156 124 36
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show settings_pic ; fadein text_settings }
+	mouseExit { hide settings_pic ; fadeout text_settings }
+      	action { play "sound/misc/menu4.wav" ; 
+			close main ;
+		open setup_menu;
+		open control_menu }
+      	visible 1
+    	}
+
+itemDef {
+      	name settings_button
+	group grpStart_area
+      	rect 483 192 98 36
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show settings_pic ; fadein text_settings }
@@ -169,7 +379,77 @@ itemDef {
 itemDef {
       	name demos_button
 	group grpStart_area
-      	rect 64 366 207 114
+      	rect 118 321 144 23
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show demos_pic ; fadein text_demos }
+	mouseExit { hide demos_pic ; fadeout text_demos }
+      	action { play "sound/misc/menu4.wav" ;  
+			close main ;
+		open demo }
+      	visible 1
+    	}
+
+itemDef {
+      	name demos_button
+	group grpStart_area
+      	rect 64 343 197 23
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show demos_pic ; fadein text_demos }
+	mouseExit { hide demos_pic ; fadeout text_demos }
+      	action { play "sound/misc/menu4.wav" ;  
+			close main ;
+		open demo }
+      	visible 1
+    	}
+
+itemDef {
+      	name demos_button
+	group grpStart_area
+      	rect 64 366 194 23
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show demos_pic ; fadein text_demos }
+	mouseExit { hide demos_pic ; fadeout text_demos }
+      	action { play "sound/misc/menu4.wav" ;  
+			close main ;
+		open demo }
+      	visible 1
+    	}
+
+itemDef {
+      	name demos_button
+	group grpStart_area
+      	rect 64 389 191 23
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show demos_pic ; fadein text_demos }
+	mouseExit { hide demos_pic ; fadeout text_demos }
+      	action { play "sound/misc/menu4.wav" ;  
+			close main ;
+		open demo }
+      	visible 1
+    	}
+
+itemDef {
+      	name demos_button
+	group grpStart_area
+      	rect 64 411 188 23
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show demos_pic ; fadein text_demos }
+	mouseExit { hide demos_pic ; fadeout text_demos }
+      	action { play "sound/misc/menu4.wav" ;  
+			close main ;
+		open demo }
+      	visible 1
+    	}
+
+itemDef {
+      	name demos_button
+	group grpStart_area
+      	rect 64 434 185 23
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show demos_pic ; fadein text_demos }
@@ -213,7 +493,72 @@ itemDef {
 itemDef {
       	name quit_button
 	group grpStart_area
-      	rect 0 239 166 127
+      	rect 23 220 102 22
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show quit_pic ; fadein text_quit }
+	mouseExit { hide quit_pic ; fadeout text_quit }
+      	action { play "sound/misc/menu4.wav" ; 
+		open quit_popmenu }
+      	visible 1
+    	}
+
+itemDef {
+      	name quit_button
+	group grpStart_area
+      	rect 16 242 135 22
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show quit_pic ; fadein text_quit }
+	mouseExit { hide quit_pic ; fadeout text_quit }
+      	action { play "sound/misc/menu4.wav" ; 
+		open quit_popmenu }
+      	visible 1
+    	}
+
+itemDef {
+      	name quit_button
+	group grpStart_area
+      	rect 22 264 137 22
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show quit_pic ; fadein text_quit }
+	mouseExit { hide quit_pic ; fadeout text_quit }
+      	action { play "sound/misc/menu4.wav" ; 
+		open quit_popmenu }
+      	visible 1
+    	}
+
+itemDef {
+      	name quit_button
+	group grpStart_area
+      	rect 18 286 131 22
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show quit_pic ; fadein text_quit }
+	mouseExit { hide quit_pic ; fadeout text_quit }
+      	action { play "sound/misc/menu4.wav" ; 
+		open quit_popmenu }
+      	visible 1
+    	}
+
+itemDef {
+      	name quit_button
+	group grpStart_area
+      	rect 10 308 126 22
+	type ITEM_TYPE_BUTTON
+      	style 0
+	mouseEnter { show quit_pic ; fadein text_quit }
+	mouseExit { hide quit_pic ; fadeout text_quit }
+      	action { play "sound/misc/menu4.wav" ; 
+		open quit_popmenu }
+      	visible 1
+    	}
+
+itemDef {
+      	name quit_button
+	group grpStart_area
+      	rect 12 330 110 22
 	type ITEM_TYPE_BUTTON
       	style 0
 	mouseEnter { show quit_pic ; fadein text_quit }

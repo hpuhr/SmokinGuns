@@ -148,7 +148,7 @@ def lights(sc):
 def camera(sc):
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     sc.collection.objects.link(cam); sc.camera = cam
-    cam.data.lens = 36
+    cam.data.lens = 40
     cam.data.sensor_fit = 'HORIZONTAL'; cam.data.sensor_width = 36
     cam.location = (0.0, -0.58, 0.80)
     target = Vector((0.0, 0.04, 0.0))
@@ -227,63 +227,87 @@ def rest_on(upper, lower, pivot_local_x, axis_turn_deg):
 
 
 def build(cam):
+    """the props where 1.1 had them (picture positions fx, fy from the top left), inside the picture and
+    clear of the menu's text along the bottom"""
     groups = {k: collection('g_' + k) for k in ('create', 'join', 'settings', 'demos', 'quit')}
 
-    # create: the Peacemaker, muzzle to the left, and loose cartridges below it
+    # create: the Peacemaker, muzzle to the left, the cartridges below its barrel
     g = groups['create']
     pm = gun('peacemaker', g)
-    put(pm, cam, 0.37, 0.42, 188)
-    rng = np.random.default_rng(45)
-    spots = [(0.285, 0.535, 20), (0.330, 0.560, 75), (0.375, 0.545, 150), (0.420, 0.575, -30), (0.300, 0.600, 110),
-             (0.455, 0.540, 200)]
+    put(pm, cam, 0.335, 0.375, 192)
+    spots = [(0.215, 0.495, 20), (0.255, 0.520, 75), (0.300, 0.500, 150), (0.345, 0.530, -30), (0.240, 0.570, 110),
+             (0.395, 0.505, 200)]
     for i, (fx, fy, a) in enumerate(spots):
-        c = props.cartridge(g, f'round{i}')
-        put(c, cam, fx, fy, a)
-    c = props.cartridge(g, 'spent0', spent=True)
-    put(c, cam, 0.47, 0.61, 35)
+        put(props.cartridge(g, f'round{i}'), cam, fx, fy, a)
+    put(props.cartridge(g, 'spent0', spent=True), cam, 0.305, 0.585, 35)
 
-    # join: the Schofield flat, the Remington crossing over it, muzzles up
+    # join: the Schofield flat, the Remington crossing over it, muzzles up, the grips above the text
     g = groups['join']
     sf = gun('schofield', g, mirror=True)
-    put(sf, cam, 0.70, 0.71, 52)
+    put(sf, cam, 0.655, 0.585, 52)
     rm = gun('remington58', g)
-    put(rm, cam, 0.765, 0.70, 128)
-    rem_dir = 128
-    rest_on(rm, sf, -0.12, rem_dir)
+    put(rm, cam, 0.735, 0.575, 126)
+    rest_on(rm, sf, -0.12, 126)
 
-    # settings: the oil can, the rod, the brush and a rag, top right
+    # settings: the oil can, a spare cylinder, the rod and its brush, top right
     g = groups['settings']
-    can = props.oil_can(g)
-    put(can, cam, 0.915, 0.20, 20)
-    rg = props.rag(g)
-    put(rg, cam, 0.86, 0.33, 15)
-    rod = props.cleaning_rod(g)
-    put(rod, cam, 0.70, 0.30, -14)
-    rod.location.z = 0.006                                 # it lies on the rag
-    br = props.bore_brush(g)
-    put(br, cam, 0.80, 0.395, 160)
+    put(props.oil_can(g), cam, 0.905, 0.215, 20)
+    put(props.spare_cylinder(g), cam, 0.800, 0.250, 70)
+    put(props.cleaning_rod(g), cam, 0.755, 0.415, 18)
+    put(props.bore_brush(g), cam, 0.905, 0.445, 200)
 
-    # demos: two cabinet photographs, partly off the bottom of the picture
+    # demos: two cabinet photographs, bottom left, left of the text
     g = groups['demos']
-    p1 = props.photo(g, 'photo2.png', 'photo_under')
-    put(p1, cam, 0.20, 0.90, 14)
-    p2 = props.photo(g, 'photo.png', 'photo_top')
-    put(p2, cam, 0.32, 0.88, -7, z=1.6 * MM)
+    put(props.photo(g, 'photo2.png', 'photo_under'), cam, 0.205, 0.810, 12)
+    put(props.photo(g, 'photo.png', 'photo_top'), cam, 0.300, 0.785, -6, z=1.6 * MM)
 
     # quit: the dead man's hand fanned out, the fifth card face down, the rest of the deck
     g = groups['quit']
-    hand = [('card_AS', 0.065, 0.585, 38), ('card_AC', 0.095, 0.575, 24), ('card_8S', 0.125, 0.570, 10),
-            ('card_8C', 0.155, 0.572, -4)]
+    hand = [('card_AS', 0.075, 0.545, 32), ('card_AC', 0.100, 0.538, 20), ('card_8S', 0.125, 0.535, 8),
+            ('card_8C', 0.150, 0.537, -4)]
     for i, (face, fx, fy, a) in enumerate(hand):
-        o = props.card(g, face, f'hand{i}')
-        put(o, cam, fx, fy, a, z=i * 0.45 * MM)
-    o = props.card(g, None, 'hole')
-    put(o, cam, 0.205, 0.64, -32)
+        put(props.card(g, face, f'hand{i}'), cam, fx, fy, a, z=i * 0.45 * MM)
+    put(props.card(g, None, 'hole'), cam, 0.190, 0.600, -28)
     for i in range(14):                                     # the deck, a little untidy
         o = props.card(g, None, f'deck{i}')
-        put(o, cam, 0.045 + 0.0004 * math.sin(i * 1.7), 0.70 + 0.0005 * math.cos(i * 2.3), 70 + 2.5 * math.sin(i * 0.9),
+        put(o, cam, 0.082 + 0.0004 * math.sin(i * 1.7), 0.655 + 0.0005 * math.cos(i * 2.3), 72 + 2.5 * math.sin(i * 0.9),
             z=i * 0.34 * MM)
+    check_frame(cam, groups)
     return groups
+
+
+# the menu's text and small logo along the bottom, in picture fractions (ui/main.menu: modtext, copyright,
+# sg_sm_logo)
+TEXT_BOXES = [(270 / 640, 435 / 480, 1.0, 1.0), (0.0, 427 / 480, 53 / 640, 1.0)]
+
+
+def check_frame(cam, groups, margin=0.01):
+    """print each group's box in the picture, and a warning when it leaves the picture or reaches under the
+    menu's text"""
+    from bpy_extras.object_utils import world_to_camera_view
+    sc = bpy.context.scene
+    bpy.context.view_layer.update()
+    dg = bpy.context.evaluated_depsgraph_get()
+    for name, g in groups.items():
+        pts = []
+        for o in g.all_objects:
+            if o.type != 'MESH':
+                continue
+            e = o.evaluated_get(dg)
+            M = e.matrix_world
+            vs = e.data.vertices
+            step = max(1, len(vs) // 3000)
+            pts += [world_to_camera_view(sc, cam, M @ vs[i].co) for i in range(0, len(vs), step)]
+        P = np.array([(p.x, 1 - p.y) for p in pts])
+        x0, y0 = P.min(0); x1, y1 = P.max(0)
+        msg = []
+        if x0 < margin or y0 < margin or x1 > 1 - margin or y1 > 1 - margin:
+            msg.append('LEAVES THE PICTURE')
+        for bx0, by0, bx1, by1 in TEXT_BOXES:
+            inside = (P[:, 0] > bx0) & (P[:, 0] < bx1) & (P[:, 1] > by0) & (P[:, 1] < by1)
+            if inside.any():
+                msg.append('UNDER THE TEXT')
+        print(f'frame {name:9s} x {x0:.3f}-{x1:.3f} y {y0:.3f}-{y1:.3f} {" ".join(msg)}')
 
 
 def render(sc, path, samples=None, transparent=False, denoise=True):

@@ -294,7 +294,7 @@ def oil_can(col):
 # --- the cleaning rod and the bore brush ---
 
 def cleaning_rod(col):
-    """a steel rod of 300 mm with a turned walnut handle, lying along +x (handle at x = 0)"""
+    """a pistol cleaning rod of 244 mm with a turned walnut handle, lying along +x (handle at x = 0)"""
     steel = metal('rod_steel', (0.42, 0.42, 0.43), 0.30, tarnish=(0.20, 0.17, 0.14), tarnish_scale=60)
     walnut = wood_mat('rod_walnut')
     brass = metal('brass', (0.78, 0.56, 0.28), 0.3, tarnish=(0.4, 0.3, 0.16))
@@ -303,15 +303,15 @@ def cleaning_rod(col):
     handle = lathe('rod_handle', h, col, walnut, seg=96, sharp=60)
     ferrule = lathe('rod_ferrule', [(0, 60 * MM), (6.0 * MM, 60 * MM), (6.0 * MM, 68 * MM), (3.5 * MM, 70 * MM), (0, 70 * MM)],
                     col, brass, seg=96)
-    rod = lathe('rod', [(0, 68 * MM), (2.6 * MM, 68 * MM), (2.6 * MM, 352 * MM), (3.6 * MM, 353 * MM), (3.6 * MM, 362 * MM),
-                        (2.2 * MM, 364 * MM), (0, 364 * MM)], col, steel, seg=64)
+    rod = lathe('rod', [(0, 68 * MM), (2.6 * MM, 68 * MM), (2.6 * MM, 232 * MM), (3.6 * MM, 233 * MM), (3.6 * MM, 242 * MM),
+                        (2.2 * MM, 244 * MM), (0, 244 * MM)], col, steel, seg=64)
     objs = [handle, ferrule, rod]
     for o in objs:
         o.data.transform(Matrix.Rotation(math.pi / 2, 4, 'Y'))
         o.data.transform(Matrix.Translation((0, 0, 11.5 * MM)))
     # the handle is thicker than the rod: tilt the rod down so its tip rests on the table
     root = parent('cleaning_rod', objs, col)
-    root.rotation_euler.y = math.atan2(11.5 * MM - 3.6 * MM, 360 * MM)
+    root.rotation_euler.y = math.atan2(11.5 * MM - 3.6 * MM, 240 * MM)
     return root
 
 
@@ -354,52 +354,28 @@ def bore_brush(col, seed=3):
     return parent('bore_brush', objs, col)
 
 
-# --- the rag ---
+# --- a spare cylinder ---
 
-def rag(col, size=(0.16, 0.13), seed=7):
-    """a flannel cleaning rag lying crumpled: a subdivided sheet with folds from a few random waves, the
-    lowest point on z = 0"""
-    m, b = _mat('flannel')
-    if b is not None:
-        nt = m.node_tree
-        tc = nt.nodes.new('ShaderNodeTexCoord')
-        mp = nt.nodes.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1, 1, 1)
-        nt.links.new(tc.outputs['Object'], mp.inputs['Vector'])
-        n = _noise(nt, 120, 6, mp.outputs['Vector'])
-        c = _ramp(nt, n.outputs['Fac'], (0.30, 0.26, 0.20, 1), (0.13, 0.10, 0.07, 1), 0.4, 0.75)
-        nt.links.new(c.outputs['Color'], b.inputs['Base Color'])
-        b.inputs['Roughness'].default_value = 0.9
-        b.inputs['Sheen Weight'].default_value = 0.6
-        n2 = _noise(nt, 3000, 2, tc.outputs['Object'])
-        bump = nt.nodes.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.25
-        bump.inputs['Distance'].default_value = 0.0004
-        nt.links.new(n2.outputs['Fac'], bump.inputs['Height']); nt.links.new(bump.outputs['Normal'], b.inputs['Normal'])
-    rng = np.random.default_rng(seed)
-    nx, ny = 120, 100
-    w, h = size
-    me = bpy.data.meshes.new('rag')
-    bm = bmesh.new()
-    vs = {}
-    waves = [(rng.uniform(0, 2 * math.pi), rng.uniform(25, 70), rng.uniform(0, 2 * math.pi), rng.uniform(0.004, 0.011))
-             for _ in range(9)]
-    for j in range(ny + 1):
-        for i in range(nx + 1):
-            x, y = (i / nx - 0.5) * w, (j / ny - 0.5) * h
-            # the edges are frayed and not straight
-            x += 0.002 * math.sin(y * 90 + seed); y += 0.002 * math.sin(x * 80 + seed)
-            z = 0.0
-            for ang, k, ph, amp in waves:
-                z += amp * max(0.0, math.sin((x * math.cos(ang) + y * math.sin(ang)) * k + ph)) ** 2
-            r = math.hypot(x / w, y / h) * 2
-            z *= max(0.0, 1 - r * r * 0.6)          # the folds flatten towards the edges
-            vs[i, j] = bm.verts.new((x, y, z))
-    for j in range(ny):
-        for i in range(nx):
-            bm.faces.new((vs[i, j], vs[i + 1, j], vs[i + 1, j + 1], vs[i, j + 1]))
-    bm.to_mesh(me); bm.free()
+def spare_cylinder(col):
+    """a Colt single-action cylinder (42 mm across, 41 mm long, six chambers of 12 mm) lying on its side
+    along +x, made by tools/hdweapons/cylinder.py"""
+    import sys
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'hdweapons'))
+    import cylinder
+    steel = metal('cyl_steel', (0.30, 0.31, 0.33), 0.28, tarnish=(0.16, 0.14, 0.12), tarnish_scale=120)
+    inch = 0.0254
+    p, _, t = cylinder.build(R=0.83, z0=-0.8, z1=0.8, chamber_angles=np.radians(np.arange(6) * 60.0 + 90),
+                             pitch=0.53, chamber_r_rear=0.245, chamber_r_front=0.24, n_theta=144,
+                             flute_depth=0.09, flute_halfwidth=np.radians(14), flute_z=(-0.35, 0.62), chamfer=0.06,
+                             side_rows=(30, 9), face_rings=((18, 12), (18, 12)), rear_depth=0.45)
+    p = p * inch
+    me = bpy.data.meshes.new('spare_cylinder')
+    me.from_pydata(p.tolist(), [], t[:, ::-1].tolist())
     me.shade_smooth()
-    o = _obj('rag', me, col, [m])
-    s = o.modifiers.new('solid', 'SOLIDIFY'); s.thickness = 1.2 * MM; s.offset = 1
+    me.set_sharp_from_angle(angle=math.radians(35))
+    o = _obj('spare_cylinder', me, col, [steel])
+    o.data.transform(Matrix.Rotation(math.pi / 2, 4, 'Y'))
+    o.data.transform(Matrix.Translation((0, 0, 0.83 * inch)))
     return o
 
 
