@@ -90,7 +90,13 @@ ROOMS = [(1908, 733, 244, 69), (3200, 1152, -128, 10), (3426, 1403, 384, 28), (3
 
 # compile-only sky shader (loaded before the pk3's shaders, never packaged): 1.1's sunlit ground and walls are
 # about a tenth brighter than the relight from the shipped sundownsky (sun 80, sky light 55), and its shade gets
-# more sky light; the same orange sun from the south, a little stronger
+# more sky light; the same orange sun from the south, a little stronger (95: the south faces lay at 0.91 of 1.1's
+# light above the floor with 90). The north faces' 0.77 was the floor (MINLIGHT below): a fill sun of 8 from the
+# north with the floor 10 put them at 1.29
+# the floor of the light: 1.1's lightmaps are 10 wherever no light reaches (37% of their luxels; its _minlight
+# is 8), today's q3map2 makes the _minlight 8 a floor of 8 (31% of the luxels): the shade read 0.8 of 1.1's
+# (lmray.py on the north, north_w, rock_e and south cameras: rock 8-10 against 10-13)
+MINLIGHT = 10
 SKY_COMPILE = """textures/sg_sky/sundownsky
 {
 	qer_editorimage env/sundown_ft.tga
@@ -98,7 +104,7 @@ SKY_COMPILE = """textures/sg_sky/sundownsky
 	surfaceparm nolightmap
 	surfaceparm nodlight
 	surfaceparm sky
-	q3map_sunExt .7 .3 0 90 270 22 1 16
+	q3map_sunExt .7 .3 0 95 270 22 1 16
 	q3map_lightmapFilterRadius 0 8
 	q3map_skylight 70 5
 	skyparms env/sundown - -
@@ -422,6 +428,9 @@ def edit(text, work):
                      "spawnflags": "1", "fade": "0.12"})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
+    old = '"_minlight" "8"'
+    assert old in text
+    text = text.replace(old, f'"_minlight" "{MINLIGHT}"', 1)
     return text.replace(f" {GLASS} ", f" {GLASS_COPY} ")
 
 
