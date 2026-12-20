@@ -42,6 +42,9 @@ CLIFFS_CFG = {
     "blend": {"noise": [[700, 1.0], [260, 0.6], [90, 0.25]], "bias": 0.2, "softness": 0.35},
     # (the foot's curve takes triangles)
     "tris": 60000,
+    # box bevels on the other solids' push field: without them the wedge bboxes left a flat rock flap on the
+    # sand at (1179, 8, -35), up to 30 units out from the bevelled mesh (1.1 has none there)
+    "bevel": True,
 }
 
 # the ground: (1.1 shader, game shader, base image, second image): 1.1's road with wheel ruts gets plain sand
