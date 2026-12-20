@@ -61,6 +61,11 @@ CLIFFS_CFG = {
     "tex": {"size": [234, 355], "tex": [0, 0, 0, 0.5, 0.5]},
     "blend": {"noise": [[600, 1.0], [220, 0.6], [80, 0.25]], "bias": 0.2, "softness": 0.35},
     "tris": 120000,
+    # the brushes' fields with their box bevels: thin wedge brushes no longer grow into plates (a56da7a)
+    "bevel": True,
+    # the rock under the sky lid (common/skip in cliffs_map) less pushed: a bulge 40 units under the lid hung
+    # out over the sunlit wall and threw a dark blot on it ("ov5", 883 739 472), where 1.1's wall is flat
+    "fade": {"shaders": ["common/skip"], "near": [24, 96]},
     # a gently sloped foot into the earth, not the rock face standing on it in teeth (br_durango's 40 / 7)
     "foot": {"shaders": [GROUND_SHADER], "radius": 40, "sink": 7},
 }
@@ -121,6 +126,15 @@ LAMPS = {(-962, 554, -232): 42, (-954, -142, -232): 130, (-954, 250, -232): 90, 
          (224, 984, -236): 66, (224, 1208, 140): 59, (270, 474, -152): 84, (326, -774, 120): 100,
          (350, 250, -104): 82, (448, 2488, 110): 92, (632, 1088, -20): 47, (728, 1368, 118): 30,
          (1008, 1568, 118): 234}
+# the oil lamps: five flames (sg_sfx/lwhite patches, q3map_surfacelight 10000 in 1.1's sg.shader) in metal_gold
+# lamps with a sg_sfx/White chimney, on tables and shelves. Relit, their pools stay dark (why today's q3map2 takes
+# little or no light from them is not known): the surfaces 1.1 lit over 40 within 64 units came out at 0.53 to
+# 0.85 of 1.1's, the table under the lamp at 320 1390 (the "jail floor" reported at 320 1344 0) 21 against 92. A
+# point light in each flame, its strength bringing those surfaces to 1.05 of 1.1 (a build without and one with 40:
+# ~/tmp/sgmaps/mine/clr/oilcal.py); lwhite's colour
+OIL_LAMPS = {(320, 1390, 80): 22, (-370, 2368, 168): 27, (-110, 2432, 70): 15, (1318, 1432, 120): 20,
+             (-472, 2374, 254): 9}
+OIL_COLOUR = "1 1 0.91"
 GLASS_COMPILE = """textures/sg_glass/glass_lamp
 {
 	qer_editorimage textures/sg_glass/glass_lamp.tga
@@ -194,6 +208,9 @@ def window_lights(text):
 # q3map2, loaded before the pk3's sg.shader, never shipped)
 MINLIGHT = 21
 SKY_SCALE = 1.3
+# ... and the sky light alone SKY_SHADE times that: the town's shade (1.1's 30..60) came out at 0.84 of 1.1's (up
+# faces 0.79, the streets east of the bank at 0.72..0.81; ~/tmp/sgmaps/mine/clr/areacheck.py --seen, accells.py)
+SKY_SHADE = 1.6
 SKY_COMPILE = f"""textures/sg_sky/rocksky
 {{
 	qer_editorimage env/rock_ft.tga
@@ -202,7 +219,7 @@ SKY_COMPILE = f"""textures/sg_sky/rocksky
 	surfaceparm sky
 	q3map_sunExt .95 .52 .15 {100 * SKY_SCALE:g} 331 31 1 16
 	q3map_lightmapFilterRadius 0 8
-	q3map_skylight {150 * SKY_SCALE:g} 5
+	q3map_skylight {150 * SKY_SCALE * SKY_SHADE:g} 5
 	skyparms env/rock 128 -
 }}
 """
@@ -429,6 +446,299 @@ def trim_shards(text, ply):
     return int(shard.sum())
 
 
+# where players are, the rock goes back to 1.1's walls: cliffs.py's surface lies iso units off the brushes and is
+# pushed out further (reach's max in the tunnels, low near the ground) and its foot runs some 20 units over
+# the floor, so the tunnels were narrower than 1.1's (the model 5 units in front of 1.1's walls at body height, 8
+# at the feet, rock over 80% of the floor 10..20 units from a wall: ~/tmp/sgmaps/mine/clr/clear.py), while the
+# collision stays 1.1's brushes. A vertex over a floor (any solid's top under the point 16 units out of the wall)
+# at most CLEAR["band"][0] units high lies at most CLEAR["wall"] units out of the rock brushes, at its feet a small
+# fillet: CLEAR["foot"][0] at the floor, down to the wall's at CLEAR["foot"][1] up; fading out over the band's
+# second half to at most CLEAR["high"] units out (None: the rock over the players' heads keeps its shape); within
+# CLEAR["tight"][1] of a wooden frame or ladder rail CLEAR["tight"][0] (1 unit into the brushes: the rails lie
+# on 1.1's walls), fading to the rest by [2]; optional "gap" (reach, frac): in a slit narrower than reach at most
+# frac of it; optional "drop" (reach, nz): a vertex facing up (normal z over nz) at most its limit over the rock
+# top straight under it within reach (the stairs down from the bank street were a ramp 10..40 units over 1.1's
+# steps). Edges whose middle stays CLEAR["edge"] over the limit are split. The surface is re-projected (axial UVs)
+CLEAR = {"edge": 3.0, "wall": 2.0, "foot": (6.0, 8.0), "band": (160.0, 288.0), "high": None,
+         "sample": 16.0, "tight": (-1.0, 8.0, 20.0), "drop": (48.0, 0.5)}
+
+
+def solid_brushes(text, paks=PAKS, skip=("sky",)):
+    """the world brushes players stand on or are stopped by and that are seen (opaque shaders, caulk), as
+    cliffs.py takes them, without the sky"""
+    import mapfile
+    from buildings import Shaders, TOOL
+    from cliffs import UNSEEN_TOOLS
+    shaders = Shaders(paks)
+    out = []
+    for b in mapfile.world_brushes(text):
+        if any(s in x for x in b.shaders for s in skip) or not len(b.verts()):
+            continue
+        seen = [s for s in b.shaders if not s.startswith(TOOL)]
+        if (not seen and not all(s.startswith(UNSEEN_TOOLS) for s in b.shaders)) or \
+                (seen and all(shaders.suitable(s) for s in seen)):
+            out.append(b)
+    return out
+
+
+def split_edges(F, cut, values):
+    """triangles F with the edges flagged in cut ((n, 3): edges a-b, b-c, c-a) halved, the triangles split to
+    match; values: per-point arrays (n, ...) given the midpoints (the ends' mean)"""
+    E = np.sort(np.stack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1), 2)
+    # an edge cut in one triangle is cut in its neighbour too
+    key = E[..., 0] * (len(values[0]) + 1) + E[..., 1]
+    cut = np.isin(key, key[cut])
+    edges, inv = np.unique(E[cut], axis=0, return_inverse=True)
+    n = len(values[0])
+    mid = np.full(cut.shape, -1)
+    mid[cut] = n + inv.ravel()
+    values = [np.concatenate([v, (v[edges[:, 0]] + v[edges[:, 1]]) / 2]) for v in values]
+    out = [F[~cut.any(1)]]
+    for i in np.nonzero(cut.any(1))[0]:
+        a, b, c = F[i]
+        m_ab, m_bc, m_ca = mid[i]
+        k = (m_ab >= 0) + (m_bc >= 0) + (m_ca >= 0)
+        if k == 3:
+            out.append(np.array([[a, m_ab, m_ca], [m_ab, b, m_bc], [m_ca, m_bc, c], [m_ab, m_bc, m_ca]]))
+            continue
+        while m_ab < 0:  # the first cut edge as a-b
+            a, b, c, m_ab, m_bc, m_ca = b, c, a, m_bc, m_ca, m_ab
+        if k == 1:
+            out.append(np.array([[a, m_ab, c], [m_ab, b, c]]))
+        elif m_bc >= 0:
+            out.append(np.array([[a, m_ab, c], [m_ab, b, m_bc], [m_ab, m_bc, c]]))
+        else:
+            out.append(np.array([[a, m_ab, m_ca], [m_ab, b, c], [m_ab, c, m_ca]]))
+    return np.vstack(out), values
+
+
+def clearance(ply, rock, solids, tex, cfg=None, report=print, tight=()):
+    """moves the rock model's vertices (PLY, y up) back toward the rock brushes rock (mapfile brushes) where they
+    stand over a floor of the solids within cfg["band"]; writes the PLY anew (welded, renormalised, axial UVs with
+    tex = cliffs.py's {"size", "tex"}). tight: boxes (min, max) of wooden frames and rails against the rock, within
+    cfg["tight"][1] units of which the rock lies at most cfg["tight"][0] out (fading to the rest at [2]): a rail a
+    few units off a slanted wall stays in front of it. Returns how many vertices moved"""
+    import cliffs
+    from scipy import ndimage
+    from scipy.spatial import cKDTree
+    from terrain import normals, write_ply as write_terrain_ply
+    cfg = cfg or CLEAR
+    head, V, F = read_ply(ply)
+    P = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1)
+    key = np.round(P, 2)
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    inv = inv.ravel()
+    W, alpha, F = P[first].copy(), V[first, 11] / 255, inv[F]
+    planes = [cliffs.planes_of(b, True) for b in rock]
+    box = np.array([np.r_[b.verts().min(0), b.verts().max(0)] for b in rock])
+
+    def out_of_rock(p, reach=64):
+        best, nrm = np.full(len(p), np.inf), np.zeros((len(p), 3))
+        for i, (N, D) in enumerate(planes):
+            k = np.nonzero(((p >= box[i, :3] - reach) & (p <= box[i, 3:] + reach)).all(1))[0]
+            if not len(k):
+                continue
+            s = p[k] @ N.T - D
+            j = s.argmax(1)
+            m = s[np.arange(len(k)), j]
+            better = m < best[k]
+            best[k[better]], nrm[k[better]] = m[better], N[j[better]]
+        return best, nrm
+
+    # the solids as a distance field (8 units, exact on the brushes with the box bevels): floors by sphere tracing
+    step, margin = 8.0, 48.0
+    allv = np.vstack([b.verts() for b in solids if len(b.verts())])
+    origin = np.floor((allv.min(0) - margin) / step) * step
+    shape = tuple((np.ceil((allv.max(0) + margin - origin) / step) + 1).astype(int))
+    S = np.full(shape, margin, np.float32)
+    cliffs.brush_field(S, origin, step, solids, margin, True)
+    field = lambda q: ndimage.map_coordinates(S, ((q - origin) / step).T, order=1, mode="nearest")  # noqa: E731
+    d, n = out_of_rock(W)
+    far = ~np.isfinite(d)
+    d[far], n[far] = 0, [0, 0, 1]
+    e = W - n * d[:, None] + n * cfg["sample"]
+    z = e.copy()
+    z[:, 2] += 24
+    free = field(z) > 0.5
+    floor = np.full(len(W), np.nan)
+    live = free & ~far
+    for _ in range(80):
+        f = field(z)
+        hit = live & (f <= 0.5)
+        floor[hit] = z[hit, 2] - f[hit]
+        live &= ~hit & (e[:, 2] + 24 - z[:, 2] < 360)
+        if not live.any():
+            break
+        z[live, 2] -= np.maximum(f[live], 1.0)
+    h = W[:, 2] - floor
+    known = ~np.isnan(h)
+    if known.any() and (~known).any():
+        dist, j = cKDTree(W[known]).query(W[~known], distance_upper_bound=48)
+        ok = np.isfinite(dist)
+        h[np.nonzero(~known)[0][ok]] = h[np.nonzero(known)[0][j[ok]]]
+    before = W.copy()
+    lo, hi = cfg["band"]
+    w = np.where(np.isnan(h), 0, 1 - cliffs.smoothstep(lo, hi, np.nan_to_num(h, nan=1e9)))
+    w[far] = 0
+    f0, f1 = cfg["foot"]
+    c = cfg["wall"] + (f0 - cfg["wall"]) * np.clip((f1 - np.nan_to_num(h)) / f1, 0, 1)
+    if cfg.get("high") is not None:
+        # over the band (or over no floor at all) at most "high" out: the limit grows from the wall's to it
+        c = c * w + cfg["high"] * (1 - w)
+        w = np.where(far, 0, 1.0)
+    if cfg.get("gap"):
+        # narrow slits between two walls (the sky seen through them): out from the nearest wall, where another
+        # rock brush lies within reach, the rock stands at most frac of the gap between the two out
+        reach, frac = cfg["gap"]
+        d0, Vn = out_of_rock(W)  # out from the nearest wall, across the slit
+        hit = np.full(len(W), np.inf)
+        for i, (Nb, Db) in enumerate(planes):
+            k = np.nonzero(((W >= box[i, :3] - reach) & (W <= box[i, 3:] + reach)).all(1) & ~far)[0]
+            if not len(k):
+                continue
+            num, den = Db[None] - W[k] @ Nb.T, Vn[k] @ Nb.T
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t = num / den
+            enter = np.where(den < -1e-6, t, -np.inf).max(1)
+            leave = np.where(den > 1e-6, t, np.inf).min(1)
+            ok = ((np.abs(den) > 1e-6) | (num >= 0)).all(1) & (enter <= leave) & (enter > 0.5) & (enter < reach)
+            hit[k[ok]] = np.minimum(hit[k[ok]], enter[ok])
+        g = np.isfinite(hit) & (d0 > -0.5)
+        c[g] = np.minimum(c[g], frac * (hit[g] + np.maximum(d0[g], 0)))
+        w[g] = 1.0
+        report(f"clearance: {int(g.sum())} rock vertices in slits narrower than {reach} units")
+    held = np.zeros(len(W), bool)  # at the frames: these go back in full, folds or not
+    for lo_, hi_ in tight:
+        t0, t1, t2 = cfg["tight"]
+        dist = np.linalg.norm(np.maximum(np.maximum(lo_ - W, W - hi_), 0), axis=1)
+        near = dist < t2
+        held |= dist < t1
+        c[near] = np.minimum(c[near], t0 + (c[near] - t0) * cliffs.smoothstep(t1, t2, dist[near]))
+        w[near & ~far] = np.maximum(w[near & ~far], 1 - cliffs.smoothstep(t1, t2, dist[near & ~far]))
+
+    splanes = [cliffs.planes_of(b, True) for b in solids if len(b.verts())]
+    sbox = np.array([np.r_[b.verts().min(0), b.verts().max(0)] for b in solids if len(b.verts())])
+
+    def top_below(p, reach, planes, box):
+        # the highest brush top straight under each point within reach (nan: none)
+        top = np.full(len(p), np.nan)
+        for i, (Nb, Db) in enumerate(planes):
+            k = np.nonzero(((p[:, :2] >= box[i, :2]) & (p[:, :2] <= box[i, 3:5])).all(1) &
+                           (p[:, 2] >= box[i, 5]) & (p[:, 2] - reach <= box[i, 5]))[0]
+            if not len(k):
+                continue
+            num, den = Db[None] - p[k] @ Nb.T, -Nb[:, 2][None].repeat(len(k), 0)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t = num / den
+            enter = np.where(den < -1e-6, t, -np.inf).max(1)
+            leave = np.where(den > 1e-6, t, np.inf).min(1)
+            ok = ((np.abs(den) > 1e-6) | (num >= 0)).all(1) & (enter <= leave) & (enter >= 0) & (enter < reach)
+            z = p[k[ok], 2] - enter[ok]
+            top[k[ok]] = np.fmax(top[k[ok]], z)
+        return top
+
+    def nearest_top(p, reach=64):
+        # the top of the rock brush nearest to each point (out_of_rock's)
+        best, top = np.full(len(p), np.inf), np.full(len(p), np.inf)
+        for i, (N, D) in enumerate(planes):
+            k = np.nonzero(((p >= box[i, :3] - reach) & (p <= box[i, 3:] + reach)).all(1))[0]
+            if len(k):
+                m = (p[k] @ N.T - D).max(1)
+                better = m < best[k]
+                best[k[better]], top[k[better]] = m[better], box[i, 5]
+        return top
+
+    def rock_below(p, reach):
+        # the rock top under each point where it is the first solid under it (not rock under a dirt floor) and
+        # the brush nearest to the point ends at most a step (24) over it (a step's riser, not a wall's foot)
+        top, first = top_below(p, reach, planes, box), top_below(p, reach, splanes, sbox)
+        return np.where((top >= first - 0.5) & (p[:, 2] >= nearest_top(p) - 24), top, np.nan)
+
+    def move(P0):
+        P1 = P0.copy()
+        if cfg.get("drop"):
+            # over steps the nearest brush is the riser beside: moved toward it, the rock stayed a ramp over the
+            # lower step and its vertices bunched at the riser. First a vertex facing up comes down to the rock
+            # top under it (within reach) plus its limit
+            reach, nz = cfg["drop"]
+            up = normals(P0, F)[:, 2] > nz
+            top = rock_below(P1, reach)
+            go = up & (w > 0) & np.isfinite(top) & (P1[:, 2] > top + c)
+            P1[go, 2] -= w[go] * (P1[go, 2] - top[go] - c[go])
+        for _ in range(3):
+            d, n = out_of_rock(P1)
+            go = (w > 0) & np.isfinite(d) & (d > c)
+            P1[go] -= n[go] * (w[go] * (d[go] - c[go]))[:, None]
+        return P1
+
+    # where the corners alone can't follow 1.1's walls (cliffs.py's decimation leaves flat stretches in
+    # triangles up to 90 units long: one stood across a ladder's rail in a wall's corner), the edges whose middle
+    # stays more than cfg["edge"] over its limit (at the frames 1) are halved, from the model as it was, and
+    # all moves anew
+    n0 = len(F)
+    for _ in range(6):
+        W = move(before)
+        E = np.sort(np.stack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1), 2)
+        a_, b_ = E[..., 0], E[..., 1]
+        mid = ((W[a_] + W[b_]) / 2).reshape(-1, 3)
+        dm, _ = out_of_rock(mid)
+        over = dm.reshape(a_.shape) - (c[a_] + c[b_]) / 2
+        if cfg.get("drop"):
+            up = normals(before, F)[:, 2] > cfg["drop"][1]
+            dz = (mid[:, 2] - rock_below(mid, cfg["drop"][0])).reshape(a_.shape) - (c[a_] + c[b_]) / 2
+            over = np.where(up[a_] & up[b_] & np.isfinite(dz), np.fmax(over, dz), over)
+        tol = np.where(held[a_] | held[b_], 1.0, cfg["edge"])
+        cut = (np.maximum(w[a_], w[b_]) > 0.5) & (over > tol) & \
+            (np.linalg.norm(before[a_] - before[b_], axis=2) > 4)
+        if not cut.any():
+            break
+        F, (before, alpha, c, w, held) = split_edges(F, cut, [before, alpha, c, w, held.astype(float)])
+        held = held > 0
+    W = move(before)
+    fn0 = np.cross(before[F[:, 1]] - before[F[:, 0]], before[F[:, 2]] - before[F[:, 0]])
+    report(f"clearance: {len(F) - n0} triangles more where edges stood over 1.1's walls")
+    # a bulge pulled back onto two planes folds where they meet (triangles turned over, holes in the rock when
+    # dropped): the vertices of a turned triangle go part of the way back, until none turns (not at the frames)
+    for _ in range(16):
+        fn = np.cross(W[F[:, 1]] - W[F[:, 0]], W[F[:, 2]] - W[F[:, 0]])
+        flipped = np.einsum("ij,ij->i", fn, fn0) < 0
+        if not flipped.any():
+            break
+        k = np.unique(F[flipped])
+        k = k[~held[k]]
+        if not len(k):
+            break
+        W[k] = before[k] + 0.6 * (W[k] - before[k])
+    moved = np.linalg.norm(W - before, axis=1) > 0.05
+    fn = np.cross(W[F[:, 1]] - W[F[:, 0]], W[F[:, 2]] - W[F[:, 0]])
+    area = np.linalg.norm(fn, axis=1) / 2
+    flipped = np.einsum("ij,ij->i", fn, fn0) < 0
+    # with "gap", a web across a narrow slit (cliffs.py's surface closed over it): its corners lie on two
+    # opposite walls and it faces neither; it goes, the slit opens as in 1.1
+    _, nv = out_of_rock(W)
+    facing = np.minimum.reduce([np.einsum("ij,ij->i", nv[F[:, i]], nv[F[:, j]])
+                                for i, j in ((0, 1), (1, 2), (2, 0))])
+    un = fn / np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-9)
+    across = np.abs(np.einsum("ij,ikj->ik", un, nv[F])).max(1) < 0.5
+    web = (facing < -0.5) & across & (w[F].max(1) > 0.5) & bool(cfg.get("gap"))  # (acute inside corners alike)
+    bad = (area < 0.02) | flipped | web
+    report(f"clearance: {int(web.sum())} triangles across slits dropped, {int(flipped.sum())} turned ones")
+    F = F[~bad]
+    used = np.unique(F)
+    remap = np.full(len(W), -1)
+    remap[used] = np.arange(len(used))
+    W, alpha, F = W[used], alpha[used], remap[F]
+    N = normals(W, F)
+    akey = {tuple(q): a for q, a in zip(np.round(W, 3), alpha)}
+    v, f, uv, nn = cliffs.axial_uv(W, F, N, tex["size"], tex["tex"])
+    a = np.array([akey[tuple(q)] for q in np.round(v, 3)])
+    write_terrain_ply(ply, v, f, uv, a, nn)
+    report(f"clearance: {int(moved.sum())} of {len(moved)} rock vertices moved back toward 1.1's walls (mean "
+           f"{np.linalg.norm(W - before[used], axis=1).mean():.2f}), {int(bad.sum())} triangles squashed or "
+           f"turned dropped, {len(f)} left")
+    return int(moved.sum())
+
+
 LADDER = "sg_wood1/wood_ladder1b"
 NICHE = (8, 24)  # full within 8 units of a ladder's outline, fading out over 24 more
 
@@ -516,7 +826,7 @@ def frames(text, ply):
     unit out of the rock go back to half a unit out (along the normal of the rock face they lie furthest out of),
     fading to unchanged at FRAME_FADE[1]; not those sunk into the frame or more than FRAME_OUT out of the rock (the
     fillet over the frames and other solids). What then still lies on a frame (within 2 units of its brush) and
-    more than 2 units out of the rock goes half a unit into the frame"""
+    more than 2 units out of the rock goes half a unit into the frame. Returns the frames' boxes (min, max)"""
     import mapfile
     world = mapfile.world_brushes(text)
     slabs = {b.span for b in dirt_topped(text)[0]}
@@ -593,7 +903,7 @@ def frames(text, ply):
     write_ply(ply, head, V, F)
     print(f"frames against the rock: {n_frames}, rock vertices laid back: {moved.sum()}, into the frames: "
           f"{skin.sum()}")
-    return int(moved.sum())
+    return [(lo, hi) for lo, hi, _, _, _ in found]
 
 
 def lamp_boxes(text):
@@ -645,6 +955,20 @@ def lamp_lights(text, bsp):
     return out
 
 
+# the stairs down from the bank street end in a passage (x 368..640 between the rock at y 1120 and 1216, under the
+# street at z -8) whose walls cliffs.py's surface leaves open from z -30 up (open edges along z -30 in
+# cliffs_raw.ply; from the stairs the void showed through): there 1.1's rock faces stay seen, behind the model
+ROCK_SEEN = [((360, 1112, -72), (648, 1224, -4))]
+
+
+def rock_seen(b, i):
+    """whether face i of brush b (a rock face) stays seen: its polygon meets a ROCK_SEEN box"""
+    n, d, _ = b.faces[i]
+    v = b.verts()
+    v = v[np.abs(v @ np.asarray(n, float) - d) < 0.1]
+    return len(v) > 2 and any((v.min(0) < hi).all() and (v.max(0) > lo).all() for lo, hi in ROCK_SEEN)
+
+
 def base_edit(text, work):
     """the decompiled map with the rock's and the ground's top faces unseen, a box of caulk around it and the
     author's credit"""
@@ -658,7 +982,8 @@ def base_edit(text, work):
     hidden = {}
     for b in world:
         faces = {i for i, (n, _, sh) in enumerate(b.faces)
-                 if (sh == ROCK and b.span not in slabs) or (n[2] > 0.05 and sh == GROUND_SHADER)}
+                 if (sh == ROCK and b.span not in slabs and not rock_seen(b, i)) or
+                 (n[2] > 0.05 and sh == GROUND_SHADER)}
         if faces:
             hidden[b.span] = C.hide_faces(b, faces)
     text = C.replace_brushes(text, [], hidden)
@@ -681,10 +1006,14 @@ def models(work):
     text = src.read_text()
     blender(work, "cliffs", dict(CLIFFS_CFG, map=str(cliffs_map(text, work)), out=str(out), paks=PAKS,
                                  bsp=str(bsp)))
+    shutil.copy(out / "cliffs.ply", work / "cliffs_raw.ply")  # cliffs.py's own, for trying the steps below
     clear_rock(text, out / "cliffs.ply")
     ladder_niches(text, out / "cliffs.ply")
-    frames(text, out / "cliffs.ply")
+    boxes = frames(text, out / "cliffs.ply")
     trim_shards(text, out / "cliffs.ply")
+    slabs = {b.span for b in dirt_topped(text)[0]}
+    rock = [b for b in mapfile.world_brushes(text) if ROCK in b.shaders and b.span not in slabs and len(b.verts())]
+    clearance(out / "cliffs.ply", rock, solid_brushes(text), CLIFFS_CFG["tex"], tight=boxes)
     blender(work, "ground", dict(GROUND_CFG, map=str(src), out=str(out), paks=PAKS))
     base = work / f"{NAME}_base.map"
     base.write_text(base_edit(src.read_text(), work))
@@ -737,7 +1066,9 @@ def edit(text, work):
     opaque = {HIDDEN + ROCK, HIDDEN + GROUND_SHADER}
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
-    (scripts / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS)
+    # q3map2 keeps a shader's first definition in readdir order, not by name: the window copies' game
+    # definitions (drawing nothing) stay out of the compile's scripts, so only the emitting ones are there
+    (scripts / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS.replace(window_shaders(False), ""))
     (scripts / f"aa_{NAME}_glass.shader").write_text(GLASS_COMPILE + window_shaders(True))
     (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
@@ -754,16 +1085,15 @@ def edit(text, work):
         for x, y, z in points if s else []:
             ents.append({"classname": "light", "origin": f"{x:g} {y:g} {z:g}", "light": f"{s:g}",
                          "_color": LAMP_COLOUR})
+    for (x, y, z), s in OIL_LAMPS.items():
+        ents.append({"classname": "light", "origin": f"{x} {y} {z}", "light": f"{s:g}", "_color": OIL_COLOUR})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return unshadowed_patches(text)
 
 
 def package(work, out):
-    """the game shaders go into the package with the map; the packaged deluxe maps get the patches' luxels mended
-    too (build.py's deluxefix run leaves patches out; 542 luxels of dm_mine's patches held no direction, which
-    Daemon draws black: du_highnoon's cellar vaults)"""
-    import deluxefix
+    """the game shaders go into the package with the map (build.py's package stage mends the patches' deluxe
+    luxels)"""
     (out / "scripts").mkdir(exist_ok=True)
     (out / "scripts" / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS)
-    print("patch luxels mended:", deluxefix.fix(out / f"maps/{NAME}.bsp", out / f"maps/{NAME}", patches=True))
