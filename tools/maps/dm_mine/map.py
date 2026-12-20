@@ -30,7 +30,7 @@ PAKS = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fa
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "The Golddiggers' Town - by DeadKennedy"
 MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
-COUNTS = {"rock": 285, "ground": 63, "lamps": 37, "patches": 103}
+COUNTS = {"rock": 285, "ground": 63, "lamps": 37, "patches": 103, "windows": 8}
 
 
 def recipe(name):
@@ -111,15 +111,16 @@ BUILDINGS = {
 LAMP_COLOUR = "1 0.85 0.55"
 LAMP_DROP = 12
 LAMP_SIDE = 2
-LAMPS = {(-962, 554, -232): 45, (-954, -142, -232): 104, (-954, 250, -232): 81, (-858, 778, -24): 35,
-         (-834, 442, -104): 50, (-746, -390, -240): 99, (-698, 106, -112): 23, (-658, 778, -24): 47,
-         (-634, -726, 104): 112, (-560, 2250, 136): 26, (-560, 2378, 312): 51, (-560, 2434, 136): 46,
-         (-458, -254, -104): 77, (-450, 794, -232): 35, (-442, 58, -104): 133, (-442, 354, -172): 74,
-         (-358, 2608, 312): 99, (-248, 2390, 312): 192, (-242, -774, 120): 82, (-176, 2326, 208): 193,
-         (-176, 2566, 312): 197, (-146, 42, -104): 74, (-8, 2280, 134): 65, (54, 690, -232): 75,
-         (56, 2544, 110): 73, (70, -774, 120): 88, (134, 42, -104): 75, (168, 1496, 118): 60, (224, 984, -236): 52,
-         (224, 1208, 140): 53, (270, 474, -152): 86, (326, -774, 120): 87, (350, 250, -104): 70,
-         (448, 2488, 110): 62, (632, 1088, -20): 50, (728, 1368, 118): 27, (1008, 1568, 118): 261}
+LAMPS = {(-962, 554, -232): 42, (-954, -142, -232): 130, (-954, 250, -232): 90, (-858, 778, -24): 44,
+         (-834, 442, -104): 45, (-746, -390, -240): 110, (-698, 106, -112): 33, (-658, 778, -24): 59,
+         (-634, -726, 104): 110, (-560, 2250, 136): 33, (-560, 2378, 312): 41, (-560, 2434, 136): 38,
+         (-458, -254, -104): 94, (-450, 794, -232): 40, (-442, 58, -104): 138, (-442, 354, -172): 84,
+         (-358, 2608, 312): 95, (-248, 2390, 312): 161, (-242, -774, 120): 94, (-176, 2326, 208): 192,
+         (-176, 2566, 312): 197, (-146, 42, -104): 88, (-8, 2280, 134): 36, (54, 690, -232): 62,
+         (56, 2544, 110): 92, (70, -774, 120): 103, (134, 42, -104): 89, (168, 1496, 118): 45,
+         (224, 984, -236): 66, (224, 1208, 140): 59, (270, 474, -152): 84, (326, -774, 120): 100,
+         (350, 250, -104): 82, (448, 2488, 110): 92, (632, 1088, -20): 47, (728, 1368, 118): 30,
+         (1008, 1568, 118): 234}
 GLASS_COMPILE = """textures/sg_glass/glass_lamp
 {
 	qer_editorimage textures/sg_glass/glass_lamp.tga
@@ -138,6 +139,54 @@ GLASS_COMPILE = """textures/sg_glass/glass_lamp
 	}
 }
 """
+# the windows: 17 func_breakable brushes of glass with a q3map_surfacelight in 1.1's sg.shader, which today's
+# q3map2 ignores (it lights nothing from a brush entity's faces). Measured around each glass (~/tmp/sgmaps/mine/
+# s2/winprobe.py: 1.1's lightmaps within 96 units, the glass itself not counted), a build without them already has
+# 1.1's light around glass_glass and glass_nolight2 and a little less around glass_factory (summed over its 8
+# brushes 68 under 1.1, where its full 300 added 467 and lit the walls around the windows white). So the
+# glass_factory brushes alone get a world copy with a compile-only shader emitting WINDOW_SCALE of it; in the
+# game the copy's shader draws nothing (window_lights)
+WINDOW_GLASS = {"sg_glass/glass_factory": (300, "glass_factory")}
+WINDOW_SCALE = 0.15
+WINDOW_LIGHT = "sgmaps_mine_light/"
+
+
+def window_shaders(compile):
+    """the window light copies' shaders: for the compile (emitting, drawn so that q3map2 keeps the faces) or for
+    the game (drawing nothing)"""
+    out = ""
+    for old, (light, image) in WINDOW_GLASS.items():
+        name = "textures/" + WINDOW_LIGHT + old.split("/")[1]
+        if compile:
+            out += (f"{name}\n{{\n\tqer_editorimage textures/sg_glass/{image}.tga\n"
+                    f"\tq3map_lightImage textures/sg_glass/{image}.tga\n"
+                    f"\tq3map_surfacelight {light * WINDOW_SCALE:g}\n\tsurfaceparm nolightmap\n"
+                    "\tsurfaceparm trans\n\tsurfaceparm nonsolid\n\tsurfaceparm nomarks\n"
+                    f"\t{{\n\t\tmap textures/sg_glass/{image}.tga\n\t\tblendFunc GL_ONE GL_ONE\n\t}}\n}}\n")
+        else:
+            out += (f"{name}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm nolightmap\n\tsurfaceparm trans\n"
+                    "\tsurfaceparm nonsolid\n\tsurfaceparm nomarks\n}\n")
+    return out
+
+
+def window_lights(text):
+    """world copies of the window glass brushes (func_breakable) with the window light shaders"""
+    import mapfile
+    out = []
+    for e in re.split(r"(?=// entity \d+\n)", text)[1:]:
+        if '"func_breakable"' not in e[:300]:
+            continue
+        for m in mapfile.BRUSH.finditer(e):
+            b = mapfile.Brush(m.group(0), (0, 0))
+            glass = [s for s in set(b.shaders) if s in WINDOW_GLASS]
+            if not glass:
+                continue
+            new = WINDOW_LIGHT + glass[0].split("/")[1]
+            out.append(mapfile.FACE.sub(lambda f: f.group(0)[:f.start(10) - f.start()] + new +
+                                        f.group(0)[f.end(10) - f.start():], m.group(0)))
+    return out
+
+
 # 1.1's light looks compiled with a gamma of about 1.2 (as br_comanchecanyon's .bat says it was there): its
 # lightmaps' floor is 21 where the worldspawn's _minLight 13 gives 13 today ((13 / 255) ** (1 / 1.2) * 255 = 21),
 # and relit as it is (without lamps) the sunlit floor came out at 0.64 of 1.1's, the shade at 0.3. The floor
@@ -181,7 +230,7 @@ def rock_shader():
 
 GAME_SHADERS = (f"// tools/maps/{NAME}/map.py: shaders of the rebuilt {NAME}\n" + rock_shader() +
                 C.ground_shader(GROUND, GROUND_SHADER, GROUND_SECOND) +
-                "".join(C.roof_shader(new, old, norm) for old, new, norm in ROOFS))
+                "".join(C.roof_shader(new, old, norm) for old, new, norm in ROOFS) + window_shaders(False))
 
 # shaders of new surfaces that take another shader's line in maps/<map>.tex (material, colour)
 TEX_ALIASES = {CLIFFS: "textures/" + ROCK, "textures/" + GROUND: "textures/" + GROUND_SHADER,
@@ -202,6 +251,10 @@ SLAB = 16
 # taller rock brushes with a top of the earth (mesas, the plateau): the rock facing up over such a top (up to
 # TOP_CLEAR units over it) goes and the earth's model shows (br_comanchecanyon's clear_rock)
 TOP_CLEAR = 14
+# ... but where rock rises over such a top (the boulder on the plateau's south ledge, walls), that rock's fillet
+# onto the top was cut with it and the rock stood a few units over the earth with light under it: rock facing up
+# within RISE units of a rock brush rising over the top sinks SINK units under the top instead
+RISE, SINK = 16, 3
 
 
 def dirt_topped(text):
@@ -284,7 +337,7 @@ def clip_ply(ply, planes):
 
 def clear_rock(text, ply):
     """cuts the rock model at the sky's planes and drops its triangles facing up over the tops of the earth of
-    the taller rock brushes"""
+    the taller rock brushes, but sinks those near rock rising over the top under it"""
     from matplotlib.path import Path as Outline
     import mapfile
     world = mapfile.world_brushes(text)
@@ -294,13 +347,16 @@ def clear_rock(text, ply):
            if sh == SKY and np.ptp(mapfile.face_polygon(b, i), axis=0).max() > 1000]
     assert len(sky) == 3, sky
     print("rock triangles cut at the sky:", clip_ply(ply, sky))
-    _, tall = dirt_topped(text)
+    slabs, tall = dirt_topped(text)
+    others = {b.span for b in slabs + tall}
+    risers = [b for b in world if ROCK in b.shaders and b.span not in others and len(b.verts())]
     head, V, F = read_ply(ply)
     P = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1)  # y up back to Quake's z up
     c = P[F].mean(1)
     nrm = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]])
     up = nrm[:, 2] / np.maximum(np.linalg.norm(nrm, axis=1), 1e-9)
     top = np.zeros(len(F), bool)
+    sink = np.zeros(len(F), bool)
     for b in tall:
         for i, (n, d, sh) in enumerate(b.faces):
             if sh != GROUND_SHADER or n[2] < 0.05:
@@ -308,10 +364,69 @@ def clear_rock(text, ply):
             poly = np.array(mapfile.face_polygon(b, i))
             if len(poly) < 3:
                 continue
-            h = c @ np.array(n) - d
-            top |= Outline(poly[:, :2]).contains_points(c[:, :2]) & (h > -2) & (h < TOP_CLEAR) & (up > 0.3)
+            n = np.array(n)
+            h = c @ n - d
+            on = Outline(poly[:, :2]).contains_points(c[:, :2]) & (h > -2) & (h < TOP_CLEAR) & (up > 0.3)
+            # rock brushes rising over this top, on it or beside it
+            lo, hi = poly.min(0) - RISE, poly.max(0) + RISE
+            near = np.zeros(len(F), bool)
+            for r in risers:
+                v = r.verts()
+                if not ((v.min(0)[:2] < hi[:2]).all() and (v.max(0)[:2] > lo[:2]).all()) or \
+                        (v @ n - d).max() < TOP_CLEAR:
+                    continue
+                k = np.nonzero(on)[0]
+                N, D = np.array([f[0] for f in r.faces]), np.array([f[1] for f in r.faces])
+                near[k[(c[k] @ N.T - D).max(1) <= RISE]] = True
+            sink |= on & near
+            top |= on & ~near
+            # the sunk triangles' corners within TOP_CLEAR over the top go SINK under it
+            # (and every copy of such a corner: the model's charts split its vertices, a copy left behind opened
+            # a slit along the seam)
+            ids = np.unique(F[on & near])
+            ids = ids[P[ids] @ n - d < TOP_CLEAR]
+            if len(ids):
+                cand = np.nonzero(((P >= P[ids].min(0) - 0.01) & (P <= P[ids].max(0) + 0.01)).all(1))[0]
+                where = {tuple(q) for q in np.round(P[ids], 3)}
+                ids = cand[[tuple(q) in where for q in np.round(P[cand], 3)]]
+            P[ids, 2] -= (P[ids] @ n - d + SINK) / n[2]
+    V = V.copy()
+    V[:, 0], V[:, 2], V[:, 1] = P[:, 0], -P[:, 1], P[:, 2]
     write_ply(ply, head, V, F[~top])
-    print(f"rock triangles dropped over the earth's tops of {len(tall)} rock brushes: {top.sum()}")
+    print(f"rock triangles over the earth's tops of {len(tall)} rock brushes: {top.sum()} dropped, {sink.sum()} "
+          f"sunk by rock standing on the tops")
+
+
+SHARD = 22  # the foot runs into the earth about 20 units out of the rock face
+
+
+def trim_shards(text, ply):
+    """drops the rock model's triangles in the open over the earth (out of every brush of the earth, within SHARD
+    of one) and more than SHARD units out of the rock: the fillets cliffs.py grows around other solids within the
+    foot's radius of the rock stood up as rock shards around the mine's rails and sleepers and the frames' feet"""
+    import mapfile
+    world = mapfile.world_brushes(text)
+    slabs = {b.span for b in dirt_topped(text)[0]}
+    rock = [b for b in world if ROCK in b.shaders and b.span not in slabs and len(b.verts())]
+    ground = [b for b in world if GROUND_SHADER in b.shaders and len(b.verts())]
+
+    def out_of(p, brushes):
+        best = np.full(len(p), np.inf)
+        for b in brushes:
+            v = b.verts()
+            k = np.nonzero(((p >= v.min(0) - 3 * SHARD) & (p <= v.max(0) + 3 * SHARD)).all(1))[0]
+            if len(k):
+                N, D = np.array([f[0] for f in b.faces]), np.array([f[1] for f in b.faces])
+                best[k] = np.minimum(best[k], (p[k] @ N.T - D).max(1))
+        return best
+    head, V, F = read_ply(ply)
+    P = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1)
+    c = P[F].mean(1)
+    g = out_of(c, ground)
+    shard = (g > 0) & (g < SHARD) & (out_of(c, rock) > SHARD)
+    write_ply(ply, head, V, F[~shard])
+    print("rock shards over the earth dropped:", shard.sum())
+    return int(shard.sum())
 
 
 LADDER = "sg_wood1/wood_ladder1b"
@@ -367,6 +482,118 @@ def ladder_niches(text, ply):
     V[:, 3], V[:, 5], V[:, 4] = Nq[:, 0], -Nq[:, 1], Nq[:, 2]
     write_ply(ply, head, V, F)
     return moved
+
+
+FRAME = "sg_wood1/wood_crate"
+FRAME_FADE = (3, 12)  # full within 3 units of a frame's box, fading out at 12
+FRAME_OUT = 12  # vertices further out of the rock are the fillet on other solids (kept within the foot's radius)
+
+
+def ladder_rails(world):
+    """spans of the brushes beside the upright ladders' rung brushes (the rails, 1.1's wood_wood15): frames too,
+    the rock swallowed the rail of mine3's ladder that stands a few units out of the slanted side wall"""
+    ladders = []
+    for b in world:
+        v = b.verts()
+        if LADDER in b.shaders and len(v) and np.ptp(v[:, 2]) >= 64 and np.ptp(v[:, :2], 0).min() <= 8:
+            ladders.append((v.min(0), v.max(0)))
+    rails = set()
+    for b in world:
+        v = b.verts()
+        if not len(v) or ROCK in b.shaders or LADDER in b.shaders or not set(b.shaders) - {"common/nodraw"}:
+            continue
+        if any((v.min(0) <= hi + 1).all() and (v.max(0) >= lo - 1).all() for lo, hi in ladders) and \
+                np.ptp(v[:, 2]) >= 64 and np.ptp(v[:, :2], 0).max() <= 8:
+            rails.add(b.span)
+    return rails
+
+
+def frames(text, ply):
+    """the rock model laid back onto the rock brushes around the wooden frames set against, into or a few units
+    off the rock (the mine's posts and lintels, of 1.1's wood_crate, and the ladders' rails): the model wraps the
+    union of the rock and the solids around it and is pushed out, so it hung over the lintel at mine1's tunnel
+    mouth and ate the frames' edges. Vertices within FRAME_FADE[0] of such a frame's box that lie more than half a
+    unit out of the rock go back to half a unit out (along the normal of the rock face they lie furthest out of),
+    fading to unchanged at FRAME_FADE[1]; not those sunk into the frame or more than FRAME_OUT out of the rock (the
+    fillet over the frames and other solids). What then still lies on a frame (within 2 units of its brush) and
+    more than 2 units out of the rock goes half a unit into the frame"""
+    import mapfile
+    world = mapfile.world_brushes(text)
+    slabs = {b.span for b in dirt_topped(text)[0]}
+    rock = [b for b in world if ROCK in b.shaders and b.span not in slabs and len(b.verts())]
+    box = np.array([np.r_[b.verts().min(0), b.verts().max(0)] for b in rock])
+    planes = [(np.array([n for n, _, _ in b.faces]), np.array([d for _, d, _ in b.faces])) for b in rock]
+
+    def out_of_rock(p, near):
+        """(how far each point lies out of the union of the rock brushes near, the face normal it lies out of)"""
+        best, nrm = np.full(len(p), np.inf), np.zeros((len(p), 3))
+        for i in near:
+            N, D = planes[i]
+            s = p @ N.T - D
+            j = s.argmax(1)
+            m = s[np.arange(len(p)), j]
+            k = m < best
+            best[k], nrm[k] = m[k], N[j[k]]
+        return best, nrm
+
+    head, V, F = read_ply(ply)
+    P = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1)
+    Nq = np.stack([V[:, 3], -V[:, 5], V[:, 4]], 1)
+    moved, n_frames, found = np.zeros(len(P), bool), 0, []
+    rails = ladder_rails(world)
+    for b in world:
+        v = b.verts()
+        if not len(v) or not (FRAME in b.shaders or b.span in rails):
+            continue
+        lo, hi = v.min(0), v.max(0)
+        reach = FRAME_FADE[1] + 40
+        near = np.nonzero((box[:, :3] <= hi + reach).all(1) & (box[:, 3:] >= lo - reach).all(1))[0]
+        if not len(near) or out_of_rock(v, near)[0].min() > FRAME_OUT:
+            continue  # not against the rock (some posts stand a few units off it: mine5's first frame)
+        N, D = np.array([f[0] for f in b.faces]), np.array([f[1] for f in b.faces])
+        found.append((lo, hi, N, D, near))
+        cand = np.nonzero(((P >= lo - FRAME_FADE[1]) & (P <= hi + FRAME_FADE[1])).all(1))[0]
+        dist = (P[cand] @ N.T - D).max(1)  # out of the frame's brush (some lintels are slanted)
+        w = np.zeros(len(P))
+        w[cand] = 1 - np.clip((dist - FRAME_FADE[0]) / (FRAME_FADE[1] - FRAME_FADE[0]), 0, 1)
+        sel = cand[(w[cand] > 0) & (dist > -0.25)]
+        sel = sel[out_of_rock(P[sel], near)[0] <= FRAME_OUT]
+        q = P[sel].copy()
+        n = Nq[sel].copy()
+        for _ in range(3):
+            s, nrm = out_of_rock(q, near)
+            k = s > 0.5
+            q[k] -= nrm[k] * (s[k] - 0.5)[:, None]
+            n[k] = nrm[k]
+        go = np.linalg.norm(q - P[sel], axis=1) > 0.01
+        sel, q, n, ws = sel[go], q[go], n[go], w[sel[go], None]
+        P[sel] += ws * (q - P[sel])
+        Nq[sel] = Nq[sel] * (1 - ws) + n * ws
+        Nq[sel] /= np.maximum(np.linalg.norm(Nq[sel], axis=1, keepdims=True), 1e-9)
+        moved[sel] = True
+        n_frames += len(sel) > 0
+    # what still lies on a frame and off the rock is the model's skin over the frame: into the frame with it
+    # (taking its triangles out bared the void behind the hidden rock brushes between a lintel's top and the
+    # ceiling)
+    skin = np.zeros(len(P), bool)
+    for lo, hi, N, D, near in found:
+        k = np.nonzero(((P >= lo - 2) & (P <= hi + 2)).all(1))[0]
+        k = k[((P[k] @ N.T - D).max(1) < 2) & ~moved[k]]
+        k = k[out_of_rock(P[k], near)[0] > 2]
+        for _ in range(3):
+            s = P[k] @ N.T - D
+            j = s.argmax(1)
+            m = s[np.arange(len(k)), j]
+            go = m > -0.5
+            P[k[go]] -= N[j[go]] * (m[go] + 0.5)[:, None]
+        skin[k] = True
+    V = V.copy()
+    V[:, 0], V[:, 2], V[:, 1] = P[:, 0], -P[:, 1], P[:, 2]
+    V[:, 3], V[:, 5], V[:, 4] = Nq[:, 0], -Nq[:, 1], Nq[:, 2]
+    write_ply(ply, head, V, F)
+    print(f"frames against the rock: {n_frames}, rock vertices laid back: {moved.sum()}, into the frames: "
+          f"{skin.sum()}")
+    return int(moved.sum())
 
 
 def lamp_boxes(text):
@@ -456,6 +683,8 @@ def models(work):
                                  bsp=str(bsp)))
     clear_rock(text, out / "cliffs.ply")
     ladder_niches(text, out / "cliffs.ply")
+    frames(text, out / "cliffs.ply")
+    trim_shards(text, out / "cliffs.ply")
     blender(work, "ground", dict(GROUND_CFG, map=str(src), out=str(out), paks=PAKS))
     base = work / f"{NAME}_base.map"
     base.write_text(base_edit(src.read_text(), work))
@@ -493,6 +722,10 @@ def edit(text, work):
     hidden = {s: C.hide(brushes[s].text, {x for x in brushes[s].shaders if not x.startswith("common/")})
               for s in spans}
     text = C.replace_brushes(text, [], hidden)
+    windows = window_lights(text)
+    assert len(windows) == COUNTS["windows"], len(windows)
+    at = text.rindex("}", 0, text.index("// entity 1"))
+    text = text[:at] + "".join(windows) + text[at:]
     if MINLIGHT:
         old = '"_minLight" "13"'
         assert old in text
@@ -505,7 +738,7 @@ def edit(text, work):
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS)
-    (scripts / f"aa_{NAME}_glass.shader").write_text(GLASS_COMPILE)
+    (scripts / f"aa_{NAME}_glass.shader").write_text(GLASS_COMPILE + window_shaders(True))
     (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n" + ("" if s in opaque else "\tsurfaceparm trans\n") + "}\n"
@@ -527,6 +760,10 @@ def edit(text, work):
 
 
 def package(work, out):
-    """the game shaders go into the package with the map"""
+    """the game shaders go into the package with the map; the packaged deluxe maps get the patches' luxels mended
+    too (build.py's deluxefix run leaves patches out; 542 luxels of dm_mine's patches held no direction, which
+    Daemon draws black: du_highnoon's cellar vaults)"""
+    import deluxefix
     (out / "scripts").mkdir(exist_ok=True)
     (out / "scripts" / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS)
+    print("patch luxels mended:", deluxefix.fix(out / f"maps/{NAME}.bsp", out / f"maps/{NAME}", patches=True))
