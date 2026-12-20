@@ -104,8 +104,13 @@ BUILDINGS = {
 LOST = {"drop": [], "remap": {}, "full_names": True}
 
 
+# the second image tinted to the first's mean colour: grass_mc1 is bluer than grass_mc3 (mean 92 75 61 against
+# 74 69 40) and went lilac under the blue moonlight, while 1.1's ground (grass_mc3 only) is a grey brown
+SECOND_TINT = "0.81 0.92 0.65"
+
+
 def ground_shader(new, base, second):
-    """1.1's grass with a second image of its set blended in by the vertex alpha"""
+    """1.1's grass with a second image of its set blended in by the vertex alpha, tinted to the first's colour"""
     return f"""
 {new}
 {{
@@ -119,6 +124,7 @@ def ground_shader(new, base, second):
 		diffuseMap textures/{second}
 		tcMod transform 1 0 0 1 0.37 0.61
 		blendFunc blend
+		rgbGen const ( {SECOND_TINT} )
 		alphaGen vertex
 	}}
 }}
@@ -183,6 +189,12 @@ LIGHTS = {(-413, 535, 210): 30.6, (-293, 514, 225): 45.1, (-238, 626, 73): 30.1,
           (1274, 773, 50): 4.7, (1274, 1015, 50): 4.3, (1308, 287, 55): 13.3, (1308, 413, 55): 12,
           (1669, 306, -84): 11.5, (1669, 401, -84): 11.7, (1868, 232, -84): 21.2, (1868, 475, -84): 22.8,
           (2005, 142, -88): 21.6, (2049, 448, -84): 20.4, (2050, 259, -84): 19.5}
+# 1.1's church and its tower are lit inside by a grey light over all of them (the church's lightmaps: 16.6 on the
+# mean, 7.7 above the floor in the view down the nave, where its candles give 1; the tower's 12..17 above the floor
+# up to its belfry) from no source in its map or shaders (cause unknown): white point lights {origin: strength}
+# along the nave's middle and up the tower's, the nave's from three relights (~/tmp/sgmaps/ghosttown/lt/C16, C25:
+# the excess in the view scales with them), the tower's from the nave's light per distance
+CHURCH_FILL = {**{(1177, y, 150): 12 for y in (650, 735, 820, 905, 990)}, (875, 985, 110): 7, (875, 985, 230): 7}
 LIGHT_COMPILE = """textures/sg_sfx/lightyellow_bright
 {
 	qer_editorimage textures/sg_sfx/lightyellow.tga
@@ -402,6 +414,8 @@ def edit(text, work):
     sources = {c for _, c in light_sources(src)}
     assert sources <= set(LIGHTS), sorted(sources - set(LIGHTS))
     ents += light_entities(src, work / f"orig/{NAME}.bsp", LIGHTS)
+    ents += [{"classname": "light", "origin": "%g %g %g" % p, "light": f"{v:g}", "_color": "1 1 1"}
+             for p, v in CHURCH_FILL.items()]
     assert '"_minLight"' not in text[:3000]
     text = text.replace('"classname" "worldspawn"', f'"classname" "worldspawn"\n"_minLight" "{MINLIGHT}"', 1)
     for e in ents:
