@@ -51,8 +51,11 @@ CLIFFS_CFG = {
 }
 
 # the ground: name -> (1.1 shaders, game shader, base image, second image). 1.1's ground shaders double their
-# lightmap (q3map_lightmapBrightness 2) and get a 1024 lightmap page; the copies keep both, so the sand is lit
-# as 1.1 lit it
+# lightmap (q3map_lightmapBrightness 2) and get a 1024 lightmap page. Copies with the doubling drew the sand at
+# 1.53 to 1.82 times 1.1's brightness at every lightmap level, shade and sun alike, sunlit sand near white (8636
+# ground pixels of three 1.1|Daemon pairs, ~/tmp/sgmaps/rockinv/durfit.py). 1.25 left shaded sand at 0.93 of 1.1
+# (review camera d12): 1.35 = 2 / 1.53 x 1.03 keeps the darkest level at least 1.1's, the sunlit at most ~1.2
+GROUND_BRIGHTNESS = 1.35
 GROUND = {
     "sand": (["sg_hrl/sand_ground1_hrl", "sg_hrl/sand_ground1_phong_hrl"], "sg_sand/sgmaps_durango_sand",
              "sg_sand/sand_ground1", "sg_sand/sand_ground1d"),
@@ -158,7 +161,7 @@ textures/{new}
 	qer_editorimage textures/{base}.jpg
 	surfaceparm dust
 	q3map_lightmapSize 1024 1024
-	q3map_lightmapBrightness 2.0
+	q3map_lightmapBrightness {GROUND_BRIGHTNESS}
 	{{
 		diffuseMap textures/{base}
 	}}
