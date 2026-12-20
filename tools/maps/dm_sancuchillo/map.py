@@ -5,8 +5,9 @@ A Mexican village in a desert valley: plastered adobe houses with tiled roofs, w
 jail, a well, around lanes of cracked earth in the east and south, tunnels under them; in the west a rocky hill
 of orange rock (sg_stone/stone_rock4e) with a pit and dirt slopes, and a hut on it. The rock is about 180 flat
 brush slabs; they become one mesh pushed out by layered noise (cliffs.py), with 1.1's browner stone_rock4c in
-broad patches and a sloped foot into the dirt, cleared where it covered dirt tops, lined the sky or came through
-the houses' walls; the rock brushes stay as unseen solid collision. The ground is flat lanes and
+broad patches and a sloped foot into the dirt, cleared where it covered dirt tops or came through the houses'
+walls, run on into the sky and cut at its planes; the rock brushes stay as unseen solid collision. The ground is
+flat lanes and
 the hill's large facets of 1.1's cracked earth (sg_dirt/dirt_brown5); their tops become models on the old faces
 (ground.py) with normals averaged across the facets and the yellower dirt_brown4 blended in broad patches. All
 other opaque brushwork becomes bevelled models (buildings.py): raised crate frames, weathered plaster walls and
@@ -14,9 +15,10 @@ roofs (vertex alpha of buildings.py's `weather` cells); the windows and doors ar
 their own frames: no trim. The plaster patches (arches) take the weathering of the walls around them
 (br_santacruz's patch_weather). The cacti (patches), the windows and doors (func_breakable, func_door_rotating),
 the flares (func_flare), the bell (func_pendulum) and all other entities keep their brushes and keys; the
-tunnels' lamps light by light entities (FLARES), the patches cast no shadow (1.1 was lit without -patchshadows),
-and a compile-only sky shader gives the light 1.1's bluish shade (SKY_COMPILE). The original author stays
-credited in the map's message.
+lamps (globes, tunnel lamps) and three rooms' lost fill lights light by point lights calibrated against 1.1
+(LAMPS, FILLS; a spotlight for the half globe, SPOTS), the patches cast no shadow (1.1 was lit without
+-patchshadows), and a compile-only sky shader gives the light 1.1's bluish shade and strength (SKY_COMPILE). The
+original author stays credited in the map's message.
 
 Helpers shared with br_durango, br_elpaso and br_santacruz (maps of the same kind) are taken from their map.py.
 """
@@ -44,9 +46,10 @@ DG = recipe("br_durango")  # blender, hide, hide_faces, replace_brushes, box_hul
 SC = recipe("br_santacruz")  # patch_weather, patch_shader, ground_shader
 PAKS = DG.PAKS
 
-ROCK, DIRT = "sg_stone/stone_rock4e", "sg_dirt/dirt_brown5"
+ROCK, DIRT, SKY_SHADER = "sg_stone/stone_rock4e", "sg_dirt/dirt_brown5", "sg_sky/desertsky2"
+CRATE3 = "sg_wood1/wood_crate3"
 COUNTS = {"rock": 179, "dirt": 150, "weathered_patches": 36, "slabs": 8, "dirt_tops": 32, "patches": 547,
-          "flares": 15}
+          "flares": 15, "sky": 6}
 
 # the hill's rock: one mesh around the rock brushes (and the ground and houses they meet), pushed out by broad
 # bulges, strata and grain; near the ground and the houses, where players walk, at most low units off the
@@ -112,9 +115,16 @@ BUILDINGS = {
 # of 140. 1.1's shade is bluish (its ground in the shade 18.5 / 21.6 / 31.4 in red / green / blue, the sunlit
 # ground 60.9 / 59.4 / 69.9: the sun adds 40 to the sky's 24); with 1.1's values today's q3map2 lit the ground
 # 15 / 16 / 20 in the shade and 78 / 74 / 78 in the sun (the sun adding 60 to 17: peach plaster and dirt where
-# 1.1's are lilac-grey); less sun and more sky give 1.1's ratio and colour (~/tmp/sgmaps/sancuchillo/suncolour.py)
-SUN = 60
-SKY = 230
+# 1.1's are lilac-grey); less sun and more sky give 1.1's ratio and colour (~/tmp/sgmaps/sancuchillo/suncolour.py).
+# The strengths by what a player sees: rays from 297 outdoor eye points hit the same surfaces in both bsps
+# (~/tmp/sgmaps/sancuchillo/vprobe.py, 14,898 rays), median relight / 1.1 per facing in sun and in shade. Sun 60
+# and sky 230 lit every facing 1.1-1.35 times 1.1 (shaded S and W walls 1.33, sunlit ground 1.26): too much light
+# all over, nearly all of it the sky's (without bounce 1.20-1.23: the bounce adds little); sun 62 and sky 171 give
+# 0.99-1.05 on every facing in sun and shade with the colour kept (sunlit ground 1 : 1.00 : 1.18 against 1.1's
+# 1 : 0.98 : 1.15). The light check's up facing reads low (0.77) by the dirt under the hill's rock model, which
+# lies in its shadow and counts as ground; its vertical facings are most of the rock's
+SUN = 62
+SKY = 171
 SKY_COMPILE = f"""textures/sg_sky/desertsky2
 {{
 	qer_editorimage env/desert_ft.tga
@@ -218,8 +228,52 @@ def wedges(world):
     return out
 
 
+# fins: cliffs.py's field of a brush is its largest plane distance, which for a thin wedge (a sloped face meeting
+# another nearly flat) stays under the iso level far past the brush, and the mesh grew a plate of rock there (out
+# of the canyon's north wall at (-1755 506 240), 50 units in front of it). Rock brushes whose field reaches past
+# their box get caulk sides and bevels at their box (capped(): no change to their shape) in the cliffs.py input
+FINS = 8
+
+
+def fins(world):
+    """the rock brushes whose plane field stays under cliffs.py's iso level more than a voxel outside their box"""
+    import numpy as np
+    out = []
+    iso, step = CLIFFS_CFG["iso"], CLIFFS_CFG["voxel"]
+    for b in world:
+        if ROCK not in b.shaders or not len(b.verts()):
+            continue
+        N, D = np.array([f[0] for f in b.faces]), np.array([f[1] for f in b.faces])
+        lo, hi = b.verts().min(0), b.verts().max(0)
+        g = [np.arange(a - 30, z + 31, step / 2) for a, z in zip(lo, hi)]
+        P = np.stack(np.meshgrid(*g, indexing="ij"), -1).reshape(-1, 3)
+        P = P[((P < lo - step) | (P > hi + step)).any(1)]
+        if ((P @ N.T - D).max(1) < iso).any():
+            out.append(b)
+    return out
+
+
+def capped(b):
+    """the brush's text with caulk sides round its corners seen from above (walled()) and caulk bevels at its box
+    (as q3map2's axial bevels: a sharp corner's planes alone leave the field low past its tip)"""
+    import numpy as np
+    lo, hi = b.verts().min(0), b.verts().max(0)
+    caps = []
+    for k in range(3):
+        u, w = np.eye(3)[(k + 1) % 3] * 64, np.eye(3)[(k + 2) % 3] * 64
+        for z, a, c in ((hi[k], w, u), (lo[k], u, w)):  # (the normal out of the box: +axis at hi, -axis at lo)
+            p = np.eye(3)[k] * z
+            caps.append("\t\t" + " ".join("( " + " ".join(f"{x:.3f}" for x in q) + " )" for q in (p, p + a, p + c))
+                        + " common/caulk 0 0 0 0.25 0.25 134217728 0 0")
+    text = walled(b)
+    at = text.rindex("\n\t}")
+    return text[:at] + "\n" + "\n".join(caps) + text[at:]
+
+
 def cliffs_map(text, work):
-    """the decompiled map for cliffs.py with the slabs' rock faces as dirt and the wedges walled"""
+    """the decompiled map for cliffs.py with the slabs' rock faces as dirt, the wedges walled, the fins capped and
+    the sky's brushes not solid (common/skip: the mesh runs on into the sky and clip_sky cuts it at the sky's
+    planes)"""
     import mapfile
     world = mapfile.world_brushes(text)
     thin = slabs(world)
@@ -227,8 +281,15 @@ def cliffs_map(text, work):
     wedge = wedges(world)
     print("wedges walled:", [b.verts().min(0).round().tolist() for b in wedge])
     assert len(wedge) == WEDGES, len(wedge)
+    sky = {b.span: b.text.replace(f" {SKY_SHADER} ", " common/skip ").replace(" common/caulk ", " common/skip ")
+           for b in world if SKY_SHADER in b.shaders}
+    assert len(sky) == COUNTS["sky"], len(sky)
+    fin = [b for b in fins(world) if b.span not in thin]
+    print("rock brushes capped:", [b.verts().min(0).round().tolist() for b in fin])
+    assert len(fin) == FINS, len(fin)
     text = DG.replace_brushes(text, [], {**{b.span: b.text.replace(f" {ROCK} ", f" {DIRT} ") for b in world
-                                            if b.span in thin}, **{b.span: walled(b) for b in wedge}})
+                                            if b.span in thin}, **{b.span: walled(b) for b in wedge}, **sky,
+                                         **{b.span: capped(b) for b in fin}})
     path = work / f"{NAME}_cliffs.map"
     path.write_text(text)
     return path
@@ -236,16 +297,18 @@ def cliffs_map(text, work):
 
 # dirt on rock: hill brushes with rock sides have 32 dirt tops, and cliffs.py's mesh, which wraps a rock brush
 # whole, laid rock over the tops (orange rock where 1.1 shows the dirt); the rock facing up over such a top (up to
-# TOP_CLEAR units over it) goes, and the ground model shows (br_comanchecanyon's clear_rock)
+# TOP_CLEAR units over it) goes, and the ground model shows (br_comanchecanyon's clear_rock). Higher, up to
+# RIM_CLEAR units, the mesh's push left shelves of rock standing over the hill's dirt (the hill by the canyon);
+# their corners sink SINK units under the top instead (dm_mine's sinking): dropping them could open the rock of a
+# taller brush beside the top
 TOP_CLEAR = 14
-# the sky: rock brushes reach up to the sky's lid (576), and the mesh lined the lid's underside with flat shelves
-# of rock hanging against the sky; in the top SKY_CLEAR units the rock facing down or up goes (br_comanchecanyon's)
-SKY_CLEAR = 12
+RIM_CLEAR = 26
+SINK = 2
 
 
 def clear_tops(text, ply):
-    """drops the rock model's triangles facing up over a seen dirt top of a rock brush, and those facing up or down
-    under the sky's lid"""
+    """drops the rock model's triangles facing up over a seen dirt top of a rock brush, and sinks those higher
+    over it under it"""
     import numpy as np
     from matplotlib.path import Path as Outline
     import mapfile
@@ -261,10 +324,9 @@ def clear_tops(text, ply):
     c = V[F].mean(1)
     n = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])
     up = n[:, 2] / np.maximum(np.linalg.norm(n, axis=1), 1e-9)
-    lid = max(b.verts()[:, 2].min() for b in world if any("sky" in s for s in b.shaders))
-    top = (V[F, 2].min(1) > lid - SKY_CLEAR) & ((up < -0.3) | (up > 0.3))
-    print(f"rock triangles dropped under the sky's lid at {lid:g}: {top.sum()}")
+    top = np.zeros(len(F), bool)
     tops = 0
+    sunk = set()
     for b in world:
         if ROCK not in b.shaders or b.span in thin:
             continue
@@ -274,13 +336,81 @@ def clear_tops(text, ply):
             poly = np.array(mapfile.face_polygon(b, i))
             if len(poly) < 3:
                 continue
-            h = c @ np.array(fn) - d
-            top |= Outline(poly[:, :2]).contains_points(c[:, :2]) & (h > -2) & (h < TOP_CLEAR) & (up > 0.3)
+            fn = np.array(fn)
+            h = c @ fn - d
+            inside = Outline(poly[:, :2]).contains_points(c[:, :2]) & (h > -2) & (up > 0.3)
+            top |= inside & (h < TOP_CLEAR)
+            # the shelves' corners within RIM_CLEAR over the top, and every copy of such a corner (the model's
+            # charts split its vertices: a copy left behind opens a slit)
+            ids = np.unique(F[inside & (h >= TOP_CLEAR) & (h < RIM_CLEAR)])
+            ids = ids[(V[ids] @ fn - d < RIM_CLEAR) & (V[ids] @ fn - d > -SINK)]
+            if len(ids):
+                where = {tuple(q) for q in np.round(V[ids], 3)}
+                box = ((V >= V[ids].min(0) - 0.01) & (V <= V[ids].max(0) + 0.01)).all(1)
+                ids = [k for k in np.nonzero(box)[0] if tuple(np.round(V[k], 3)) in where]
+                V[ids, 2] -= (V[ids] @ fn - d + SINK) / fn[2]
+                sunk |= set(ids)
             tops += 1
+    rows = lines[:nv]
+    for k in sunk:  # (the file's y is Quake's z)
+        x = rows[k].split()
+        rows[k] = " ".join(x[:1] + [f"{V[k, 2]:.3f}"] + x[2:])
     ply.write_text(head.replace(f"element face {len(F)}", f"element face {int((~top).sum())}") + "end_header\n" +
-                   "\n".join(lines[:nv] + [f for f, x in zip(faces, top) if not x]) + "\n")
-    print(f"rock triangles dropped: {top.sum()} under the sky's lid and over {tops} dirt tops of rock brushes")
+                   "\n".join(rows + [f for f, x in zip(faces, top) if not x]) + "\n")
+    print(f"rock triangles dropped: {top.sum()} over {tops} dirt tops of rock brushes, corners sunk: {len(sunk)}")
     return tops
+
+
+# the sky: rock brushes reach up to the sky's lid (576) and the walls; with the sky solid the mesh lined the lid's
+# underside with flat shelves of rock, and dropping them left a saw of decimated ends along the rock's tops against
+# the sky. With the sky not solid (cliffs_map) the mesh runs on into it and is cut exactly at the sky's planes
+# (dm_mine's clip_ply): the rock runs into the sky as in 1.1
+def clip_sky(text, ply):
+    """cuts the rock model (PLY: x y z nx ny nz s t r g b a, y up) to the map side of the sky's lid and walls:
+    triangles across a plane are split, every property interpolated; the number of triangles cut"""
+    import re
+    import numpy as np
+    import mapfile
+    # (the map side of each sky face: outside its brush; the lid and the walls, not the small brush in the east
+    # wall)
+    planes = [(-np.array(n), -d) for b in mapfile.world_brushes(text) if SKY_SHADER in b.shaders
+              for i, (n, d, sh) in enumerate(b.faces)
+              if sh == SKY_SHADER and np.ptp(mapfile.face_polygon(b, i), axis=0).max() > 1000]
+    assert len(planes) == 5, planes
+    head, body = ply.read_text().split("end_header\n", 1)
+    nv = int(head.split("element vertex ")[1].split()[0])
+    lines = [l for l in body.split("\n") if l.strip()]
+    V = [np.array([float(x) for x in l.split()]) for l in lines[:nv]]
+    out = [[int(x) for x in l.split()[1:4]] for l in lines[nv:]]
+    cut = 0
+    for n, d in planes:
+        n = np.array([n[0], n[2], -n[1]], float)  # to the file's y up
+        new = []
+        for tri in out:
+            s = [V[i][:3] @ n - d for i in tri]
+            if max(s) <= 0:
+                new.append(tri)
+                continue
+            cut += 1
+            if min(s) > 0:
+                continue
+            poly = []
+            for k in range(3):
+                i, j = tri[k], tri[(k + 1) % 3]
+                if s[k] <= 0:
+                    poly.append(i)
+                if (s[k] <= 0) != (s[(k + 1) % 3] <= 0):
+                    v = V[i] + s[k] / (s[k] - s[(k + 1) % 3]) * (V[j] - V[i])
+                    v[3:6] /= max(np.linalg.norm(v[3:6]), 1e-9)
+                    V.append(v)
+                    poly.append(len(V) - 1)
+            new += [[poly[0], poly[k], poly[k + 1]] for k in range(1, len(poly) - 1)]
+        out = new
+    head = re.sub(r"element vertex \d+", f"element vertex {len(V)}", head)
+    head = re.sub(r"element face \d+", f"element face {len(out)}", head)
+    rows = [" ".join(f"{x:.4f}" for x in v[:8]) + " " + " ".join(str(int(round(x))) for x in v[8:]) for v in V]
+    ply.write_text(head + "end_header\n" + "\n".join(rows + [f"3 {a} {b} {c}" for a, b, c in out]) + "\n")
+    return cut
 
 
 # rock through walls: houses stand up to 8 units off the rock, and the mesh, pushed out from the brushes and
@@ -289,6 +419,7 @@ def clear_tops(text, ply):
 # through another solid before it reaches a rock brush
 WALL_DEPTH = 40
 WALL_GAP = 3
+SEAM = 5.5
 
 
 def clear_walls(text, ply):
@@ -326,6 +457,17 @@ def clear_walls(text, ply):
             first[sel] = np.minimum(first[sel], hit)
     # (not the fillets on the walls: they lie on them, sunk a unit in, and close the seam to the rock)
     drop = (first_wall < first_rock) & (first_wall >= WALL_GAP)
+    # (nor, in the tunnels under the village, the rock over the seam where the tunnel's lining meets the rock: the
+    # rock right behind the wall and its brush within SEAM units; it covers the rock brushes' own faces, and
+    # dropping it opened holes from the tunnels into the void behind)
+    near = np.full(len(F), np.inf)
+    for N, D, v in rock:
+        sel = np.nonzero((c > v.min(0) - SEAM).all(1) & (c < v.max(0) + SEAM).all(1) & drop)[0]
+        if len(sel):
+            near[sel] = np.minimum(near[sel], np.maximum((c[sel] @ N.T - D).max(1), 0))
+    seam = drop & (c[:, 2] < 0) & (near < SEAM) & (first_rock <= first_wall + SEAM - 1)
+    print(f"rock triangles kept over the tunnels' seams: {seam.sum()}")
+    drop &= ~seam
     ply.write_text(head.replace(f"element face {len(F)}", f"element face {int((~drop).sum())}") + "end_header\n" +
                    "\n".join(lines[:nv] + [f for f, x in zip(faces, drop) if not x]) + "\n")
     print(f"rock triangles dropped behind walls: {drop.sum()}")
@@ -350,6 +492,12 @@ def base_edit(text):
                  if (sh == ROCK and b.span not in thin) or (n[2] > 0.05 and sh == DIRT)}
         if faces:
             hidden[b.span] = DG.hide_faces(b, faces)
+    # the woodshed by the west houses: its gabled east face (crate3) lies against a house wall and in a dark gap,
+    # and the crate boards (buildings.py) fill the face's bounding box, standing as a frame over the woodpile's
+    # roof; the plank of its other sides instead
+    shed = [b for b in world if {CRATE3, "sg_wood2/wood_woodpile1"} <= set(b.shaders)]
+    assert len(shed) == 1, len(shed)
+    hidden[shed[0].span] = hidden.get(shed[0].span, shed[0].text).replace(f" {CRATE3} ", " sg_wood2/wood_wood20 ")
     text = DG.replace_brushes(text, [], hidden)
     # the houses' brushes become unseen and trans (detail): a box of caulk around everything keeps the map
     # closed, flush with the outermost brushes (the sky box's walls)
@@ -368,6 +516,7 @@ def models(work):
     DG.blender(work, "cliffs", dict(CLIFFS_CFG, map=str(cliffs_map(src.read_text(), work)), out=str(out),
                                     paks=PAKS, bsp=str(bsp)))
     assert clear_tops(src.read_text(), out / "cliffs.ply") == COUNTS["dirt_tops"]
+    print("rock triangles cut at the sky:", clip_sky(src.read_text(), out / "cliffs.ply"))
     print("rock triangles behind walls dropped:", clear_walls(src.read_text(), out / "cliffs.ply"))
     DG.blender(work, "ground", dict(GROUND_CFG, map=str(src), out=str(out), paks=PAKS))
     base = work / f"{NAME}_base.map"
@@ -375,18 +524,44 @@ def models(work):
     DG.blender(work, "buildings", dict(BUILDINGS, map=str(base), out=str(out), paks=PAKS, fields=None))
 
 
-# the flares (func_flare: sg_sfx/lwhite globes in the houses, small lamps in the tunnels under the village): q3map2
-# lights nothing from a brush entity's faces any more. 1.1's lightmaps show the tunnel lamps (spots up to 245 on
-# the tunnel walls beside them), so each gets a point light at its centre, strength calibrated against 1.1 within
-# 96 units (~/tmp/sgmaps/sancuchillo/flarecheck.py); around the globes in the houses and the two lamps in the
-# east 1.1 shows no more light than the relight has without them (within 160 units 1.1 10-30, the relight without
-# lights 1.5-1.8 times that already): none there
-FLARE_COLOUR = "1 1 1"
-# {flare centre: strength (point light; 0: none)}
-FLARES = {(168, -852, 203): 0, (1332, -996, 106): 0, (1292, -996, 106): 0, (-1992, -1308, 129): 0,
-          (216, -1412, 203): 0, (-72, -1210, 112): 0, (16, -722, 120): 0, (264, -2, 128): 0,
-          (698, -1570, -35): 40, (146, -1602, -35): 35, (-414, -1402, -35): 50, (-774, -1306, -35): 160,
-          (-942, -1434, -35): 80, (-1070, -1058, -35): 75, (-1886, -906, -27): 139}
+# the lamps (func_flare: sg_sfx/lwhite globes in the houses, two small lamps in the east house, small lwhite boxes
+# in the tunnels under the village; surfacelight 10000). Today's q3map2 lights from the globes' patches in the
+# func_flares (the globes over the beds lit their rooms 5 times 1.1's), not from the lamps' brushes, and the three
+# globes with a part in the worldspawn twice: compile-only, lwhite gives no light (LIGHT_COMPILE) and every lamp
+# a point light at its centre in 1.1's lamp colour, the strength calibrated against 1.1's lightmaps by rays from it
+# (mean within 160 units, the tunnel lamps 96). The lightmaps' floor (minlight 10) hides weak lights and the 255
+# clamp the strong ones' near rays, so the mean does not follow the strength: iterated with full light runs
+# (~/tmp/sgmaps/sancuchillo/calib2.py: a run without these lights, then per run a ray-by-ray fit with the floor
+# and the clamp; globes 65: x1.31, 50: x1.20; tunnel lamps 81: x1.07-1.17, 72: x1.05-1.13); 0: 1.1 shows no light
+LAMP_COLOUR = "1 1 0.91"
+LAMPS = {(168, -852, 203): 34, (-1992, -1308, 129): 34, (216, -1412, 203): 34, (-72, -1210, 112): 43,
+         (16, -722, 120): 10, (264, -2, 128): 0, (1332, -996, 106): 4, (1292, -996, 106): 3,
+         (698, -1570, -35): 66, (146, -1602, -35): 59, (-414, -1402, -35): 63, (-774, -1306, -35): 71,
+         (-942, -1434, -35): 78, (-1070, -1058, -35): 71, (-1886, -906, -27): 145}
+# lost fill lights: 1.1's BSP keeps no light entities; rooms that 1.1's lightmaps show lit with no source there
+# (the room behind the arch by the well street, the crate room's window wall, the bedroom over the globe at
+# (16 -722 120)) at minlight in the relight. A point light each at the spot fitted to 1.1's luxels
+# (~/tmp/sgmaps/sancuchillo/luxels.py, lostlight.py), calibrated as the lamps (18/8/12: x0.61/0.41/0.10,
+# 28/28/35: x1.21/2.06/1.80). (The windows' glass_glass panes, q3map_surfacelight 600 in func_breakables, give no
+# light today either, but 1.1 shows none from them in the rooms behind: 1.1 / relight 1.3-24 / 2.2-25 by rays from
+# the rooms' middles)
+FILLS = {(472, -626, 64): 24, (190, -1320, 70): 15, (-72, -724, 224): 24}
+FILL_COLOUR = "1 1 1"
+# the globe at (-72 -1210 112) is half a shell on its west side: 1.1 lit only the wall behind it (x -120, peak 88
+# at (-120 -1230 110), 56 40 units out; ~/tmp/sgmaps/sancuchillo/lp.py grid old 0 1 -120 ...) and left the room
+# to its east dark (6.3 within 48 units), where a point light lit it (x4.8) but left the wall at minlight: a
+# spotlight at the wall instead, {lamp: (target, the cone's radius at the target)}; its LAMPS strength by the
+# wall's grid (18: peak 35, 61: 119, 43: 84 against 1.1's 88, 54 against 56 40 units out)
+SPOTS = {(-72, -1210, 112): ((-120, -1216, 104), 150)}
+LIGHT_COMPILE = """textures/sg_sfx/lwhite
+{
+	surfaceparm nomarks
+	surfaceparm nolightmap
+	{
+		map textures/sg_sfx/lwhite.tga
+	}
+}
+"""
 
 
 def flares(text):
@@ -429,6 +604,7 @@ def edit(text, work):
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "sgmaps_sancuchillo.shader").write_text(GAME_SHADERS)
     (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
+    (scripts / f"aa_{NAME}_light.shader").write_text(LIGHT_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n" + ("" if s in opaque else "\tsurfaceparm trans\n") + "}\n"
         for s in hid))
@@ -439,11 +615,20 @@ def edit(text, work):
     ents += [dict(lit, model=f"{path}/{m['model']}", _remap=f"*;textures/{m['shader']}") for m in bld["models"]]
     fl = flares(text)
     assert len(fl) == COUNTS["flares"], len(fl)
-    assert sorted(tuple(int(v) for v in c) for c, _ in fl) == sorted(FLARES), fl
-    for (x, y, z), _ in fl:
-        if FLARES[(int(x), int(y), int(z))]:
-            ents.append({"classname": "light", "origin": f"{x:g} {y:g} {z:g}",
-                         "light": str(FLARES[(int(x), int(y), int(z))]), "_color": FLARE_COLOUR})
+    assert sorted(tuple(int(v) for v in c) for c, _ in fl) == sorted(LAMPS), fl
+    lights = [(c, LAMPS[tuple(int(v) for v in c)], LAMP_COLOUR) for c, _ in fl]
+    lights += [(c, v, FILL_COLOUR) for c, v in FILLS.items()]
+    for c, v, col in lights:
+        if not v:
+            continue
+        key = tuple(int(x) for x in c)
+        at = " ".join(f"{x:g}" for x in c)
+        ents.append({"classname": "light", "origin": at, "light": str(v), "_color": col})
+        if key in SPOTS:  # a spotlight: aimed at an info_null, the cone's radius there
+            (target, radius), name = SPOTS[key], f"spot_{len(ents)}"
+            ents[-1].update(target=name, radius=str(radius))
+            at = " ".join(f"{x:g}" for x in target)
+            ents.append({"classname": "info_null", "origin": at, "targetname": name})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     # 1.1 was lit without -patchshadows: its cacti and arches cast no shadow (br_santacruz's)
@@ -451,6 +636,10 @@ def edit(text, work):
 
 
 def package(work, out):
-    """the game shaders go into the package with the map"""
+    """the game shaders go into the package with the map; the packaged deluxe maps get the patches' luxels mended
+    too (build.py's deluxefix run leaves patches out, and patches lit by _minlight alone render black: 2062
+    luxels here; du_highnoon's package())"""
+    import deluxefix
     (out / "scripts").mkdir(exist_ok=True)
     shutil.copy(work / "base/smokinguns/scripts/sgmaps_sancuchillo.shader", out / "scripts")
+    print("patch luxels mended:", deluxefix.fix(out / f"maps/{NAME}.bsp", out / f"maps/{NAME}", patches=True))
