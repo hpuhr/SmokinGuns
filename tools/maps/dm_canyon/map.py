@@ -75,7 +75,10 @@ CLIFFS = {
              "tex": {"size": [512, 512], "tex": [0, 0, 0, 0.5, 0.5]},
              "blend": {"noise": [[700, 1.0], [260, 0.6], [90, 0.25]], "bias": 0.4, "softness": 0.35},
              "tris": 100000,
-             "foot": {"shaders": [DIRT], "radius": 40, "sink": 7}},
+             "foot": {"shaders": [DIRT], "radius": 40, "sink": 7},
+             # box bevels on the other solids' push field: without them the wedge bboxes left thin rock sheets
+             # standing over the alley's ground at (1113, -956, -192), narrowing it (1.1 has none)
+             "bevel": True},
     "cave": {"shaders": [CAVE], "model": "textures/sg_stone/sgmaps_canyon_cave", "image": CAVE,
              "second": CAVE, "shift": "0.43 0.29",
              "voxel": 4, "iso": 1.5, "keep": 6,
