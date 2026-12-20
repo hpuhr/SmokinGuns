@@ -86,6 +86,26 @@ SKY_SUN = 60
 # the floor of the light: 1.1's lightmaps never fall below 3 (its worldspawn's "ambient" "3"); the relight's went
 # down to 1-2 in nooks (0.5% of the luxels; ~/tmp/sgmaps/floor/floorstat.py). A _minlight of 1.1's floor (both maps)
 MINLIGHT = 3
+# compile-only (loaded before the pk3's shaders, never packaged): the coaches' lamps (sg_sfx/train_ywhite, 10000)
+# lit the walls near them at 0.74-0.81 of 1.1's light (128-unit cells; ~/tmp/sgmaps/floor/halo.py). 15000: those
+# cells 0.94-0.98, a few up to 1.3, facings 0.89-1.01 (both maps); the floors under them stay 0.56-0.75 (open)
+LIGHT_COMPILE = """textures/sg_sfx/train_ywhite
+{
+	qer_editorimage textures/sg_sfx/train_ywhite.tga
+	q3map_lightimage textures/sg_sfx/train_ywhite.tga
+	light 1
+	surfaceparm nomarks
+	surfaceparm nolightmap
+      //q3map_backSplash -1 0
+      //q3map_lightsubdivide 128
+	q3map_surfacelight 15000
+
+	{
+		map textures/sg_sfx/train_ywhite.tga
+		blendFunc GL_ONE GL_ONE
+	}
+}
+"""
 SKY_COMPILE = f"""textures/{SKY}
 {{
 	skyparms env/rock 256 -
@@ -498,6 +518,7 @@ def edit(text, work):
     (scripts / "sgmaps_train.shader").write_text(GAME_SHADERS)
     (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
     (scripts / f"aa_{NAME}_rails.shader").write_text(RAILS_COMPILE)
+    (scripts / f"aa_{NAME}_light.shader").write_text(LIGHT_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n}}\n" for s in used))
     path = f"models/sgmaps/{NAME}"
