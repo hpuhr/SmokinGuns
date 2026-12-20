@@ -44,8 +44,9 @@ MINLIGHT = 7
 # compile-only (loaded before the pk3's shaders, never packaged): the warehouse's and its cellar's hanging lamps
 # (patches of sg_sfx/ywhite, surface light 10000) lit their pools at 0.78 of 1.1's light above the floor (cellar
 # under the lamps 20-22 against 26-28; 128-unit cells of the warehouse 0.78-0.81, ~/tmp/sgmaps/floor/grid.py):
-# 13000 brings them to 0.92-1.02. (br_lake's lamps are sg_sfx/ywhite2: its dark cells there are fewer, left as
-# they are; this copy is unused there)
+# 13000 brings them to 0.92-1.02. br_lake's lamps are sg_sfx/ywhite2 (10000 too): at 13000 the cells they lift
+# go from 0.86 to 1.10 of 1.1's (median of 37 cells, none above 1.3; ~/tmp/sgmaps/floor/halo.py). Each map
+# uses one of the two
 LAMP_COMPILE = """textures/sg_sfx/ywhite
 {
 	qer_editorimage textures/sg_sfx/ywhite.tga
@@ -53,6 +54,21 @@ LAMP_COMPILE = """textures/sg_sfx/ywhite
 	surfaceparm nomarks
 	surfaceparm nolightmap
 	q3map_surfacelight 13000
+	{
+		map textures/sg_sfx/ywhite.tga
+		blendFunc GL_ONE GL_ONE
+	}
+}
+textures/sg_sfx/ywhite2
+{
+	qer_editorimage textures/sg_sfx/ywhite.tga
+	q3map_lightimage textures/sg_sfx/ywhite.tga
+	light 1
+	surfaceparm nomarks
+	surfaceparm nolightmap
+    q3map_backSplash 0 0
+	q3map_surfacelight 13000
+
 	{
 		map textures/sg_sfx/ywhite.tga
 		blendFunc GL_ONE GL_ONE
