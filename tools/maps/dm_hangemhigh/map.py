@@ -120,6 +120,45 @@ textures/{new}
 """
 
 
+# compile-only (loaded before the pk3's shaders, never packaged): 1.1's window glass (sg_glass/glass_glass, 600)
+# and the hanging lamps (sg_sfx/train_ywhite, 10000) lit the rooms at 0.63-0.75 of 1.1's light above the floor
+# around them (~/tmp/sgmaps/floor/winprobe.py; today's q3map2 gives area lights less). 1140 and 14000: the cells
+# they lift come to a median 1.14 of 1.1's (halo.py; a few cells 1.3-1.5). The window copy sgmaps_hh_glass stays
+# at 300: raised as well, the lifted walls reached 1.21 of 1.1's and 17 cells over 1.3 (br_hangemhigh)
+LIGHT_COMPILE = """textures/sg_glass/glass_glass
+{
+ 	qer_editorimage textures/sg_glass/glass_glasstex.tga
+	qer_trans 0.7 
+
+	surfaceparm nolightmap
+	surfaceparm trans
+
+	q3map_surfacelight 1140
+
+	{
+	map textures/effects/sg_tinfx.tga
+	tcGen environment
+	blendfunc GL_ONE GL_ONE
+	}
+}
+textures/sg_sfx/train_ywhite
+{
+	qer_editorimage textures/sg_sfx/train_ywhite.tga
+	q3map_lightimage textures/sg_sfx/train_ywhite.tga
+	light 1
+	surfaceparm nomarks
+	surfaceparm nolightmap
+      //q3map_backSplash -1 0
+      //q3map_lightsubdivide 128
+	q3map_surfacelight 14000
+
+	{
+		map textures/sg_sfx/train_ywhite.tga
+		blendFunc GL_ONE GL_ONE
+	}
+}
+"""
+
 GAME_SHADERS = f"""// tools/maps/dm_hangemhigh/map.py: shaders of the rebuilt dm_hangemhigh and br_hangemhigh
 {GROUND}
 {{
@@ -368,6 +407,7 @@ def edit(text, work):
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / "sgmaps_hangemhigh.shader").write_text(GAME_SHADERS)
+    (scripts / "aa_hangemhigh_light.shader").write_text(LIGHT_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n\tsurfaceparm trans\n}}\n" for s in used))
     path = f"models/sgmaps/{NAME}"
