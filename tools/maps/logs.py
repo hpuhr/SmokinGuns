@@ -35,12 +35,14 @@ from buildings import Shaders, Occluders, seen_faces, cut_coplanar, clip_half_3d
 
 
 def profile(u, rows, height, depth, seam):
-    """offset out of the wall at tile coordinate u (0..1 from the image's top)"""
+    """offset out of the wall at tile coordinate u (0..1 from the image's top); a row may run on over the
+    image's bottom edge (t1 > 1: a log the image paints half at the bottom, half at the top)"""
     u = u % 1.0
     for t0, t1 in rows:
-        if t0 - 1e-6 <= u <= t1 + 1e-6:
-            x = np.clip((u - t0) / (t1 - t0), 0, 1)
-            return seam + depth * (t1 - t0) * height * np.sqrt(max(0.0, 1 - (2 * x - 1) ** 2))
+        for v in (u, u + 1.0):
+            if t0 - 1e-6 <= v <= t1 + 1e-6:
+                x = np.clip((v - t0) / (t1 - t0), 0, 1)
+                return seam + depth * (t1 - t0) * height * np.sqrt(max(0.0, 1 - (2 * x - 1) ** 2))
     return seam
 
 
