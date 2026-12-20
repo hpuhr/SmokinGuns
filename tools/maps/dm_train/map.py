@@ -83,6 +83,9 @@ GAME_SHADERS = "// tools/maps/dm_train/map.py: shaders of the rebuilt dm_train a
 # shader (WORK/base/smokinguns/scripts, never shipped) with 1.1's strength
 SKY = "sg_sky/rocksky2"
 SKY_SUN = 60
+# the floor of the light: 1.1's lightmaps never fall below 3 (its worldspawn's "ambient" "3"); the relight's went
+# down to 1-2 in nooks (0.5% of the luxels; ~/tmp/sgmaps/floor/floorstat.py). A _minlight of 1.1's floor (both maps)
+MINLIGHT = 3
 SKY_COMPILE = f"""textures/{SKY}
 {{
 	skyparms env/rock 256 -
@@ -518,7 +521,9 @@ def edit(text, work):
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     old = f'"message" "{OLD_MESSAGE}"'
     assert old in text
-    return text.replace(old, f'"message" "{MESSAGE}"', 1)
+    text = text.replace(old, f'"message" "{MESSAGE}"', 1)
+    assert "minlight" not in text.split("// brush 0", 1)[0].lower()
+    return text.replace('"classname" "worldspawn"', f'"classname" "worldspawn"\n\t"_minlight" "{MINLIGHT}"', 1)
 
 
 def package(work, out):
