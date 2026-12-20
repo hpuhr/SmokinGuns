@@ -260,6 +260,33 @@ LAMPS = {(336, 708, 136): 21, (-220, 912, 136): 19, (-220, 744, 136): 21, (-1120
          (-800, -216, 96): 12, (-1172, 132, 41): 9, (-900, 208, 41): 8, (832, -392, 173): 31,
          (804, -16, 169): 28, (836, 112, 169): 27, (476, -48, 256): 17, (548, -320, 120): 19,
          (764, -80, 112): 23, (404, -72, 112): 24, (-418, 662, 230): 0, (262, -346, 22): 73}
+# fill lights: nothing may be darker than 1.1 at the same spot (players must stay visible). After the relight the
+# houses' ceilings, upper floors and the rooms away from the lamps were at 0.3-0.7 of 1.1's lightmaps (light check
+# above the floor: down x0.30; render tiles of the ceilings 0.13-0.96 of 1.1). 1.1 lit them with light that its
+# lamps and windows do not explain here (cause unknown). Point lights fitted per house to 1.1's lightmaps by
+# ~/tmp/sgmaps/bright/fill.py (non-negative least squares over points on 1.1's lit surfaces against an
+# inverse-square point light, overshoot on points already as bright as 1.1 weighted x3; the lift per unit
+# calibrated by one relight), in the colour of the shortfall per house. {colour: {origin: strength}}
+FILLS = {
+    "1.00 0.97 0.98": {  # north house
+        (-376, 866, 224): 26, (200, 802, 224): 21.2, (8, 930, 224): 25.7, (-184, 802, 224): 25.3,
+        (392, 930, 96): 24.9, (72, 994, 96): 23.9, (264, 802, 224): 17.5, (-184, 994, 224): 20.1,
+        (-184, 930, 224): 14.8, (8, 674, 224): 11.6, (-248, 866, 96): 14.8, (-248, 994, 224): 12.4,
+        (392, 930, 224): 13.5, (-376, 802, 224): 12.1, (-312, 674, 224): 8.8, (136, 994, 96): 7.7,
+        (392, 994, 96): 8, (-248, 866, 224): 9.3, (-56, 930, 224): 6.5, (8, 994, 224): 5},
+    "0.91 0.92 1.00": {  # saloon and east houses
+        (468, 156, 228): 64, (212, -356, 164): 32.5, (532, -420, 228): 34.9, (212, -356, 228): 33.6,
+        (468, 220, 164): 16, (404, 220, 36): 11.8, (468, -36, 228): 16.6, (404, 156, 36): 16.7,
+        (276, -292, 100): 15.1, (660, 156, 36): 23.9, (404, 156, 100): 12.6, (148, -36, 36): 17.1,
+        (148, -36, 228): 19.9, (916, 156, 36): 16.7, (276, -356, 100): 12.5, (788, -36, 100): 10.1,
+        (532, -356, 100): 11.1, (852, 156, 36): 14.3, (852, 156, 164): 14.3, (724, -100, 100): 10.2},
+    "1.00 0.88 0.97": {  # barn
+        (-1168, 140, 56): 13.8, (-784, -244, 56): 11, (-1296, 204, 248): 11.1, (-1104, -180, 56): 9.6,
+        (-1040, 12, 56): 8.6, (-1040, 204, 376): 6.7, (-848, 204, 56): 9.6, (-1296, 268, 248): 8.9,
+        (-784, 268, 248): 9.7, (-1040, 204, 504): 5.7, (-1360, 204, 248): 5.6, (-1040, 12, 120): 5.1,
+        (-720, 268, 312): 8.5, (-976, 204, 440): 10.7, (-1232, 140, 56): 4.2, (-1168, 76, 56): 5.8,
+        (-912, 140, 56): 3.8, (-1104, 76, 56): 3.5, (-720, 268, 248): 2.8, (-1104, 204, 440): 3},
+}
 
 # compile-only (loaded before the pk3's shaders, never packaged): 1.1's sky shader with the sun SUN instead of 90
 # and the sky's light SKY instead of 100, the sky light's colour from the sky's top image. With 1.1's values
@@ -464,6 +491,8 @@ def edit(text, work):
     assert all(min(np.abs(k - c).max() for c in LAMPS) <= 5 for k in chimneys)
     ents += [{"classname": "light", "origin": "%d %d %d" % (c[0], c[1], c[2] - LAMP_DROP), "light": str(w),
               "_color": LAMP_COLOUR} for c, w in LAMPS.items() if w]
+    ents += [{"classname": "light", "origin": "%d %d %d" % c, "light": f"{w:g}", "_color": col}
+             for col, lights in FILLS.items() for c, w in lights.items()]
     text, n = re.subn(r"(patchDef2\s*\{\s*)sg_sfx/White\n", rf"\g<1>{CHIMNEY}\n", text)
     assert n == COUNTS["chimneys"], n
     for e in ents:
