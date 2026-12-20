@@ -172,6 +172,11 @@ textures/{name}
 # room behind. As see-through glass it showed the block's own lit wall through the panes; the painted copy draws
 # black where the glass shows what lies behind, the reflection and the glass image as the other windows.
 PAINTED = "sg_glass/sgmaps_lago_painted_glass"
+# compile-only surface light of the window glass (glass.py's copies, 300): dm_lago's rooms behind it read 0.45 of
+# 1.1's light above the floor around 1.1's glass_factory (~/tmp/sgmaps/floor/winprobe.py; today's q3map2 gives
+# area lights less); 570 brings them to 0.65 (24.5 against 27.9), no 128-unit cell lifted past 1.15 of its light,
+# the facings unchanged (0.83-0.93). br_lago keeps 300 (br_lago/map.py): it lifted only 10 cells there, to 1.2
+GLASS_LIGHT = {"textures/sg_glass/sgmaps_lago_glass": 570, "textures/sg_glass/sgmaps_lago_painted_glass": 570}
 GAME_SHADERS = f"""// tools/maps/dm_lago/map.py: shaders of the rebuilt dm_lago and br_lago
 {CLIFFS}
 {{
@@ -233,6 +238,18 @@ TEX_ALIASES = {CLIFFS: "textures/" + ROCK, "textures/" + LEAVES: "textures/sg_pl
                **{"textures/" + v: "textures/" + k for k, v in WEATHERED.items()}, **glass.tex_alias(NAME),
                "textures/" + PAINTED: "textures/pardner/glass_factory"}
 
+
+
+def compile_shaders(text):
+    """the work copy of the game shaders, with GLASS_LIGHT's surface lights (compile-only: the packaged file keeps
+    glass.py's values). q3map2 reads a scripts dir in readdir order and keeps a shader's first definition, so an aa_
+    copy does not reliably win over this file"""
+    import re
+    for name, v in GLASS_LIGHT.items():
+        text, n = re.subn(r"(^" + re.escape(name) + r"\s*\{[^}]*?q3map_surfacelight\s+)[\d.]+", rf"\g<1>{v}", text,
+                          count=1, flags=re.M | re.I)
+        assert n == 1, name
+    return text
 
 def blender(work, script, cfg, name=None):
     """run a generator; name: of its settings, log and report when one generator runs twice"""
@@ -458,7 +475,7 @@ def edit(text, work):
     used = sorted({l.split()[15] for l in text.splitlines() if f" {HIDDEN}" in l and l.strip().startswith("(")})
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
-    (scripts / "sgmaps_lago.shader").write_text(GAME_SHADERS)
+    (scripts / "sgmaps_lago.shader").write_text(compile_shaders(GAME_SHADERS))
     (scripts / "aa_lago_sky.shader").write_text(SKY_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n"

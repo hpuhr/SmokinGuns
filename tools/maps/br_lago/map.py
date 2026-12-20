@@ -23,5 +23,7 @@ recipe.NAME = "br_lago"
 recipe.COUNTS = {"ground_removed": (900, 950), "rock": 471, "discs": 12, "wheels": 14, "lost_tris": (5650, 5800),
                  "lanterns": 26, "torches": 12}
 
+# dm_lago's window glass light (GLASS_LIGHT, 570) lifted only 10 of br_lago's cells, to 1.2 of 1.1's: glass.py's 300
+recipe.GLASS_LIGHT = {}
 models, edit, package = recipe.models, recipe.edit, recipe.package
 TEX_ALIASES = recipe.TEX_ALIASES
