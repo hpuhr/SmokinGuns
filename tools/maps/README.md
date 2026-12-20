@@ -251,6 +251,42 @@ non-solid). On wagons they sit in a ring of 16 brushes that draws the rim.
   is vertex-lit, which comes out black on a misc_model.
 - dm_fort: 21 wheels (18 on wagons), 11,600 triangles.
 
+## Lighting with today's q3map2
+
+1.1 was compiled with an older q3map. Today's q3map2 lights the same keys differently in several ways,
+found while relighting the 34 maps. Each point below names the map where it was measured.
+
+- **Sky light has one colour, whatever the sky shader says.** On dm_ghosttown, changing
+  `q3map_lightImage`, `q3map_lightRGB` or the editor image of the sky shader gave byte-identical
+  lightmaps (4 relights). 1.1's blue night shade came back from a second, coloured fill sun in the
+  compile-only sky shader. It shines from overhead, spread wide (`q3map_sunExt .24 .27 1 61 0 90 85 64`),
+  and the sky light is lowered to match.
+- **The default backsplash leaks through thin walls.** Without `q3map_backsplash`, q3map2 lights from a
+  point 23 units behind each surfacelight face, at 5% of its strength. A chandelier 28 units inside
+  dm_station's hotel lit a pool on the front wall outside (lightmap 164 against 1.1's 20). Glass gets lit
+  by its own light and looks milky (dm_coyotebluff, dm_lago). Compile-only light copies get
+  `q3map_backsplash 0 0`; windows that should light their own frame get a small value chosen against 1.1
+  (`q3map_backsplash 3 23` on coyotebluff, 1 on nonamecity).
+- **Window panes of brush entities emit from every face.** A pane's edges and outer face lit bright rims
+  on the walls outside (dm_station's hotel front: 63 against 1.1's 22). The panes emit nothing now. An
+  unseen copy of each inner face, as a world brush, lights the room behind it (dm_station `ENTITY_LIGHTS`).
+- **Inverse-square lamps matched at the lamp leave rooms dark.** A point light strong enough to match
+  1.1 right by the lamp lit dm_station's hotel rooms to 0.3-0.4 of 1.1. Use linear falloff for room fill:
+  `spawnflags 1` with `fade` (0.08-0.12 there). Linear light reaches about 0.94 x light / fade units, so its
+  strength and reach can't be tuned apart. Where rooms or tunnels connect, inverse-square points are
+  still the right choice (br_cobber's mine, dm_mine).
+- **q3map_surfacelight is ignored on brush entities.** func_breakable glass and brush lamps (func_flare
+  glass_lamp) light nothing, although their shaders carry a surfacelight (br_cobber, dm_mine). Give them
+  point lights, calibrated per lamp against 1.1's lightmaps by rays from the light (lampprobe), or unseen
+  world copies of their faces (above).
+- **Patches lit only by `_minLight` render black.** Their deluxe luxels hold no light direction, and Daemon
+  shades by it (du_highnoon's cellar vaults). The package stage runs `deluxefix.py` with `patches=True` on
+  every map. The light stage's run, without patches, mends brush faces and models. For a finished map,
+  `build.py MAP --from package` is enough.
+- The light check (`lightcheck.py`, run after each light) measures light above 1.1's floor of the light.
+  The default floor is 13. A map whose 1.1 floor is different sets `LIGHT_FLOOR` in its map.py
+  (dm_ghosttown: 9.9).
+
 ## Triangle budget
 
 1.1's maps are tiny for current hardware: dm_fort had 8,300 triangles. Integrated graphics of the last
