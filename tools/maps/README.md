@@ -286,6 +286,27 @@ found while relighting the 34 maps. Each point below names the map where it was 
 - The light check (`lightcheck.py`, run after each light) measures light above 1.1's floor of the light.
   The default floor is 13. A map whose 1.1 floor is different sets `LIGHT_FLOOR` in its map.py
   (dm_ghosttown: 9.9).
+- **1.1's floor of the light can sit above its `_minlight` key.** br_cobber's 1.1 lightmaps bottom out at 10
+  (37% of luxels) with `_minlight 8`; today's q3map2 gives exactly 8, and shaded views rendered at 0.78-0.86
+  of 1.1. Compare the most common lowest luxel of 1.1's BSP with the build's and set `_minlight` to 1.1's
+  real floor (cobber 10, nonamecity 26/25, lake 7, train 3). `_ambient` changes nothing today (dm_alamo_2:
+  identical lightmaps at 8, 12 and 15); a weak `_floodlight` stands in for it.
+- **Glass surfacelight gives less light than in 1.1, by a different amount per map.** 1.1's 600 lit
+  dm_canyon's window wood to about 0.6 of 1.1; 1150 brought it to 1.0. On br_cobber, with far more panes,
+  1150 put the walls at 1.3-1.85 of 1.1, so it kept 600. Calibrate per map against the rooms by the panes
+  and the per-facing ratios. `q3map_backsplash 0` takes the light away from the rooms right by the panes:
+  keep it only where those rooms still reach 1.1.
+- **The first definition of a shader wins, and scripts are read in directory order.** q3map2 reads a
+  scripts folder in readdir order, not alphabetically. A compile-only `aa_` copy reliably beats only pk3
+  shaders; against the map's own `sgmaps_*.shader` it wins by chance (dm_hangemhigh and br_hangemhigh read
+  them in opposite orders). Put compile-only values for map-local shaders into the work copy of the game
+  shader text, and check the light log's "entering scripts/" order.
+- **Spotlight targets come from the BSP.** `q3map2 -light` takes extra light entities from the .map, but
+  looks up a spotlight's `target` in the BSP's entity lump. A new `info_null` needs a build `--from bsp`,
+  or the spot becomes a point light ("missing target").
+- **Per-facing means hide local dark areas.** Check 1.1 against the build at the same spots (luxels sampled
+  densely over the surfaces, grouped into cells), and tell a shadow in another place from a lower level
+  before adding fill lights.
 
 ## Triangle budget
 
