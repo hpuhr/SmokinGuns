@@ -15,6 +15,9 @@ SETTINGS.json (written by tools/maps/<map>/map.py):
     depth     how far a log stands out of the wall, per unit of its height (0.5 would be a half round)
     seam      how far the grooves stand out (units), so no part of the relief lies in the wall's plane
     segments  points across each log
+    upright   optional: also faces whose logs stand upright (the image turned by 90 degrees: a palisade
+              painted with logs, joekari's wood_alamo6 on dm_station); they are cut into upright slices the
+              same way (default off)
 
 Each vertical face of the shader whose texture runs level (logs lying horizontally) and that can be seen is
 cut into level slices (the slices follow the face's outline, so gables and openings keep their shape), each
@@ -87,7 +90,8 @@ def main():
                 continue
             vec = mapfile.texture_vecs(n, b.tex[i])
             ta = vec[1, :3]
-            if abs(n[2]) > 0.1 or abs(ta[2]) < 0.95 * np.linalg.norm(ta):
+            upright = cfg.get("upright") and abs(ta[2]) < 0.05 * np.linalg.norm(ta)
+            if abs(n[2]) > 0.1 or (abs(ta[2]) < 0.95 * np.linalg.norm(ta) and not upright):
                 skipped += 1  # not a wall, or the logs stand upright
                 continue
             by_shader[sh].append((mapfile.face_polygon(b, i), n, b.tex[i], n, id(b)))
@@ -104,12 +108,17 @@ def main():
 
     for poly, n, tex, _, _ in by_shader[sh]:
         vec = mapfile.texture_vecs(n, tex)
-        tz = vec[1, 2] / h  # tile units per unit of height
+        # across the logs: up for lying logs, along the wall for upright ones
+        up = np.array([0.0, 0.0, 1.0])
+        ta = vec[1, :3]
+        if abs(ta[2]) < 0.95 * np.linalg.norm(ta):
+            up = ta - (ta @ n) * n
+            up /= np.linalg.norm(up)
+        tz = vec[1, :3] @ up / h  # tile units per unit of height (across the logs)
         height = 1 / abs(tz)  # units per tile
         tile = lambda p: (vec[1, :3] @ p + vec[1, 3]) / h
         st = lambda p: ((vec[0, :3] @ p + vec[0, 3]) / w, (vec[1, :3] @ p + vec[1, 3]) / h)
         off = lambda p: profile(tile(p), rows, height, depth, seam)
-        up = np.array([0.0, 0.0, 1.0])
 
         def normal(p):
             """the relief's normal at p: from the profile's slope over height"""
@@ -121,8 +130,8 @@ def main():
 
         ts = [tile(p) for p in poly]
         cuts = levels(min(ts), max(ts), rows, segs)
-        # level cuts in world z: t is linear in z on a vertical face
-        z0 = poly[0][2] - (ts[0] - cuts) / tz
+        # level cuts in world z (along `up`): t is linear in it on a vertical face
+        z0 = poly[0] @ up - (ts[0] - cuts) / tz
         rest = [np.asarray(p, float) for p in poly]
         slices = []
         for z in sorted(z0)[1:-1]:
