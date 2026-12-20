@@ -88,7 +88,8 @@ CLIFFS = {
              "tex": ROCK_TEX,
              "blend": {"noise": [[700, 1.0], [260, 0.6], [90, 0.25]], "bias": 0.4, "softness": 0.35},
              "tris": 60000,
-             "foot": {"shaders": [SAND_TOP], "radius": 40, "sink": 7}},
+             # (uv_side: the foot keeps the side projection, so stone_rock2's layers run along it, not across)
+             "foot": {"shaders": [SAND_TOP], "radius": 40, "sink": 7, "uv_side": 0.95}},
     "boulders": {"model": "textures/sg_stone/sgmaps_showdown_boulders",
                  "voxel": 4, "iso": 1.5, "keep": 6,
                  "displace": {"noise": [[120, 90, 1.0], [200, 14, 0.7], [40, 24, 0.45], [12, 6, 0.2]],
@@ -166,6 +167,23 @@ SC.BUILDINGS, SC.COUNTS = BUILDINGS, COUNTS
 # WINDOW_LIGHT as dm_tillian's: the plaster beside the manor's door 229 226 198 against 1.1's 242 245 230 (white
 # light: 1 1 0.92 came out yellow)
 GLASS_COMPILE = EP.GLASS_COMPILE
+# compile-only (loaded before the pk3's shaders, never packaged): 1.1's sky shader with a faint second sun from the
+# east (4 at 30 degrees): with 1.1's sun alone the east faces lay at 0.80 of 1.1's light above the floor
+# (lightcheck); with this fill about 1.0, the other facings 1.0 to 1.28 (relights in ~/tmp/sgmaps/rockinv/sd_f*)
+SKY_COMPILE = f"""textures/{SKY}
+{{
+	qer_editorimage env/sb-desert512_ft.tga
+	surfaceparm noimpact
+	surfaceparm nolightmap
+	surfaceparm nodlight
+	surfaceparm sky
+	q3map_sunExt 1 1 1 45 200 55 2 8
+	q3map_sunExt 1 1 1 4 0 30 2 8
+	q3map_lightmapFilterRadius 0 8
+	q3map_skylight 100 6
+	skyparms env/sb-desert512 128 -
+}}
+"""
 WINDOW_SHADER = "sg_glass/sgmaps_showdown_windowlight"
 WINDOW_LIGHT = 1200
 DR.WINDOW_SHADER = WINDOW_SHADER  # (its window_lights() reads it)
@@ -507,6 +525,7 @@ def edit(text, work):
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS)
     (scripts / f"aa_{NAME}_glass.shader").write_text(GLASS_COMPILE)
+    (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n" + ("" if s in opaque else "\tsurfaceparm trans\n") + "}\n"
         for s in hid))
@@ -526,9 +545,6 @@ def edit(text, work):
 
 
 def package(work, out):
-    """the game shaders go into the package with the map; the packaged deluxe maps get the patches' luxels
-    mended too (du_highnoon's)"""
-    import deluxefix
+    """the game shaders go into the package with the map (build.py mends the patches' deluxe luxels)"""
     (out / "scripts").mkdir(exist_ok=True)
     shutil.copy(work / f"base/smokinguns/scripts/sgmaps_{NAME}.shader", out / "scripts")
-    print("patch luxels mended:", deluxefix.fix(out / f"maps/{NAME}.bsp", out / f"maps/{NAME}", patches=True))
