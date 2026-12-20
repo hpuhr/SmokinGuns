@@ -31,7 +31,10 @@ TEX_ALIASES = recipe.TEX_ALIASES
 # 1.1's night light is blue: relit with the shipped danight (sun .5 .37 .3, sky light of the sky image's colour)
 # the camp's up faces came out at a third of 1.1's light above the minimum and brown, the bluffs brown where
 # 1.1's are blue-grey (lightcheck.py). A compile-only copy with a bluer sun and sky light, found by relighting
-# and comparing the light per facing with 1.1's
+# and comparing the light per facing with 1.1's. Then the shade (luxels 1.1 has at 1-30) still came out at
+# 0.2-0.8 of 1.1's at the same spots (~/tmp/sgmaps/floor/floorstat.py, bins.py). Sky light 240 with sun 90 lifted
+# the renders to 1.23-1.33 of 1.1's; sky light 190 with sun 98: the shade bins 0.4-0.93 (the deepest are the mine,
+# lit by its lamps), the facings 0.73-1.01, the outdoor render frames 1.11-1.20 of 1.1's
 recipe.SKY_COMPILE = """textures/sg_sky/danight
 {
 	qer_editorimage env/danight/danight_ft.tga
@@ -39,9 +42,9 @@ recipe.SKY_COMPILE = """textures/sg_sky/danight
 	surfaceparm nolightmap
 	surfaceparm sky
 	q3map_lightRGB 0.33 0.32 1
-	q3map_sunExt .5 .42 .52 105 266.5 15 1 16
+	q3map_sunExt .5 .42 .52 98 266.5 15 1 16
 	q3map_lightmapFilterRadius 0 8
-	q3map_skylight 150 5
+	q3map_skylight 190 5
 	skyparms env/danight/danight 128 -
 }
 """
