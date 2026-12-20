@@ -16,8 +16,8 @@ opaque brushwork of the houses becomes bevelled models with trim boards around d
 corners, raised crate frames and weathered roofs; the coach's flat wheels become modelled ones. Doors, windows
 (func_breakable), the lamps, the pendulums and all other entities keep their brushes and keys; 1.1's lamps
 light nothing in its lightmaps (func_flare brushes), so they get no light entities either; the windows' glass
-(glass_glass, q3map_surfacelight 600) lights the porches and rooms as in 1.1 (GLASS_COMPILE: without the
-backsplash). The relight uses 1.1's sky with a weaker sun and more sky light (SKY_COMPILE). Fence posts,
+(glass_glass) lights the porches and rooms as in 1.1 (GLASS_COMPILE: no backsplash, surfacelight 1150 for
+1.1's 600). The relight uses 1.1's sky with a weaker sun and more sky light (SKY_COMPILE). Fence posts,
 rails and beams are left out of the rock mesh's input (STICKS), and the foot is sunk under crates and walls
 standing on the ground (unskirt). Brushes a model replaces stay as unseen collision. The original author stays
 credited in the map's message.
@@ -216,7 +216,10 @@ textures/{WHEEL}_edge
 # sky light. Relit with 1.1's (sun 90, sky light 140) the sunlit dirt came out warmer and the shade darker than
 # 1.1's (shaded street 60 against 93, sunlit 199/141/93 against 174/130/96 in the same views; 1.1's upward
 # light is bluish, B/R 1.2, the relight's 1.08): 1.1 was lit more by the sky than by the sun.
-SKY_SUN, SKY_LIGHT = 65, 170
+# 65/170 left every facing at 0.93 to 0.98 of 1.1's light above the floor (down 0.79); 70/190 brings them to 1.04
+# to 1.11 (down 0.81: the spots that lost light are window-lit wood, Wood_Filling3 58 -> 37, not sky-lit;
+# relights ~/tmp/sgmaps/rockinv/can_a, can_b with 72/210: 1.12 to 1.18)
+SKY_SUN, SKY_LIGHT = 70, 190
 SKY_COMPILE = f"""textures/sg_sky/desertsky2
 {{
 	qer_editorimage env/desert_ft.tga
@@ -231,16 +234,18 @@ SKY_COMPILE = f"""textures/sg_sky/desertsky2
 }}
 """
 
-# compile-only: 1.1's glass_glass (windows, func_breakable) with its q3map_surfacelight 600, which lights the
-# porch ceilings and rooms as in 1.1 (1.1's lightmaps show a bright patch over each window), but without the
-# backsplash: today's q3map2 put a bright halo on the wall around each pane, which 1.1's walls don't have
+# compile-only: 1.1's glass_glass (windows, func_breakable), which lights the porch ceilings and rooms as in 1.1
+# (1.1's lightmaps show a bright patch over each window), but without the backsplash: today's q3map2 put a bright
+# halo on the wall around each pane, which 1.1's walls don't have. Without it 1.1's surfacelight 600 left the wood
+# by the windows at 0.6 of 1.1's light (Wood_Filling3 below them 58 -> 37); 1150 (relights 1000: 0.92, 1300: 1.0
+# and the facings up to 1.22)
 GLASS_COMPILE = """textures/sg_glass/glass_glass
 {
 	qer_editorimage textures/sg_glass/glass_glasstex.tga
 	qer_trans 0.7
 	surfaceparm nolightmap
 	surfaceparm trans
-	q3map_surfacelight 600
+	q3map_surfacelight 1150
 	q3map_backsplash 0 0
 	{
 		map textures/effects/sg_tinfx.tga
