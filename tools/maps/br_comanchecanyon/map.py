@@ -15,7 +15,7 @@ become bevelled models with raised crate frames, the coaches' wheels modelled on
 and all other entities keep their brushes and keys; the stream keeps 1.1's water (tools/sg11_shaders.shader
 draws it in Daemon). The original author stays credited in the map's message.
 """
-import json, os, shutil, subprocess
+import importlib.util, json, os, re, shutil, subprocess
 
 import numpy as np
 from pathlib import Path
@@ -59,6 +59,11 @@ CLIFFS_CFG = {
     "tris": 140000,
     "foot": {"shaders": ["sg_sand/sand_elpaso1", "sg_grass/grass_drygrass2b"], "radius": 24, "sink": 10,
              "lock": 1},
+    # the brushes' fields with their box bevels: thin wedge brushes no longer grow into plates (a56da7a)
+    "bevel": True,
+    # the sky lid is not a solid for the mesh (cliffs_map makes it SKY_INPUT) and the rock under it is not pushed:
+    # the walls run straight up into the sky, cut at its plane (clear_rock), and their rim stays 1.1's
+    "fade": {"shaders": ["common/skip_sky"], "near": [16, 64]},
 }
 
 # the floor: 1.1's blend shaders (sand with stone_rock5 over it by 1 - vertex alpha) and their texture repeat
@@ -99,12 +104,20 @@ LOST = {
 VERTEX_LIT = {"sg_sfx/wood1toplit"}
 # 1.1's light: compiled with -gamma 1.2, which made the worldspawn's _minlight 10 (times its _color) into (17 15
 # 10), the floor of most of its lightmaps (the canyons lie in shade); today's compile has no gamma, and the shade
-# came out at 0.6 of 1.1's: the same floor through _minlight
-MINLIGHT = 17
+# came out at 0.6 of 1.1's: the same floor through _minlight. 17 gave (17 15 9), the blue under 1.1's (the most
+# common luxel, 89% of the build's); 18 gives (18 16 10). The light grid (what lights the players) in the deep
+# canyons got 0.4 of 1.1's directed light (none of it under 0.9 of 1.1 at 30% of the grid points 1.1 lit 20..40):
+# the grid's floor MINGRIDLIGHT (times _color) brings that to 10% (~/tmp/sgmaps/mine/clr/gridcmp.py)
+MINLIGHT = 18
+MINGRIDLIGHT = 26
 # read only by q3map2 (the work folder's base, never shipped): 1.1 was lit with -sky 0.6 (its .bat), which scales
 # the sky shader's sun and skylight; relit without it the sunlit floor came out at 1.6 times 1.1's lightmap (the
 # shade alike). The copy carries the scale in the shader (loaded before the pk3's pardner.shader, so it wins)
 SKY_SCALE = 0.6
+# ... and the sky light alone SKY_SHADE times that: the deep canyons' floors (shade, lit by the sky) came out at
+# 0.7 to 0.9 of 1.1's in 17% of the seen floor (1.1's gamma lifted its shade over the floor;
+# ~/tmp/sgmaps/mine/clr/areacheck.py, accells.py)
+SKY_SHADE = 1.6
 SKY_COMPILE = f"""textures/sg_sky/silvercitysky_skewed
 {{
 	qer_editorimage env/redrocksky_ft.tga
@@ -113,7 +126,7 @@ SKY_COMPILE = f"""textures/sg_sky/silvercitysky_skewed
 	surfaceparm sky
 	q3map_sunExt 1 .88 .57 {95 * SKY_SCALE:g} 180 85 1 16
 	q3map_lightmapFilterRadius 0 8
-	q3map_skylight {100 * SKY_SCALE:g} 5
+	q3map_skylight {100 * SKY_SCALE * SKY_SHADE:g} 5
 	skyparms env/redrocksky - -
 }}
 """
@@ -428,7 +441,13 @@ def leaves_up(out):
 def cliffs_map(text, work):
     """the decompiled map for cliffs.py with the floor's blend shaders as plain sand: cliffs.py takes only
     opaque shaders' brushes as the solids the rock meets (the blend shaders count as see-through), and the
-    rock must stay near the brushes where it meets the floor, where players walk"""
+    rock must stay near the brushes where it meets the floor, where players walk; and the sky's brush not a
+    solid (SKY_INPUT, an unseen tool name): the mesh wrapped the lid's underside (rock shelves against the sky)"""
+    import mapfile
+    sky = {b.span: b.text.replace(f" {SKY} ", f" {SKY_INPUT} ").replace(" common/caulk ", f" {SKY_INPUT} ")
+           for b in mapfile.world_brushes(text) if SKY in b.shaders}
+    assert len(sky) == 1, len(sky)
+    text = replace_brushes(text, [], sky)
     for s in GROUND:
         text = text.replace(f" {s} ", " sg_sand/sand_elpaso1 ")
     path = work / f"{NAME}_cliffs.map"
@@ -441,49 +460,63 @@ def cliffs_map(text, work):
 # floor there) rose up to 10 units over the plank's end
 DECK = "sg_wood2/wood_wood32d"
 DECK_CLEAR = 16
-# the sky: 1.1's rock brushes reach up into the one sky brush (a lid, 376..384 high), and cliffs.py's mesh, which
-# wraps the rock and the solids it meets, ran on under the lid: 485,000 u2 of rock facing down at 374..377, flat
-# shelves of rock hanging out over the canyons against the sky (where 1.1 shows sky); in the top SKY_CLEAR units
-# the rock facing down goes, and that facing up (the walls' rounded tops, spikes against the sky), so the walls
-# run into the sky as in 1.1
+# the sky: 1.1's rock brushes reach up into the one sky brush (a lid, 376..384 high). cliffs.py took it for a
+# solid and its mesh ran on under the lid (485,000 u2 of rock facing down, shelves against the sky); dropping the
+# rock in the top 12 units left the walls' rim ragged, ending some 12 units under the sky with spikes. Now the sky
+# is no solid for the mesh (cliffs_map), the rock near it unpushed (CLIFFS_CFG fade), and the mesh is cut exactly
+# at the lid's underside (dm_mine's clip_ply): the walls run into the sky as in 1.1
 SKY = "sg_sky/silvercitysky_skewed"
-SKY_CLEAR = 12
+SKY_INPUT = "common/skip_sky"
 # sand on rock: 110 tops of rock brushes are sand or the floor's blend (ledges and the plateaus over the canyons),
 # and the mesh, which wraps a rock brush whole, laid 612,000 u2 of rock over them (bright orange rock where 1.1
-# showed pale sand); the rock facing up over such a top (up to TOP_CLEAR units over it) goes, and the top shows
-TOP_CLEAR = 14
+# showed pale sand). Dropping the triangles facing up over such a top left the rock's edge along the top in
+# teeth (rock shards standing on the sand at the plateaus' rims, "overn"): the rock's vertices up to TOP_CLEAR
+# units over a top, within TOP_EDGE units of its outline, go TOP_SINK units under it (the rim becomes a lip just
+# under the top, a rock wall rising over the top meets it in a crease), the triangles then wholly under it go
+TOP_CLEAR, TOP_EDGE, TOP_SINK = 14, 12, 1.0
+# over the players' heads the rock at most ROCK_HIGH units out; in a slit narrower than ROCK_GAP[0] (out along
+# the rock's normal to the other wall) at most ROCK_GAP[1] of it: the sky seen through the slit far down the
+# canyon in "west" (12 units wide in 1.1) was closed by the rock of both walls
+ROCK_HIGH = 8
+ROCK_GAP = (64, 0.25)
+_MINE = None
+
+
+def mine():
+    """dm_mine's map.py (its PLY helpers, clip_ply, solid_brushes and clearance), loaded once"""
+    global _MINE
+    if _MINE is None:
+        spec = importlib.util.spec_from_file_location("dm_mine_map", TOOLS / "dm_mine/map.py")
+        _MINE = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_MINE)
+    return _MINE
 
 
 def clear_rock(text, ply):
     """drops the rock model's triangles in the bridges' planks or at most DECK_CLEAR units over them (the planks
-    cover the cut), those facing down or up in the SKY_CLEAR units under the sky, and those facing up over a seen top of
-    a rock brush that isn't rock"""
+    cover the cut), sinks the rock over a seen top of a rock brush that isn't rock under it, cuts all at the sky"""
     from matplotlib.path import Path as Outline
     import mapfile
+    M = mine()
     world = mapfile.world_brushes(text)
     planks = [b for b in world if DECK in b.shaders]
     assert len(planks) == COUNTS["planks"], len(planks)
     sky = [b for b in world if SKY in b.shaders]
     assert len(sky) == 1, len(sky)
-    head, body = ply.read_text().split("end_header\n", 1)
-    nv = int(head.split("element vertex ")[1].split()[0])
-    lines = body.split("\n")
-    a = np.array([[float(x) for x in l.split()[:3]] for l in lines[:nv]])
-    V = np.stack([a[:, 0], -a[:, 2], a[:, 1]], 1)  # y up back to Quake's z up
-    faces = [l for l in lines[nv:] if l.strip()]
-    F = np.array([[int(x) for x in l.split()[1:4]] for l in faces])
-    c = V[F].mean(1)
+    head, V, F = M.read_ply(ply)
+    P = np.stack([V[:, 0], -V[:, 2], V[:, 1]], 1)  # y up back to Quake's z up
+    c = P[F].mean(1)
     deck = np.zeros(len(F), bool)
     for b in planks:
         n = np.array([f[0] for f in b.faces])
         d = np.array([f[1] for f in b.faces]) + np.where(n[:, 2] > 0.5, DECK_CLEAR, 0)
         deck |= (c @ n.T - d <= 0).all(1)
-    nz = np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]])[:, 2]
-    up = nz / np.maximum(np.linalg.norm(np.cross(V[F[:, 1]] - V[F[:, 0]], V[F[:, 2]] - V[F[:, 0]]), axis=1), 1e-9)
-    lid = (V[F, 2].max(1) > sky[0].verts()[:, 2].min() - SKY_CLEAR) & ((nz < 0) | (up > 0.3))
+    # (not the alphaMod volumes, which lie over the ground's edges at the walls' feet, nor water or vines)
     solids = [(np.array([f[0] for f in b.faces]), np.array([f[1] for f in b.faces])) for b in world
-              if not all(x.startswith("common/") and x != "common/caulk" for x in b.shaders)]
-    top = np.zeros(len(F), bool)
+              if not all(x.startswith("common/") and x != "common/caulk" for x in b.shaders)
+              and not any(re.search(BLENDGROUND["ignore"], x) for x in b.shaders)]
+    sunk = np.zeros(len(P), bool)
+    under = np.zeros(len(F), bool)
     tops = 0
     for b in world:
         if ROCK not in b.shaders:
@@ -497,14 +530,37 @@ def clear_rock(text, ply):
             m = poly.mean(0) + 2 * np.array(n)
             if any((sn @ m - sd <= 0).all() for sn, sd in solids):
                 continue  # under another brush
-            h = c @ np.array(n) - d
-            top |= Outline(poly[:, :2]).contains_points(c[:, :2]) & (h > -2) & (h < TOP_CLEAR) & (up > 0.3)
+            n = np.array(n)
+            h = P @ n - d
+            out = Outline(poly[:, :2])
+            lo, hi = poly[:, :2].min(0) - TOP_EDGE, poly[:, :2].max(0) + TOP_EDGE
+            k = np.nonzero(((P[:, :2] >= lo) & (P[:, :2] <= hi)).all(1) & (h > -TOP_SINK - TOP_CLEAR))[0]
+            # in the outline, or within TOP_EDGE of its edges: there the top's height at the nearest edge point
+            # (the top's plane carried on outward fell away steeply on slanted tops and tore the lip into teeth)
+            e0, e1 = poly[:, :2], np.roll(poly[:, :2], -1, 0)
+            q = P[k, None, :2]
+            t = np.clip(((q - e0) * (e1 - e0)).sum(2) / np.maximum(((e1 - e0) ** 2).sum(1), 1e-9), 0, 1)
+            foot = e0 + t[..., None] * (e1 - e0)
+            dist = np.linalg.norm(q - foot, axis=2)
+            j = dist.argmin(1)
+            inside = out.contains_points(P[k, :2]) if len(k) else np.zeros(0, bool)
+            ref = np.where(inside[:, None], P[k, :2], foot[np.arange(len(k)), j])
+            zref = (d - ref @ n[:2]) / n[2]
+            rise = P[k, 2] - zref
+            ok = (inside | (dist.min(1) <= TOP_EDGE)) & (rise > -TOP_SINK - 0.01) & (rise < TOP_CLEAR)
+            k, zref = k[ok], zref[ok]
+            P[k, 2] = zref - TOP_SINK
+            sunk[k] = True
+            hh = (P[F] @ n - d).max(1)
+            under |= (hh <= -TOP_SINK + 0.01) & out.contains_points(c[:, :2]) & sunk[F].all(1)
             tops += 1
-    drop = deck | lid | top
-    ply.write_text(head.replace(f"element face {len(F)}", f"element face {int((~drop).sum())}") + "end_header\n" +
-                   "\n".join(lines[:nv] + [f for f, x in zip(faces, drop) if not x]) + "\n")
-    print(f"rock triangles dropped: {deck.sum()} in or over the bridges' planks, {lid.sum()} under the sky, "
-          f"{top.sum()} over {tops} tops of rock brushes that aren't rock")
+    V = V.copy()
+    V[:, 0], V[:, 2], V[:, 1] = P[:, 0], -P[:, 1], P[:, 2]
+    drop = deck | under
+    M.write_ply(ply, head, V, F[~drop])
+    print(f"rock triangles cut at the sky: {M.clip_ply(ply, [((0, 0, 1), sky[0].verts()[:, 2].min())])}")
+    print(f"rock triangles dropped: {deck.sum()} in or over the bridges' planks, {under.sum()} under {tops} "
+          f"tops of rock brushes that aren't rock ({sunk.sum()} vertices sunk under them)")
 
 
 def snap_to_kept(text, out):
@@ -715,7 +771,19 @@ def models(work):
     snap_to_kept(text, out)
     blender(work, "cliffs", dict(CLIFFS_CFG, map=str(cliffs_map(text, work)), out=str(out), paks=PAKS,
                                  bsp=str(bsp)))
+    shutil.copy(out / "cliffs.ply", work / "cliffs_raw.ply")  # cliffs.py's own, for trying the steps below
     clear_rock(text, out / "cliffs.ply")
+    # where players are, the rock back to 1.1's walls (dm_mine's clearance(): cliffs.py's push and foot put it 2 to
+    # 5 units in front of them at body height, up to 28 at a wall's foot; ~/tmp/sgmaps/mine/clr/clear.py), and over
+    # the players' heads at most ROCK_HIGH units out: the full push closed the narrow slits between the walls' tops
+    # (the sky slit in "west", 26 units wide in 1.1)
+    import mapfile
+    rock = [b for b in mapfile.world_brushes(text) if ROCK in b.shaders and len(b.verts())]
+    # (the floors as cliffs.py's input has them: the blend shaders, see-through for the paks' scripts, as sand)
+    floors = (work / f"{NAME}_cliffs.map").read_text()
+    solids = mine().solid_brushes(floors, PAKS, (SKY, SKY_INPUT))
+    cfg = dict(mine().CLEAR, high=ROCK_HIGH, gap=ROCK_GAP, drop=None)  # no stairs of rock here
+    mine().clearance(out / "cliffs.ply", rock, solids, CLIFFS_CFG["tex"], cfg)
     # the wheels: the coaches' lost discs, added to the worldspawn's end (the decompiled map's brushes keep
     # their places in the text); the clip brushes 1.1 put around the gold coach's wheels as caulk, or wheels.py
     # takes them for the brush rims of 1.1's wagons and the wheels for as big as they are (the map is only
@@ -749,7 +817,7 @@ def edit(text, work):
     text = replace_brushes(text, [], hidden)
     old = '"_minlight" "10"'
     assert old in text
-    text = text.replace(old, f'"_minlight" "{MINLIGHT}"', 1)
+    text = text.replace(old, f'"_minlight" "{MINLIGHT}"\n"_mingridlight" "{MINGRIDLIGHT}"', 1)
     # compile-only shaders of the hidden brushes: solid and unseen. The replaced ground's are trans (the new
     # ground lies in and over them; their caulk copies seal the map), the rock's opaque (its brushes seal the
     # map and shade it as in 1.1; the model lies 1 to 30 units in front of them); the rest are trans with no
