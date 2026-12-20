@@ -159,7 +159,9 @@ def main():
         # q3map2 lights some maps unlike their 1.1 (dm_newtown: sky shader suns changed after 1.1's
         # compile): compare the light per facing with 1.1's (lightcheck.py) and warn
         with open(work / "light.log", "a") as log:
+            # LIGHT_FLOOR in map.py: 1.1's floor of the light where it is not lightcheck's 13 (dm_ghosttown 9.9)
             lightcheck.check(maps / f"{name}.bsp", maps / name, (orig / f"{name}.bsp").read_bytes(),
+                             floor=getattr(mod, "LIGHT_FLOOR", lightcheck.FLOOR),
                              report=lambda s: (print(s), log.write(s + "\n")))
             # luxels lit by _minlight alone have no usable direction: Daemon would shade them black
             report = f"deluxe luxels given the surface's normal: {deluxefix.fix(maps / f'{name}.bsp', maps / name)}"

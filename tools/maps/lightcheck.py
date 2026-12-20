@@ -16,6 +16,12 @@ palisade logs and bevels put part of each wall's area in its own shade: its vert
 pine branches (as models) and terrain slopes warn on one facing although each of 1.1's own shaders keeps
 its light pattern. Comparing only shaders both maps share is worse: those are mostly the hidden or shaded
 leftovers of the replaced ground. A warning means: look at the pictures and at the sky shaders.
+
+The light is measured above a floor, 1.1's minimum light (FLOOR, 13, by default): a map whose 1.1 floor is
+another gives its own as LIGHT_FLOOR in its map.py (dm_ghosttown: 9.9, its _ambient 9 on the faces no light
+reaches), else a facing lit little above the floor reads far off (dm_steamboat: 15 against 19 alone is x0.45).
+
+    lightcheck.py MAP.bsp LIGHTMAP_DIR ORIGINAL_1.1.bsp [FLOOR]
 """
 import struct
 import sys
@@ -27,6 +33,7 @@ from PIL import Image
 LIGHTMAPS, DRAWVERTS, DRAWINDEXES, SURFACES = 14, 10, 11, 13
 FACINGS = ("up", "down", "N", "S", "E", "W")
 AXES = np.array([[0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0], [1, 0, 0], [-1, 0, 0]], float)
+FLOOR = 13.0
 
 
 def lump(b, i):
@@ -61,7 +68,7 @@ def facing_means(b, lightmap):
     return acc / np.maximum(wsum, 1)[:, None], wsum
 
 
-def check(bsp_path, lm_dir, old_bsp, floor=13.0, tolerance=1.0, report=print):
+def check(bsp_path, lm_dir, old_bsp, floor=FLOOR, tolerance=1.0, report=print):
     """report 1.1's and the relight's light per facing; returns the facings that differ"""
     files = sorted(Path(lm_dir).glob("lm_*.tga"))
     cache = {}
@@ -91,5 +98,5 @@ def check(bsp_path, lm_dir, old_bsp, floor=13.0, tolerance=1.0, report=print):
 
 
 if __name__ == "__main__":
-    # lightcheck.py MAP.bsp LIGHTMAP_DIR ORIGINAL_1.1.bsp
-    check(sys.argv[1], sys.argv[2], Path(sys.argv[3]).read_bytes())
+    check(sys.argv[1], sys.argv[2], Path(sys.argv[3]).read_bytes(),
+          floor=float(sys.argv[4]) if len(sys.argv) > 4 else FLOOR)
