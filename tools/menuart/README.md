@@ -65,6 +65,13 @@ writes `singleplayer.png`, `multiplayer.png` (join and create server), `settings
 | `menu_pop3.png` | large popups: error, find player, server info |
 | `button.png`, `button_selected.png` | every button; the second is drawn over the first while the mouse is on it |
 | `menu_go.png`, `menu_back.png` and `_h` | the cartridges in the bottom corners of the submenus |
+| `menu_top.png`, `menu_tex.png`, `menu_end.png` | the in-game menu's column; the row has a hole where its button is, the menu draws it over the button |
+| `menu_width.png`, `menu_height.png` | the in-game submenus' frame, tiled by `UI_DrawIngameRect`: straight grain, lit by sun lights, so it repeats without a seam |
+| `cursor.png` | a gunsight, the hot spot where the wires cross |
+| `scrollbar*.png` | the lists' scrollbar: a groove, brass arrow buttons and thumb |
+| `slider.png`, `slider_thumb.png` | a steel rod; the thumb is the face of the spare cylinder |
+
+Small parts render at the aspect of their rect on a 16:9 screen, so round things stay round there.
 
 The boards are the table's planks stained dark in a moulded frame with brass corner brackets, one for each
 shape of popup so the frame keeps its width; the popups' windows have `border 0`, the frame is in the picture.
@@ -72,6 +79,9 @@ The button plate is cut from a part of the planks without a joint. `ui_flat.py u
 demo menu's photograph from a map view (`m87p48_414p2_40_2_m28_hd.png` of dm_fort, step 1 above).
 
 ## The logo
+
+`logo_scene.py OUT.png Sancreek-Regular.ttf --badge` renders the small logo of the bottom left corner,
+`ui/wq3_assets/sg_logo2.png`: SG over two crossed Peacemakers.
 
 `logo_scene.py OUT.png Sancreek-Regular.ttf` renders `ui/wq3_assets/logo.png` (3150 x 932, the aspect of the
 logo's rect in `main.menu` on a 16:9 screen) on a transparent background, with the shadow on a shadow catcher

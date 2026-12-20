@@ -3,10 +3,11 @@ outline on a gentle arch, an HD Peacemaker at each end with smoke rising from it
 on a transparent background.
 
     systemd-run --user --scope -p MemoryMax=16G -p MemorySwapMax=0 -q nice \\
-      ~/tools/stunts_remaster/env/bin/python tools/menuart/logo_scene.py OUT.png FONT.ttf [--preview]
+      ~/tools/stunts_remaster/env/bin/python tools/menuart/logo_scene.py OUT.png FONT.ttf [--preview] [--badge]
 
 FONT is Sancreek (SIL Open Font License, https://github.com/googlefonts/sancreek). The picture has the aspect
-of the logo's rect in ui/main.menu (350 x 138 of 640 x 480) on a 16:9 screen.
+of the logo's rect in ui/main.menu (350 x 138 of 640 x 480) on a 16:9 screen. --badge renders the small logo
+of the bottom left corner instead (sg_logo2): SG over two crossed Peacemakers.
 """
 import math
 import os
@@ -23,6 +24,12 @@ import props  # noqa: E402
 ASPECT = (350 / 640 * 16) / (138 / 480 * 9)          # 3.38
 W = 3150
 H = round(W / ASPECT)
+# --badge: the small logo in the bottom left corner of the main menu (sg_sm_logo, 48 x 48 of 640 x 480):
+# SG over two crossed Peacemakers
+BADGE = False
+BADGE_ASPECT = 16 / 12
+BADGE_W = 640
+BADGE_SCALE = 2.75                                      # the camera's width, in letter heights
 
 
 def setup(samples):
@@ -143,7 +150,58 @@ def smoke(start, direction, length, seed, col):
 OUTLINE = (40, 24, 14)        # the dark brown edge round the letters, as 1.1's
 
 
+def build_badge(sc):
+    col = sc.collection
+    face = text_mesh('SG', FONT, 1.3, 0.07, 0.011, 0.0, 'logo_face')
+    face.data.materials.append(ivory())
+    vs = np.array([v.co[:] for v in face.data.vertices])
+    lo, hi = vs.min(0), vs.max(0)
+    face.location = (-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2, 0)
+    things = [face]
+    top = -0.02                                         # the guns lie under the letters, one under the other
+    for side in (-1, 1):
+        # an X: muzzles up and out, grips down, crossing at the middle of their length
+        g = guns.gun('peacemaker', 0, col, mirror=side > 0)
+        s = 1.90 / g['size'][0]
+        g.scale = (s, s, s)
+        ang = math.radians(52)
+        g.rotation_euler.z = math.pi - ang if side < 0 else ang
+        bpy.context.view_layer.update()
+        pts = np.array([(c.matrix_world @ v.co)[:] for c in g.children for v in c.data.vertices])
+        lo, hi = pts.min(0), pts.max(0)
+        g.location = (-(lo[0] + hi[0]) / 2, -(lo[1] + hi[1]) / 2 - 0.05, top - hi[2])
+        top = top - (hi[2] - lo[2]) - 0.01
+        things.append(g)
+    bpy.ops.mesh.primitive_plane_add(size=20, location=(0, 0, top - 0.04))     # under both guns
+    catcher = bpy.context.object
+    catcher.is_shadow_catcher = True
+    lights_and_world(sc, col)
+    cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
+    col.objects.link(cam); sc.camera = cam
+    cam.data.type = 'ORTHO'
+    cam.data.ortho_scale = BADGE_SCALE
+    cam.location = (0, -0.04, 10)
+    return face, things, catcher
+
+
+def lights_and_world(sc, col):
+    # light: a key from the top left, a fill, a dim warm world
+    def area(name, loc, size, energy, colour, shadow=True):
+        L = bpy.data.lights.new(name, 'AREA'); L.energy = energy; L.size = size; L.color = colour
+        L.use_shadow = shadow
+        o = bpy.data.objects.new(name, L); o.location = loc
+        o.rotation_euler = (-Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
+        col.objects.link(o)
+    area('key', (-2.0, 2.5, 4.0), 0.8, 900, (1.0, 0.9, 0.78))
+    area('fill', (3.5, -2.0, 3.0), 3.0, 260, (0.8, 0.85, 1.0), shadow=False)   # one shadow only
+    w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
+    w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.25, 0.2, 0.16, 1)
+    w.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.5
+
+
 def build(sc):
+    if BADGE:
+        return build_badge(sc)
     col = sc.collection
     # the lettering: ivory with a bevel, on a gentle arch
     face = text_mesh('SMOKIN\u2019  GUNS', FONT, 1.0, 0.06, 0.009, 0.0, 'logo_face')
@@ -184,18 +242,7 @@ def build(sc):
     catcher = bpy.context.object
     catcher.is_shadow_catcher = True
 
-    # light: a key from the top left, a fill, a dim warm world
-    def area(name, loc, size, energy, colour, shadow=True):
-        L = bpy.data.lights.new(name, 'AREA'); L.energy = energy; L.size = size; L.color = colour
-        L.use_shadow = shadow
-        o = bpy.data.objects.new(name, L); o.location = loc
-        o.rotation_euler = (-Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
-        col.objects.link(o)
-    area('key', (-2.0, 2.5, 4.0), 0.8, 900, (1.0, 0.9, 0.78))
-    area('fill', (3.5, -2.0, 3.0), 3.0, 260, (0.8, 0.85, 1.0), shadow=False)   # one shadow only
-    w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
-    w.node_tree.nodes['Background'].inputs['Color'].default_value = (0.25, 0.2, 0.16, 1)
-    w.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.5
+    lights_and_world(sc, col)
 
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam'))
     col.objects.link(cam); sc.camera = cam
@@ -230,23 +277,25 @@ def compose(dirpath, out, px_per_unit):
 
 
 def main():
-    global FONT
+    global FONT, BADGE
     a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
     out, FONT = a[0], a[1]
     preview = '--preview' in a
+    BADGE = '--badge' in a
+    aspect = BADGE_ASPECT if BADGE else ASPECT
     work = out + '.passes'
     os.makedirs(work, exist_ok=True)
-    w = W // 4 if preview else W
+    w = (BADGE_W if BADGE else W) // (4 if preview else 1)
     if '--pass' not in a:                               # each pass in a process of its own
         import subprocess
         for p in ('full', 'letters', 'objects'):
             subprocess.run([sys.executable, os.path.abspath(__file__)] + a + ['--pass', p], check=True)
-        sc_scale = w / (2 * 2.55 + 1.2)                 # pixels per unit, near enough for the outline
+        sc_scale = w / (BADGE_SCALE if BADGE else 2 * 2.55 + 1.2)   # pixels per unit, near enough for the outline
         compose(work, out, sc_scale)
         return
     which = a[a.index('--pass') + 1]
     sc = setup(64 if preview else 512)
-    sc.render.resolution_x, sc.render.resolution_y = w, round(w / ASPECT)
+    sc.render.resolution_x, sc.render.resolution_y = w, round(w / aspect)
     face, things, catcher = build(sc)
     if which == 'letters':                              # only the letters, for the outline
         for t in things[1:]:

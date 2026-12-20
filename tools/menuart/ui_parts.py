@@ -18,6 +18,9 @@ Writes into OUTDIR (ui/wq3_assets of a package), each part rendered in a process
   menu_top.png, menu_tex.png, menu_end.png
                 the in-game menu's column: its top with the rail, one row (a plank, repeated for each button,
                 with a hole of the button's shape: the menu draws it over the button), its bottom
+  cursor.png, scrollbar*.png, slider.png, slider_thumb.png
+                the cursor (a gunsight), the list's scrollbar (a groove in dark wood, brass arrow buttons and
+                thumb), the slider (a steel rod, the thumb a revolver cylinder's face)
   menu_width.png, menu_height.png
                 the tiled frame of the in-game submenus: the rail along the top and bottom, the moulding down
                 the sides; straight-grained, so they repeat without a seam
@@ -50,8 +53,20 @@ CART = (428, 128)
 COLUMN = (384, 63 + 3 * 54 + 54)
 ROWS = {'menu_top': (0, 63), 'menu_tex': (117, 171), 'menu_end': (225, 279)}
 TILES = {'menu_width': (384, 72), 'menu_height': (48, 63)}
+# small parts: their size on a 1920 x 1080 screen in mm (the menus' units stretch 3 x 2.25 there); each is
+# rendered at that aspect, so a round thing stays round on a 16:9 screen
+SMALL = {
+    'cursor': (72, 54),                         # 24 x 24 (ui_main.cpp, the cursor's hot spot in the middle)
+    'scrollbar_arrow_up_a': (48, 36), 'scrollbar_arrow_dwn_a': (48, 36),   # SCROLLBAR_SIZE 16
+    'scrollbar_arrow_left': (48, 36), 'scrollbar_arrow_right': (48, 36),
+    'scrollbar_thumb': (48, 36),
+    'scrollbar': (48, 144),                     # 16 wide, stretched down the list
+    'scrollbar_horz': (144, 36),
+    'slider': (288, 27),                        # SLIDER_WIDTH x SLIDER_HEIGHT 96 x 12
+    'slider_thumb': (42, 31.5),                 # 14 x 14
+}
 PARTS = (list(BOARDS) + ['button', 'button_inlay', 'button_hot', 'menu_go', 'menu_back', 'menu_go_h', 'menu_back_h',
-         'menu_column'] + list(TILES))
+         'menu_column'] + list(TILES) + list(SMALL))
 
 
 def setup(samples, w, h):
@@ -329,6 +344,105 @@ def tile(sc, which):
     lights(sc, sun=True)
 
 
+def torus(name, R, r, mat, seg=96, ring=16):
+    bm = bmesh.new()
+    bmesh.ops.create_circle(bm, cap_ends=False, radius=1, segments=seg)
+    bm.free()
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    verts = []
+    for i in range(seg):
+        a = 2 * math.pi * i / seg
+        row = []
+        for j in range(ring):
+            b = 2 * math.pi * j / ring
+            rr = R + r * math.cos(b)
+            row.append(bm.verts.new((rr * math.cos(a), rr * math.sin(a), r * math.sin(b))))
+        verts.append(row)
+    for i in range(seg):
+        for j in range(ring):
+            bm.faces.new((verts[i][j], verts[(i + 1) % seg][j], verts[(i + 1) % seg][(j + 1) % ring], verts[i][(j + 1) % ring]))
+    bm.to_mesh(me); bm.free()
+    me.shade_smooth()
+    me.materials.append(mat)
+    o = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(o)
+    return o
+
+
+def disc(name, r, h, mat, bevel):
+    return slab(name, [(r * math.cos(2 * math.pi * i / 96), r * math.sin(2 * math.pi * i / 96)) for i in range(96)],
+                0, h, mat, bevel)
+
+
+def triangle(name, size, z0, z1, mat, turn):
+    pts = [(size * math.cos(math.radians(90 + 120 * i)), size * math.sin(math.radians(90 + 120 * i))) for i in range(3)]
+    o = slab(name, pts, z0, z1, mat, 0.4 * MM)
+    o.rotation_euler.z = turn
+    return o
+
+
+def small(sc, which):
+    """the small parts, in mm of a 1080p screen, round things round there"""
+    w, h = SMALL[which]
+    W, H = w * MM, h * MM
+    br = brass()
+    steel = props.metal('ui_steel', (0.55, 0.56, 0.58), 0.18, tarnish=(0.40, 0.39, 0.37), tarnish_scale=300, rough_var=0.04)
+    dark = props.plain('ui_dark', (0.025, 0.018, 0.012), 0.45)
+    arrows = {'scrollbar_arrow_up_a': 0, 'scrollbar_arrow_dwn_a': math.pi,
+              'scrollbar_arrow_left': math.pi / 2, 'scrollbar_arrow_right': -math.pi / 2}
+    key = dict(key_size=0.8, world=0.25)
+    if which == 'cursor':
+        # a gunsight: a brass ring with steel cross wires, the hot spot where they cross
+        R = 19 * MM
+        torus('ring', R, 2.4 * MM, br)
+        for a in (0, math.pi / 2):
+            o = box('wire', -R, -0.55 * MM, R, 0.55 * MM, -0.6 * MM, 0.5 * MM, steel)
+            o.rotation_euler.z = a
+        for a in range(4):                                  # the posts that hold the wires, inside the ring
+            o = box('post', R - 4.5 * MM, -1.3 * MM, R - 1.0 * MM, 1.3 * MM, -1.0 * MM, 1.0 * MM, br, bevel=0.4 * MM)
+            o.rotation_euler.z = a * math.pi / 2
+    elif which in arrows:
+        disc('button', 15.5 * MM, 4 * MM, br, 1.6 * MM)
+        triangle('arrow', 7.5 * MM, 3.0 * MM, 4.6 * MM, dark, arrows[which])
+    elif which == 'scrollbar_thumb':
+        o = slab('thumb', rounded_rect(30 * MM, 30 * MM, 6 * MM), 0, 4 * MM, br, 1.4 * MM)
+        for k in (-1, 0, 1):                                # grip lines
+            box('grip', -9 * MM, k * 6 * MM - 0.8 * MM, 9 * MM, k * 6 * MM + 0.8 * MM, 3.2 * MM, 4.4 * MM, dark, bevel=0.3 * MM)
+    elif which in ('scrollbar', 'scrollbar_horz'):
+        # a groove in dark wood: two straight-grained rails along it and a dark floor
+        along = 'Y' if which == 'scrollbar' else 'X'
+        L = (H if along == 'Y' else W) * 3
+        t = (W if along == 'Y' else H)
+        wood = straight_wood('track', 'Y', RAIL)            # object space: the pieces are turned below
+        floor = box('floor', -t / 2, -L / 2, t / 2, L / 2, -3 * MM, -2 * MM, props.plain('ui_floor', (0.02, 0.014, 0.009), 0.9))
+        for sgn in (-1, 1):
+            o = box('rail', sgn * t / 2 - sgn * 7 * MM, -L / 2, sgn * t / 2, L / 2, -3 * MM, 3 * MM, wood, bevel=1.5 * MM)
+        if along == 'X':
+            for o in [o for o in bpy.context.scene.objects if o.type == 'MESH']:
+                o.rotation_euler.z = math.pi / 2
+        key['sun'] = True
+    elif which == 'slider':
+        # a polished steel rod with a brass ferrule at each end
+        L = W - 6 * MM
+        o = disc('rod', 3.6 * MM, L - 16 * MM, steel, 0.6 * MM)
+        o.rotation_euler.y = math.pi / 2
+        o.location.x = -(L - 16 * MM) / 2
+        for sgn in (-1, 1):
+            f = disc('ferrule', 5.5 * MM, 9 * MM, br, 1.2 * MM)
+            f.rotation_euler.y = math.pi / 2
+            f.location.x = sgn * (L / 2) - (9 * MM if sgn > 0 else 0)
+    elif which == 'slider_thumb':
+        # the face of a revolver's cylinder, real size, the frame fitted round it
+        c = props.spare_cylinder(sc.collection)
+        c.data.transform(Matrix.Translation((0, 0, -0.83 * 0.0254)))
+        c.data.transform(Matrix.Rotation(-math.pi / 2, 4, 'Y'))
+        k = 42 * MM / (H * 0.94)
+        W, H = W * k, H * k
+    ortho_camera(sc, W, H)
+    lights(sc, **key)
+
+
 def rounded_rect(w, h, r, n=8):
     pts = []
     for cx, cy, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180),
@@ -435,11 +549,13 @@ def render_part(which, outdir, preview):
         w, h = COLUMN
     elif which in TILES:
         w, h = TILES[which]
+    elif which in SMALL:
+        w, h = SMALL[which]
     elif which.startswith('button'):
         w, h = BUTTON
     else:
         w, h = CART
-    k = SCALE / (4 if preview else 1)
+    k = (SCALE if which not in SMALL else 4) / (4 if preview else 1)
     samples = 32 if preview else (256 if which != 'button_inlay' else 16)
     sc = setup(samples, round(w * k), round(h * k))
     if which in BOARDS:
@@ -448,6 +564,8 @@ def render_part(which, outdir, preview):
         column(sc)
     elif which in TILES:
         tile(sc, which)
+    elif which in SMALL:
+        small(sc, which)
     elif which.startswith('button'):
         button(sc, which)
         if which == 'button_inlay':
@@ -464,7 +582,7 @@ def compose(outdir):
     P = os.path.join(outdir, 'passes')
     def load(n):
         return Image.open(os.path.join(P, n + '.png')).convert('RGBA')
-    for n in list(BOARDS) + ['button', 'menu_go', 'menu_back'] + list(TILES):
+    for n in list(BOARDS) + ['button', 'menu_go', 'menu_back'] + list(TILES) + [n for n in SMALL if n != 'cursor']:
         if os.path.exists(os.path.join(P, n + '.png')):
             load(n).save(os.path.join(outdir, n + '.png'), optimize=True)
     if all(os.path.exists(os.path.join(P, n + '.png')) for n in ('button_hot', 'button_inlay')):
@@ -479,6 +597,15 @@ def compose(outdir):
         rgb = (rgb * 0.45 + gold * 0.55) * m + warm * (1 - m)   # the line lit gold (the view transform pales it), the glow warm
         out = np.dstack([rgb, a]).clip(0, 255).astype(np.uint8)
         Image.fromarray(out).save(os.path.join(outdir, 'button_selected.png'), optimize=True)
+    f = os.path.join(P, 'cursor.png')
+    if os.path.exists(f):                                   # a dark edge, to see it on light wood as well
+        im = Image.open(f).convert('RGBA')
+        r = max(3, im.height // 60) | 1
+        edge = im.getchannel('A').filter(ImageFilter.MaxFilter(r)).filter(ImageFilter.GaussianBlur(r / 3))
+        under = Image.new('RGBA', im.size, (30, 18, 10, 0))
+        under.putalpha(edge.point(lambda v: v * 0.8))
+        under.alpha_composite(im)
+        under.save(os.path.join(outdir, 'cursor.png'), optimize=True)
     f = os.path.join(P, 'menu_column.png')
     if os.path.exists(f):
         col = Image.open(f).convert('RGBA')
