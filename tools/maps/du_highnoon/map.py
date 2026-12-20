@@ -152,6 +152,13 @@ WHEELS = dict(F.WHEELS, face_shader=WHEEL, edge_shader=WHEEL + "_edge")
 # (~/tmp/sgmaps/highnoon/lampcal.py: at 40 the upper pair gave x0.89 of 1.1, the lower x1.42)
 LAMP_COLOUR = "1 0.9 0.5"
 LAMPS = {(-72, -2432, 108): 46, (328, -2432, 108): 46, (264, -2744, 76): 27, (-8, -2744, 76): 27}
+# the cellar under the courtyard's lower arcade (y -2752..-2632): its doorway recess and vaults lit warm in 1.1 (walls
+# up to 119-159), 0.37-0.6 of 1.1 in the relight. Point lights in the lamps' colour fitted to 1.1's
+# lightmaps (~/tmp/sgmaps/bright/fill.py), x0.8 of the fit after one relight (at the fit's strengths the cellar
+# came out x1.2-1.4 of 1.1, at x0.7 x1.0-1.3 with the lamps' hot spots at 0.7-0.9)
+CELLAR_FILLS = {(302, -2722, 74): 15.4, (270, -2690, 74): 14.4, (14, -2722, 74): 12.9, (-18, -2722, 74): 9.1,
+                (14, -2690, 74): 8, (-18, -2690, 74): 7.2, (-50, -2722, 74): 6.4, (270, -2722, 74): 4,
+                (238, -2690, 74): 5.6, (238, -2722, 74): 4.8}
 
 # compile-only (loaded before the pk3's shaders, never packaged): 1.1's sky shader with more sky light and less
 # sun, and a floor of the light (_minLight) of 13 for 7. Relit with 1.1's values (sun 45, sky light 100,
@@ -159,8 +166,12 @@ LAMPS = {(-72, -2432, 108): 46, (328, -2432, 108): 46, (264, -2744, 76): 27, (-8
 # 14.6 against 1.1's 21.4, the plaster walls 8 against 12.6; 1.1's floor is at ~13 with its _minLight 7 (as
 # dm_mine's). Relit (~/tmp/sgmaps/highnoon/relight.py, suncolour.py): sun 34 sky 200 ground 106/22.6 walls 14;
 # sun 28 sky 180 ground 94/21.3 walls 13.7, the faces up x1.01 down .57 N .84 S .73 E .84 W .78 of 1.1
-# (sky ~0.4 and sun ~0.7 per unit on the sunlit ground, the shade mostly sky)
-SUN, SKY, MINLIGHT = 28, 160, 13
+# (sky ~0.4 and sun ~0.7 per unit on the sunlit ground, the shade mostly sky). Sun 28, sky 160 left the walls at
+# 0.87-0.92 of 1.1 at the same spots and the ground up 1.00 (~/tmp/sgmaps/bright/scan.py: points on 1.1's lit
+# surfaces, the relight's luxel at each); sun 31, sky 190: walls 0.98-1.05, the ground up 1.16; sun 29, sky 240:
+# walls 1.14-1.24, up 1.38 (the sky lifts the walls and the ground alike, so no pair gives both at 1.0; nothing
+# may be darker than 1.1, players must stay visible)
+SUN, SKY, MINLIGHT = 31, 190, 13
 SKY_COMPILE = f"""textures/sg_sky/sb-desert512
 {{
 	qer_editorimage env/sb-desert512_ft.tga
@@ -424,6 +435,8 @@ def edit(text, work):
         if LAMPS[c]:
             ents.append({"classname": "light", "origin": f"{x:g} {y:g} {z:g}", "light": str(LAMPS[c]),
                          "_color": LAMP_COLOUR})
+    ents += [{"classname": "light", "origin": "%g %g %g" % c, "light": f"{v:g}", "_color": LAMP_COLOUR}
+             for c, v in CELLAR_FILLS.items()]
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     # 1.1 was lit without -patchshadows: its palms, cacti and arches cast no shadow (br_santacruz's)
@@ -434,10 +447,6 @@ def edit(text, work):
 
 
 def package(work, out):
-    """the game shaders go into the package with the map; the packaged deluxe maps get the patches' luxels
-    mended too (build.py's deluxefix run leaves patches out: the flat patches round the courtyard's cellar
-    vaults, lit by _minLight alone, rendered black)"""
-    import deluxefix
+    """the game shaders go into the package with the map"""
     (out / "scripts").mkdir(exist_ok=True)
     shutil.copy(work / f"base/smokinguns/scripts/sgmaps_{NAME}.shader", out / "scripts")
-    print("patch luxels mended:", deluxefix.fix(out / f"maps/{NAME}.bsp", out / f"maps/{NAME}", patches=True))
