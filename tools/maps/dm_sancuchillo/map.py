@@ -545,14 +545,17 @@ LAMPS = {(168, -852, 203): 34, (-1992, -1308, 129): 34, (216, -1412, 203): 34, (
 # 28/28/35: x1.21/2.06/1.80). (The windows' glass_glass panes, q3map_surfacelight 600 in func_breakables, give no
 # light today either, but 1.1 shows none from them in the rooms behind: 1.1 / relight 1.3-24 / 2.2-25 by rays from
 # the rooms' middles)
-FILLS = {(472, -626, 64): 24, (190, -1320, 70): 15, (-72, -724, 224): 24}
+# The room behind the arch kept its west wall (x 120, y -1340..-1290) at 13-24 where 1.1 has 35-41 (nothing may be
+# darker than 1.1 at the same spot: players must stay visible): a spotlight from the room's middle at that wall
+# (SPOTS) gives 35-47; a point light there lit the whole room (its ceiling x1.9, ~/tmp/sgmaps/bright/sc/S2)
+FILLS = {(472, -626, 64): 24, (190, -1320, 70): 15, (-72, -724, 224): 24, (220, -1300, 55): 36}
 FILL_COLOUR = "1 1 1"
 # the globe at (-72 -1210 112) is half a shell on its west side: 1.1 lit only the wall behind it (x -120, peak 88
 # at (-120 -1230 110), 56 40 units out; ~/tmp/sgmaps/sancuchillo/lp.py grid old 0 1 -120 ...) and left the room
 # to its east dark (6.3 within 48 units), where a point light lit it (x4.8) but left the wall at minlight: a
 # spotlight at the wall instead, {lamp: (target, the cone's radius at the target)}; its LAMPS strength by the
 # wall's grid (18: peak 35, 61: 119, 43: 84 against 1.1's 88, 54 against 56 40 units out)
-SPOTS = {(-72, -1210, 112): ((-120, -1216, 104), 150)}
+SPOTS = {(-72, -1210, 112): ((-120, -1216, 104), 150), (220, -1300, 55): ((120, -1305, 55), 130)}
 LIGHT_COMPILE = """textures/sg_sfx/lwhite
 {
 	surfaceparm nomarks
@@ -636,10 +639,6 @@ def edit(text, work):
 
 
 def package(work, out):
-    """the game shaders go into the package with the map; the packaged deluxe maps get the patches' luxels mended
-    too (build.py's deluxefix run leaves patches out, and patches lit by _minlight alone render black: 2062
-    luxels here; du_highnoon's package())"""
-    import deluxefix
+    """the game shaders go into the package with the map"""
     (out / "scripts").mkdir(exist_ok=True)
     shutil.copy(work / "base/smokinguns/scripts/sgmaps_sancuchillo.shader", out / "scripts")
-    print("patch luxels mended:", deluxefix.fix(out / f"maps/{NAME}.bsp", out / f"maps/{NAME}", patches=True))
