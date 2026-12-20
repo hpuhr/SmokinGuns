@@ -69,8 +69,23 @@ BOULDERS_CFG = {
     "blend": {"noise": [[500, 1.0], [200, 0.6], [80, 0.25]], "bias": 0.9, "softness": 0.12},
 }
 
-# compile-only sky shader with the light 1.1 was lit with (br_coyotebluff sets one; None: the shipped sky's)
-SKY_COMPILE = None
+# compile-only sky shader with the light 1.1 was lit with (br_coyotebluff sets its own). The shipped dasky1 (sun
+# 120, sky light 100) left the shade darker than 1.1's: luxels 1.1 has at 1-30 came out at 0.67-0.87 of it at the
+# same spots, while the sunlit ones at 1.07-1.15 (~/tmp/sgmaps/floor/floorstat.py, bins.py). Sky light 140 with
+# sun 110 lifted the renders to 1.16-1.22 of 1.1's; sky light 120 with sun 115: the shade bins 0.75-1.0, the sunlit
+# ones 1.08-1.21, the facings 0.88-1.00 (lightcheck, floor 0), the render frames 0.99-1.19 of 1.1's
+SKY_COMPILE = """textures/sg_sky/dasky1
+{
+	qer_editorimage env/dasky1/dasky1.tga
+	surfaceparm noimpact
+	surfaceparm nolightmap
+	surfaceparm sky
+	q3map_sunExt .5 .37 .19 115 260 17 1 16
+	q3map_lightmapFilterRadius 0 8
+	q3map_skylight 120 5
+	skyparms env/dasky1/dashsky 128 -
+}
+"""
 
 # 1.1's baked models. The pine branches are vertex-lit (black on a misc_model) with a darker copy as their
 # back side: one lightmapped two-sided copy instead. (The torches' and the camp fire's flames, sg_sfx/sgfire,
