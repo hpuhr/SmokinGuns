@@ -16,7 +16,11 @@ on its whole block: there a direction that leaves it under 0.3 (below which Daem
 lightmap's brightness) is mended too, and so is the block's padding next to it, which bilinear filtering
 reads. Luxels of other surfaces come out as before.
 
-    deluxefix.py MAP.bsp LIGHTMAP_DIR [--dry]
+patches=True (--patches) also mends the patches' luxels, tessellated here as the engine does (du_highnoon:
+the flat patches round the cellar vaults, lit by _minlight alone, held no direction and rendered black).
+Off by default: build.py runs without it, so the maps lit so far stay as they are.
+
+    deluxefix.py MAP.bsp LIGHTMAP_DIR [--dry] [--patches]
 """
 import struct
 import sys
@@ -35,17 +39,42 @@ def around(a):
     return sum(p[y:y + h, x:x + w] for y in range(3) for x in range(3))
 
 
-def fix(bsp_path, lm_dir, dry=False):
+def patch_mesh(cp, width, height, steps=8):
+    """a patch's control points (bsp vertices, width x height) as vertices and triangles: each 3x3 block a
+    biquadratic Bezier patch, steps x steps quads (the vertex columns all interpolated alike)"""
+    cp = cp.reshape(height, width, -1)
+    t = np.linspace(0, 1, steps + 1)
+    basis = np.stack([(1 - t) ** 2, 2 * t * (1 - t), t ** 2], 1)
+    g = np.arange((steps + 1) ** 2).reshape(steps + 1, steps + 1)
+    quad = np.stack([g[:-1, :-1], g[:-1, 1:], g[1:, 1:], g[1:, :-1]], -1).reshape(-1, 4)
+    one = np.concatenate([quad[:, [0, 1, 2]], quad[:, [0, 2, 3]]])
+    verts, tris = [], []
+    for i in range(0, height - 2, 2):
+        for j in range(0, width - 2, 2):
+            tris.append(one + sum(len(v) for v in verts))
+            verts.append(np.einsum("ua,vb,abf->uvf", basis, basis, cp[i:i + 3, j:j + 3]).reshape(-1, cp.shape[2]))
+    return np.concatenate(verts), np.concatenate(tris)
+
+
+def fix(bsp_path, lm_dir, dry=False, patches=False):
     """give the bad deluxe luxels of every lightmapped surface the surface's normal; returns their number"""
     b = Path(bsp_path).read_bytes()
     lump = [struct.unpack_from("<ii", b, 8 + 8 * i) for i in range(17)]
     verts = np.frombuffer(b[lump[10][0]:lump[10][0] + lump[10][1]], np.float32).reshape(-1, 11)
     index = np.frombuffer(b[lump[11][0]:lump[11][0] + lump[11][1]], np.int32)
     tris = {}  # lightmap file number: triangles (vertex numbers) of each surface
+    extra = []  # the patches' tessellated vertices, numbered on after the bsp's
     for k in range(lump[13][1] // 104):
         s = struct.unpack_from("<12i", b, lump[13][0] + k * 104)
         if s[2] in (1, 3) and s[7] >= 0 and s[6]:
             tris.setdefault(s[7], []).append(index[s[5]:s[5] + s[6]].reshape(-1, 3) + s[3])
+        elif patches and s[2] == 2 and s[7] >= 0:
+            width, height = struct.unpack_from("<2i", b, lump[13][0] + k * 104 + 96)
+            v, t = patch_mesh(verts[s[3]:s[3] + s[4], :10].astype(np.float64), width, height)
+            tris.setdefault(s[7], []).append(t + len(verts) + sum(len(x) for x in extra))
+            extra.append(np.pad(v, ((0, 0), (0, 1))).astype(np.float32))
+    if extra:
+        verts = np.concatenate([verts] + extra)
     changed = 0
     for lm, surfs in tris.items():
         f = Path(lm_dir) / f"lm_{lm + 1:04d}.tga"  # the deluxe map follows its lightmap
@@ -147,4 +176,4 @@ def fix(bsp_path, lm_dir, dry=False):
 
 
 if __name__ == "__main__":
-    print(fix(sys.argv[1], sys.argv[2], dry="--dry" in sys.argv))
+    print(fix(sys.argv[1], sys.argv[2], dry="--dry" in sys.argv, patches="--patches" in sys.argv))
