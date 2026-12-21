@@ -820,6 +820,12 @@ qboolean Rect_ContainsPoint(rectDef_t *rect, float x, float y) {
 	return qfalse;
 }
 
+// A point on a menu: a fullscreen menu covers the whole screen, also the sides of one wider than
+// 4:3, where its items in the art layer can be
+static qboolean Menu_ContainsPoint(menuDef_t *menu, float x, float y) {
+	return menu->fullScreen || Rect_ContainsPoint(&menu->window.rect, x, y);
+}
+
 int Menu_ItemsMatchingGroup(menuDef_t *menu, const char *name) {
 	int i;
 	int count = 0;
@@ -2668,7 +2674,7 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 	}
 
 	// see if the mouse is within the window bounds and if so is this a mouse click
-	if (down && !(menu->window.flags & WINDOW_POPUP) && !Rect_ContainsPoint(&menu->window.rect, DC->cursorx, DC->cursory)) {
+	if (down && !(menu->window.flags & WINDOW_POPUP) && !Menu_ContainsPoint(menu, DC->cursorx, DC->cursory)) {
 		static qboolean inHandleKey = qfalse;
 		if (!inHandleKey && ( key == K_MOUSE1 || key == K_MOUSE2 || key == K_MOUSE3 ) ) {
 			inHandleKey = qtrue;
@@ -6118,7 +6124,7 @@ void Display_CacheAll(void) {
 
 static qboolean Menu_OverActiveItem(menuDef_t *menu, float x, float y) {
 	if (menu && menu->window.flags & (WINDOW_VISIBLE | WINDOW_FORCED)) {
-		if (Rect_ContainsPoint(&menu->window.rect, x, y)) {
+		if (Menu_ContainsPoint(menu, x, y)) {
 			int i;
 			for (i = 0; i < menu->itemCount; i++) {
 				// turn off focus each item

@@ -35,12 +35,13 @@ RELEASE = os.path.join(os.path.dirname(BUILD), "release")
 PACKAGE_ARGS = ("-libpath", RELEASE, "-set", "vm.cgame.type", "0", "-set", "vm.sgame.type", "0")
 
 
-def client_args(*args, requires=None):
+def client_args(*args, requires=None, size=None):
 	"""Start the client of a test with more engine arguments. With requires, skip the test
-	when that path does not exist."""
+	when that path does not exist. size is the screen's (width, height)."""
 	def decorate(fn):
 		fn.client_args = args
 		fn.requires = requires
+		fn.client_size = size
 		return fn
 	return decorate
 
@@ -64,6 +65,22 @@ def back_to_main(client, presses=3):
 		if "main" in client.state()["visible"]:
 			return
 	raise TestFailure(f"{presses} presses of Escape did not return to the main menu: {client.state()}")
+
+
+@client_args(size=(2580, 1080))
+def test_main_menu_props_take_clicks_on_a_wide_screen(client):
+	# The main menu's picture fills a wide screen, and its buttons are on its props (artspace),
+	# some of them beside the 4:3 middle, such as the oil can right of it at 21:9. A click there
+	# is on the fullscreen menu, not outside it.
+	client.wait_menu("main")
+	time.sleep(1)
+	client.screenshot(os.path.join(SHOTS, "main_menu_21_9.png"))
+	for button, opens in (("settings_button", "setup_menu"), ("joinserver_button", "pop_multiplayer"),
+			("createserver_button", "skirmish"), ("demos_button", "demo"), ("quit_button", "quit_popmenu")):
+		x, y, w, h = menu_rects("main.menu", client.screen_size())[button]
+		client.click_at(x + w / 2, y + h / 2)
+		client.wait_menu(opens)
+		back_to_main(client)
 
 
 def test_main_menu_at_startup(client):
@@ -1373,7 +1390,7 @@ def main(filters):
 			continue
 		start = time.time()
 		try:
-			with Client(*getattr(fn, "client_args", ()), name=name) as client:
+			with Client(*getattr(fn, "client_args", ()), name=name, size=getattr(fn, "client_size", None)) as client:
 				try:
 					fn(client)
 				except Exception:

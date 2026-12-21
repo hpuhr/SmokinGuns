@@ -222,9 +222,11 @@ class Server:
 class Client:
 	"""One headless client. Use it as a context manager."""
 
-	def __init__(self, *extra_args, name="client", home=None):
-		"""home reuses the home directory of an earlier client, and keeps it."""
+	def __init__(self, *extra_args, name="client", home=None, size=None):
+		"""home reuses the home directory of an earlier client, and keeps it. size is the screen's
+		(width, height), by default WIDTH and HEIGHT."""
 		self.name = name
+		self.width, self.height = size or (WIDTH, HEIGHT)
 		self.extra_args = list(extra_args)
 		self.own_home = home is None
 		self.home = home or tempfile.mkdtemp(prefix="sgui-")
@@ -236,7 +238,7 @@ class Client:
 	def __enter__(self):
 		subprocess.run([os.path.join(REPO, "run-sgpx.sh"), "links"], check=True)
 		self.xvfb = subprocess.Popen(
-			["Xvfb", "-displayfd", "1", "-screen", "0", f"{WIDTH}x{HEIGHT}x24", "-nolisten", "tcp"],
+			["Xvfb", "-displayfd", "1", "-screen", "0", f"{self.width}x{self.height}x24", "-nolisten", "tcp"],
 			stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 		display = self.xvfb.stdout.readline().decode().strip()
 		env = dict(os.environ)
@@ -250,7 +252,7 @@ class Client:
 		self.proc = subprocess.Popen(
 			debugger + [os.path.join(BUILD, "daemon"), "-homepath", self.home] + ENGINE_ARGS + [
 				"-set", "r_fullscreen", "0", "-set", "r_mode", "-1",
-				"-set", "r_customwidth", str(WIDTH), "-set", "r_customheight", str(HEIGHT),
+				"-set", "r_customwidth", str(self.width), "-set", "r_customheight", str(self.height),
 			] + self.extra_args,
 			stdout=self.log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, env=env)
 		self.wait_log(r"ui_menus|UI menu load time", timeout=60, start=0)
@@ -340,12 +342,13 @@ class Client:
 	# --- input ---
 
 	def screen_size(self):
-		return WIDTH, HEIGHT
+		return self.width, self.height
 
 	def click_at(self, x, y):
 		"""Click at a point in 640x480 UI units. The UI keeps its proportions, centered on the screen."""
-		scale = min(WIDTH / 640, HEIGHT / 480)
-		sx, sy = int(x * scale + (WIDTH - 640 * scale) / 2), int(y * scale + (HEIGHT - 480 * scale) / 2)
+		width, height = self.screen_size()
+		scale = min(width / 640, height / 480)
+		sx, sy = int(x * scale + (width - 640 * scale) / 2), int(y * scale + (height - 480 * scale) / 2)
 		subprocess.run(["xdotool", "mousemove", str(sx), str(sy)], env=self.env, check=True)
 		time.sleep(0.3)
 		subprocess.run(["xdotool", "click", "1"], env=self.env, check=True)
