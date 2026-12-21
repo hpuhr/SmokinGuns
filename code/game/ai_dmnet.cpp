@@ -1975,27 +1975,35 @@ void AIEnter_Seek_NBG(bot_state_t *bs, const char *s) {
 
 /*
 ==================
-BotBRLogStuck
+BotBRStuck
 
-bot_decisionlog: a bot going for a bag or an escape that hasn't got 32 units away in 3 s, once
-each 3 s: what it tries ("BotBRStuck: <client> area <area> goal <area> <origin> fail <failure>
-blocked <blocked> by <entity classname origin> travel <traveltype> cmd <forward> <right> <up>
-at <origin> near <the nearest other living player within 64 units: client team origin>"), for
-maps where robbers don't get to the bag. Botlib names no blocker on a ladder.
+A bot going for a bag or an escape that hasn't got 32 units away in 2 s, by a breakable only
+dynamite breaks, throws a stick at it (BotBRBreakNear): botlib names no blocker while it walks to
+where a jump over it starts (br_durango's boards in front of a vault).
+
+bot_decisionlog: one that hasn't got 32 units away in 3 s, once each 3 s: what it tries
+("BotBRStuck: <client> area <area> goal <area> <origin> fail <failure> blocked <blocked> by
+<entity classname origin> travel <traveltype> cmd <forward> <right> <up> at <origin> near <the
+nearest other living player within 64 units: client team origin> dir <move direction> hit <what a
+player's box 16 units the last command's way hits: fraction, plane normal, entity, contents,
+solid: 1 starts in solid, 3 all in solid>
+ground <entity> vel <velocity>"), for maps where robbers don't get to the bag. Botlib names no blocker on a ladder.
 ==================
 */
-static void BotBRLogStuck(bot_state_t *bs, bot_goal_t *goal, bot_moveresult_t *moveresult) {
+static void BotBRStuck(bot_state_t *bs, bot_goal_t *goal, bot_moveresult_t *moveresult) {
 	int i, near = -1;
 	float d, best = Square(64);
 
-	if (!bot_decisionlog.integer || (bs->brgoal != 1 && bs->brgoal != 2))
+	if (bs->brgoal != 1 && bs->brgoal != 2)
 		return;
 	if (DistanceSquared(bs->origin, bs->brstuck_origin) > Square(32)) {
 		VectorCopy(bs->origin, bs->brstuck_origin);
-		bs->brstuck_time = FloatTime();
+		bs->brstuck_time = bs->brstuck_log = FloatTime();
 		return;
 	}
-	if (FloatTime() <= bs->brstuck_time + 3)
+	if (FloatTime() > bs->brstuck_time + 2 && BotBRBreakNear(bs))
+		return;
+	if (!bot_decisionlog.integer || FloatTime() <= bs->brstuck_log + 3)
 		return;
 	for (i = 0; i < level.maxclients; i++) {
 		const gentity_t *e = &g_entities[i];
@@ -2008,14 +2016,29 @@ static void BotBRLogStuck(bot_state_t *bs, bot_goal_t *goal, bot_moveresult_t *m
 			near = i;
 		}
 	}
+	// what a player's box 16 units along the last command's move hits, with the bot's mask
+	// (g_active.cpp)
+	trace_t tr;
+	vec3_t end, dir, fwd, right, yaw = {0, 0, 0};
+	yaw[YAW] = bs->cur_ps.viewangles[YAW];
+	AngleVectors(yaw, fwd, right, NULL);
+	VectorScale(fwd, bs->lastucmd.forwardmove, dir);
+	VectorMA(dir, bs->lastucmd.rightmove, right, dir);
+	VectorNormalize(dir);
+	VectorMA(bs->origin, 16, dir, end);
+	trap_Trace(&tr, bs->origin, g_entities[bs->client].r.mins, g_entities[bs->client].r.maxs, end, bs->client,
+		MASK_PLAYERSOLID | CONTENTS_BOTCLIP);
 	const int b = moveresult->blockentity;
-	G_LogPrintf("BotBRStuck: %i area %i goal %i %s fail %i blocked %i by %i %s %s travel %i cmd %i %i %i at %s near %i %i %s\n",
+	G_LogPrintf("BotBRStuck: %i area %i goal %i %s fail %i blocked %i by %i %s %s travel %i cmd %i %i %i at %s near %i %i %s"
+		" dir (%.2f %.2f) hit %.2f (%.2f %.2f %.2f) ent %i contents %#x solid %i ground %i vel %s\n",
 		bs->client, bs->areanum, goal->areanum, vtos(goal->origin), moveresult->failure, moveresult->blocked, b,
 		b > 0 && b < ENTITYNUM_MAX_NORMAL && g_entities[b].classname ? g_entities[b].classname : "-",
 		b > 0 && b < ENTITYNUM_MAX_NORMAL ? vtos(g_entities[b].r.currentOrigin) : "-", moveresult->traveltype,
 		bs->lastucmd.forwardmove, bs->lastucmd.rightmove, bs->lastucmd.upmove, vtos(bs->origin),
-		near, near >= 0 ? g_entities[near].client->sess.sessionTeam : -1, near >= 0 ? vtos(g_entities[near].r.currentOrigin) : "-");
-	bs->brstuck_time = FloatTime();
+		near, near >= 0 ? g_entities[near].client->sess.sessionTeam : -1, near >= 0 ? vtos(g_entities[near].r.currentOrigin) : "-",
+		dir[0], dir[1], tr.fraction, tr.plane.normal[0], tr.plane.normal[1], tr.plane.normal[2], tr.entityNum, tr.contents, tr.startsolid + 2 * tr.allsolid,
+		bs->cur_ps.groundEntityNum, vtos(bs->cur_ps.velocity));
+	bs->brstuck_log = FloatTime();
 }
 
 /*
@@ -2109,7 +2132,7 @@ int AINode_Seek_NBG(bot_state_t *bs) {
 	}
 	//move towards the goal
 	bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
-	BotBRLogStuck(bs, &goal, &moveresult);
+	BotBRStuck(bs, &goal, &moveresult);
 	//if the movement failed
 	if (moveresult.failure) {
 		//reset the avoid reach, otherwise bot is stuck in current area
@@ -2313,7 +2336,7 @@ int AINode_Seek_LTG(bot_state_t *bs)
 	}
 	//move towards the goal
 	bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
-	BotBRLogStuck(bs, &goal, &moveresult);
+	BotBRStuck(bs, &goal, &moveresult);
 	//if the movement failed
 	if (moveresult.failure) {
 		//reset the avoid reach, otherwise bot is stuck in current area

@@ -433,8 +433,11 @@ static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goa
 		if (!bx.aas.AAS_AreaReachability(areas[i]) || !bx.aas.AAS_AreaInfo(areas[i], &info))
 			continue;
 		memset(&g, 0, sizeof(g));
-		g.origin[0] = BotBRClamp(mins[0], maxs[0], info.center[0]);
-		g.origin[1] = BotBRClamp(mins[1], maxs[1], info.center[1]);
+		// 16 units into the box, or its middle: botlib walks to the goal the slower the closer
+		// it gets, and from the box's edge the bot stood 3 units short on a slope (br_durango)
+		for (int k = 0; k < 2; k++)
+			g.origin[k] = maxs[k] - mins[k] > 32 ? BotBRClamp(mins[k] + 16, maxs[k] - 16, info.center[k])
+				: (mins[k] + maxs[k]) / 2;
 		g.origin[2] = BotBRClamp(mins[2], maxs[2], info.center[2]);
 		g.areanum = areas[i];
 		g.entitynum = ent->s.number;
@@ -597,6 +600,36 @@ qboolean BotBreakBreakable(bot_state_t *bs, int entitynum, const vec3_t point) {
 		G_LogPrintf("BotBR: %i break %i\n", bs->client, entitynum);
 	activategoal.time = FloatTime() + 10;
 	return BotGoForActivateGoal(bs, &activategoal);
+}
+
+/*
+==================
+BotBRBreakNear
+
+A breakable only dynamite breaks within 64 units of the bot's box: break it (BotBRStuck). qtrue
+when the bot goes for one.
+==================
+*/
+qboolean BotBRBreakNear(bot_state_t *bs) {
+	int i, k;
+	vec3_t p;
+
+	for (i = MAX_CLIENTS; i < level.num_entities; i++) {
+		gentity_t *ent = &g_entities[i];
+		if (!ent->inuse || !ent->r.linked || !ent->takedamage || ent->s.weapon != WP_DYNAMITE ||
+			Q_stricmp(ent->classname, "func_breakable"))
+			continue;
+		for (k = 0; k < 3; k++)
+			p[k] = bs->origin[k] < ent->r.absmin[k] ? ent->r.absmin[k] :
+				bs->origin[k] > ent->r.absmax[k] ? ent->r.absmax[k] : bs->origin[k];
+		// the player's box is 15 units to the side, 24 down, 32 up
+		if (fabs(p[0] - bs->origin[0]) > 15 + 64 || fabs(p[1] - bs->origin[1]) > 15 + 64 ||
+			p[2] - bs->origin[2] > 32 + 64 || bs->origin[2] - p[2] > 24 + 64)
+			continue;
+		if (BotBreakBreakable(bs, i, p))
+			return qtrue;
+	}
+	return qfalse;
 }
 
 // A robber near his bag: break what stands in the line to it (a safe's door).
@@ -835,25 +868,30 @@ void BotTeamGoals(bot_state_t *bs, int retreat) {
 ==================
 BotPointAreaNum
 
-The area of a point, or of the point 10 units up. A bot pressed to a wall can stand in a seam
-between areas (br_cobber: a strip 4 units wide by a wall, mbspc's area ends a unit short): then
-the nearest area with reachabilities that a player's box there touches, as botlib's movement
-finds one (BotFuzzyPointReachabilityArea). Without, the bot had no area, so no route to any goal,
-and stood there for good.
+The area with reachabilities of a point, or of the point 10 units up. A bot pressed to a wall can
+stand in a seam between areas (br_cobber: a strip 4 units wide by a wall, mbspc's area ends a unit
+short), or in an area without reachabilities (on top of a low wall in br_durango's vault door, on
+another's head): then the nearest area with reachabilities that a player's box there touches, as
+botlib's movement finds one (BotFuzzyPointReachabilityArea). Without, the bot had no route to any
+goal and stood there for good. Failing that, the point's area.
 ==================
 */
 int BotPointAreaNum(vec3_t origin) {
-	int areanum, numareas, areas[16], i;
+	int areanum, pointarea, numareas, areas[16], i;
 	vec3_t end, mins, maxs, center;
 	float d, bestdist = 0;
 	aas_areainfo_t info;
 
-	areanum = bx.aas.AAS_PointAreaNum(origin);
-	if (areanum) return areanum;
+	pointarea = bx.aas.AAS_PointAreaNum(origin);
+	if (pointarea && bx.aas.AAS_AreaReachability(pointarea)) return pointarea;
 	VectorCopy(origin, end);
 	end[2] += 10;
 	numareas = bx.aas.AAS_TraceAreas(origin, end, areas, NULL, 10);
-	if (numareas > 0) return areas[0];
+	for (i = 0; i < numareas; i++) {
+		if (bx.aas.AAS_AreaReachability(areas[i])) return areas[i];
+		if (!pointarea) pointarea = areas[i];
+	}
+	areanum = 0;
 	VectorSet(mins, -16, -16, -24);
 	VectorSet(maxs, 16, 16, 32);
 	VectorAdd(origin, mins, mins);
@@ -872,7 +910,7 @@ int BotPointAreaNum(vec3_t origin) {
 			bestdist = d;
 		}
 	}
-	return areanum;
+	return areanum ? areanum : pointarea;
 }
 
 /*

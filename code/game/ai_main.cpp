@@ -1740,6 +1740,9 @@ int BotInitLibrary(void) {
 	bx.BotLibVarSet("g_gametype", buf);
 	//bot developer mode and log file
 	bx.BotLibVarSet("bot_developer", bot_developer.string);
+	// bot_decisionlog also logs links the bots don't get through in time (BotMoveToGoal)
+	trap_Cvar_VariableStringBuffer("bot_decisionlog", buf, sizeof(buf));
+	bx.BotLibVarSet("bot_reachlog", buf);
 	trap_Cvar_VariableStringBuffer("logfile", buf, sizeof(buf));
 	bx.BotLibVarSet("log", buf);
 	//no chatting

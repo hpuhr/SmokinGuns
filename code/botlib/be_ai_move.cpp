@@ -79,6 +79,7 @@ typedef struct bot_movestate_s
 	float grapplevisible_time;					//last time the grapple was visible
 	float lastgrappledist;						//last distance to the grapple end
 	float reachability_time;					//time to use current reachability
+	float lowstepjump_time;						//last jump onto a low step under a low ceiling (BotJumpLowStep)
 	int avoidreach[MAX_AVOIDREACH];				//reachabilities to avoid
 	float avoidreachtimes[MAX_AVOIDREACH];		//times to avoid the reachabilities
 	int avoidreachtries[MAX_AVOIDREACH];		//number of tries before avoiding
@@ -1336,6 +1337,46 @@ void BotCheckBlocked(bot_movestate_t *ms, vec3_t dir, int checkbottom, bot_mover
 // Returns:				-
 // Changes Globals:		-
 //===========================================================================
+// pmove steps up only where the player's box fits STEPSIZE (22) units higher (PM_StepSlideMove), so
+// under a low ceiling a step of a few units, even the seam between two floor brushes, stops a player
+// who doesn't jump (br_coyotebluff: rails in a mine tunnel); mbspc links it as a walk. A bot on the
+// ground that hardly got anywhere since the last frame, walking into such a step (in the map itself,
+// with a bot's mask), jumps; at most once a second, as a held jump doesn't jump again.
+static void BotJumpLowStep(bot_movestate_t *ms, vec3_t hordir)
+{
+	vec3_t mins, maxs, end, up, moved;
+	bsp_trace_t trace, over;
+	const int mask = CONTENTS_SOLID|CONTENTS_PLAYERCLIP|CONTENTS_BOTCLIP;
+
+	if (!(ms->moveflags & MFL_ONGROUND) || ms->lowstepjump_time > AAS_Time() - 1) return;
+	VectorSubtract(ms->origin, ms->lastorigin, moved);
+	moved[2] = 0;
+	if (VectorLength(moved) > 2) return;
+	AAS_PresenceTypeBoundingBox(PRESENCE_NORMAL, mins, maxs);
+	VectorMA(ms->origin, 8, hordir, end);
+	trace = AAS_Trace(ms->origin, mins, maxs, end, ms->entitynum, mask);
+	// a box caught a little in the floor (br_coyotebluff's slope by the escape) gets nowhere
+	if (trace.startsolid) trace.fraction = 0;
+	if (trace.fraction >= 1) return;
+	VectorCopy(ms->origin, up);
+	up[2] += 22;
+	over = AAS_Trace(up, mins, maxs, up, ms->entitynum, mask);
+	if (!over.startsolid) return;	// pmove steps up
+	for (int lift = 2; lift <= 18; lift += 4)
+	{
+		VectorCopy(ms->origin, up);
+		up[2] += lift;
+		VectorMA(up, 8, hordir, end);
+		over = AAS_Trace(up, mins, maxs, end, ms->entitynum, mask);
+		if (!over.startsolid && over.fraction > trace.fraction + 0.25)
+		{
+			EA_Jump(ms->client);
+			ms->lowstepjump_time = AAS_Time();
+			return;
+		} //end if
+	} //end for
+} //end of the function BotJumpLowStep
+
 bot_moveresult_t BotTravel_Walk(bot_movestate_t *ms, aas_reachability_t *reach)
 {
 	float dist, speed;
@@ -1378,6 +1419,7 @@ bot_moveresult_t BotTravel_Walk(bot_movestate_t *ms, aas_reachability_t *reach)
 		if (dist > 0) speed = 400 - (360 - 2 * dist);
 		else speed = 400;
 	} //end else
+	BotJumpLowStep(ms, hordir);
 	//elemantary action move in direction
 	EA_Move(ms->client, hordir, speed);
 	VectorCopy(hordir, result.movedir);
@@ -3015,7 +3057,7 @@ bot_moveresult_t BotMoveInGoalArea(bot_movestate_t *ms, bot_goal_t *goal)
 //===========================================================================
 void BotMoveToGoal(bot_moveresult_t *result, int movestate, bot_goal_t *goal, int travelflags)
 {
-	int reachnum, lastreachnum, foundjumppad, ent, resultflags;
+	int reachnum, lastreachnum, foundjumppad, ent, resultflags, timedout = 0;
 	aas_reachability_t reach, lastreach;
 	bot_movestate_t *ms;
 	//vec3_t mins, maxs, up = {0, 0, 1};
@@ -3247,6 +3289,9 @@ void BotMoveToGoal(bot_moveresult_t *result, int movestate, bot_goal_t *goal, in
 						ms->reachability_time < AAS_Time() ||
 						ms->lastareanum != ms->areanum)
 				{
+					if (ms->reachability_time < AAS_Time() && ms->lastgoalareanum == goal->areanum &&
+						ms->lastareanum == ms->areanum)
+						timedout = reachnum;
 					reachnum = 0;
 					//botimport.Print(PRT_MESSAGE, "area change or timeout\n");
 				} //end else if
@@ -3272,6 +3317,30 @@ void BotMoveToGoal(bot_moveresult_t *result, int movestate, bot_goal_t *goal, in
 											ms->avoidreach, ms->avoidreachtimes, ms->avoidreachtries,
 														goal, travelflags,
 																ms->avoidspots, ms->numavoidspots, &resultflags);
+			// bot_reachlog (bot_decisionlog sets it): a link the bot didn't get through in its
+			// time, and what the bot takes then ("BotReach: <client> at <time> area <area> goal
+			// <area> timeout <link> <travel type> <start> -> <end> tries <tries in a row> then
+			// <link> <travel type> <start> -> <end>"); after more than AVOIDREACH_TRIES tries in a
+			// row the bot leaves a link for AVOIDREACH_TIME
+			if (timedout && LibVarGetValue("bot_reachlog"))
+			{
+				aas_reachability_t old, next;
+				int tries = 0, active = 0;
+				for (int k = 0; k < MAX_AVOIDREACH; k++)
+				{
+					if (ms->avoidreach[k] == timedout && ms->avoidreachtimes[k] >= AAS_Time())
+						tries = ms->avoidreachtries[k];
+					if (ms->avoidreachtimes[k] >= AAS_Time()) active++;
+				} //end for
+				AAS_ReachabilityFromNum(timedout, &old);
+				if (reachnum) AAS_ReachabilityFromNum(reachnum, &next);
+				else Com_Memset(&next, 0, sizeof(next));
+				botimport.Print(PRT_MESSAGE, "BotReach: %d at %.1f area %d goal %d timeout %d %d (%.0f %.0f %.0f) -> (%.0f %.0f %.0f)"
+					" tries %d of %d avoided then %d %d (%.0f %.0f %.0f) -> (%.0f %.0f %.0f)\n", ms->client, AAS_Time(), ms->areanum,
+					goal->areanum, timedout, old.traveltype & TRAVELTYPE_MASK, old.start[0], old.start[1], old.start[2],
+					old.end[0], old.end[1], old.end[2], tries, active, reachnum, next.traveltype & TRAVELTYPE_MASK,
+					next.start[0], next.start[1], next.start[2], next.end[0], next.end[1], next.end[2]);
+			} //end if
 			//the area number the reachability starts in
 			ms->reachareanum = ms->areanum;
 			//reset some state variables

@@ -59,7 +59,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define MOVERESULT_ONTOPOF_ELEVATOR		128		//bot is ontop of an elevator (func_plat)
 #define MOVERESULT_BLOCKEDBYAVOIDSPOT	256		//bot is blocked by an avoid spot
 //
-#define MAX_AVOIDREACH					1
+// links a bot leaves for a while after more than AVOIDREACH_TRIES tries in a row (be_ai_move.cpp).
+// Quake 3's 1 kept only the first link of a stuck bot: one that went back and forth between two
+// areas never left the second link (br_coyotebluff: carriers stuck for minutes on the way out).
+#define MAX_AVOIDREACH					16
 #define MAX_AVOIDSPOTS					32
 // avoid spot types
 #define AVOID_CLEAR						0		//clear all avoid spots

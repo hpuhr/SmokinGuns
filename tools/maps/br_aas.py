@@ -36,6 +36,11 @@ AREA_DISABLED = 8
 # and strafe jump
 NO_TRAVEL = {12, 13, 14, 15, 16, 17}
 PLAYER = ((-15, -15, -24), (15, 15, 32))
+# the room a player needs to move on: pmove steps up to 22 units (STEPSIZE, bg_local.h), and only
+# where the box fits that much higher, and SG's box is 28 high above the origin (MAXS_Z). With only
+# PLAYER, br_coyotebluff kept a botclip 45 units above the way out: bots stood at a rail 4 units
+# high that the botclip under it (taken out) had covered, unable to step up.
+MOVER = ((-15, -15, -24), (15, 15, 28 + 22))
 
 
 class BspInfo:
@@ -241,7 +246,7 @@ def route_points(aas_data, bsp_data, step=8):
 
 def open_br_botclips(bsp_data, extra=(), route=()):
     """The BSP with the brushes the module's docstring names taken out: botclip that holds the money,
-    an escape's middle or a point of extra, or that a player's box at a point of route touches;
+    an escape's middle or a point of extra, or that a player's box at a point of route touches, with room to step up (MOVER);
     donotenter within 48 units of the money. Returns (data, [(brush, mins, maxs, shader)])."""
     info = BspInfo(bsp_data)
     points = [tuple(p) for p in extra] + info.money + \
@@ -251,8 +256,8 @@ def open_br_botclips(bsp_data, extra=(), route=()):
         pl = info.brush_planes(b)
         lo, hi = info.bounds(b)
         if any(all(q[0] * p[0] + q[1] * p[1] + q[2] * p[2] <= q[3] for q in pl) for p in points) or \
-                any(box_touches(pl, p) for p in route
-                    if all(lo[i] - 40 <= p[i] <= hi[i] + 40 for i in range(3))):
+                any(box_touches(pl, p, MOVER) for p in route
+                    if all(lo[i] - 64 <= p[i] <= hi[i] + 64 for i in range(3))):
             opened.append(b)
     for b in info.world_brushes(CONTENTS_DONOTENTER):
         lo, hi = info.bounds(b)
