@@ -1150,6 +1150,18 @@ def test_display_tab_applies_the_window_mode_and_resolution(client):
 	expect(cvar(client, "ui_resolution") == "desktop", "the Resolution item did not go to Desktop")
 	expect(cvar(client, "r_fullscreen") == "0", "a click switched to fullscreen before Apply")
 	client.screenshot(os.path.join(SHOTS, "system_display.png"))
+	# NO in the confirmation leaves the window as it is: Apply set r_fullscreen, which takes
+	# effect at once, and the window went fullscreen at its old size before YES
+	click_apply(client, "settings_system.menu")
+	client.wait_menu("vid_restart_popmenu")
+	expect(cvar(client, "r_fullscreen") == "0", "Apply switched to fullscreen before YES")
+	client.click("pop_vid_restart.menu", "no")
+	client.wait_menu("system_menu")
+	expect((cvar(client, "r_fullscreen"), cvar(client, "r_mode")) == ("0", "-1"), "NO changed the display settings")
+	# the choices stay in the menu for the next Apply
+	client.click("settings_system.menu", "ctr_display")
+	expect((cvar(client, "ui_windowMode"), cvar(client, "ui_resolution")) == ("0", "desktop"),
+		"after NO the menu lost the choices")
 	click_apply(client, "settings_system.menu")
 	client.wait_menu("vid_restart_popmenu")
 	start = len(client.log_text())

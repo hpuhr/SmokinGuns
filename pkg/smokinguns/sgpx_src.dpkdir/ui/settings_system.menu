@@ -571,7 +571,7 @@ itemDef {
 	forecolor 1 1 1 1
 	backcolor 1 1 1 1
 	visible 1
-	action { play "sound/misc/menu3.wav" ; uiScript applyDisplay ; open vid_restart_popmenu }
+	action { play "sound/misc/menu3.wav" ; open vid_restart_popmenu }
 	mouseEnter { show ctr_apply_alt }
 	mouseExit { hide ctr_apply_alt }
 	}
@@ -590,7 +590,7 @@ itemDef {
 	forecolor 1 1 1 1
 	backcolor 1 1 1 1
 	visible 1
-	action { play "sound/misc/menu3.wav" ; uiScript applyDisplay ; open vid_restart_popmenu }
+	action { play "sound/misc/menu3.wav" ; open vid_restart_popmenu }
 	mouseEnter { show ctr_apply_alt }
 	mouseExit { hide ctr_apply_alt }
 	}

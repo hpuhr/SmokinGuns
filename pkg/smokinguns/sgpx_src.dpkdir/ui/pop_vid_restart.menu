@@ -95,6 +95,7 @@ itemDef {
 	visible 1
 	action { play "sound/misc/menu1.wav" ; 
 	close vid_restart_popmenu ; 
+	uiScript applyDisplay ; 
 	exec "vid_restart" }
 	mouseEnter { show yes_alt } 
 	mouseExit { hide yes_alt } 	
