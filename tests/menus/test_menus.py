@@ -1240,6 +1240,22 @@ def test_escape_gives_up_on_a_silent_server(client):
 		"back in the main menu", timeout=20)
 
 
+def test_buy_menu_closes_when_the_player_dies(client):
+	# A dead player cannot buy, and the open buy menu kept the keys: Escape only closed it.
+	KEYCATCH_CGAME = 1 << 9
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	time.sleep(1)
+	client.key("b")
+	client.wait_state(lambda s: s["catcher"] & KEYCATCH_CGAME, "the buy menu open", timeout=10)
+	client.cmd("kill")
+	client.wait_state(lambda s: not s["catcher"] & KEYCATCH_CGAME, "the buy menu closed", timeout=10)
+	client.screenshot(os.path.join(SHOTS, "buy_menu_after_death.png"))
+	client.key("Escape")
+	client.wait_menu("ingame")
+
+
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
 
 

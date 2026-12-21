@@ -978,6 +978,13 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 		return;
 	}
 
+	// The buy menu opens only for a living player in a team (CG_BuyMenu). It stayed open after
+	// a death, and kept the keys, so the next Escape only closed it.
+	if ( cg.menu == MENU_BUY && ( cg.snap->ps.stats[STAT_HEALTH] <= 0
+			|| cg.snap->ps.persistant[PERS_TEAM] >= TEAM_SPECTATOR ) ) {
+		CG_CloseBuyMenu();
+	}
+
 	// let the client system know what our weapon and zoom settings are
 	trap_SetUserCmdValue( cg.weaponSelect, 0, cg.zoomSensitivity );
 	// WP_SEC_PISTOL 's special value has been transmitted.
