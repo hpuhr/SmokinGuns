@@ -185,6 +185,12 @@ def main():
         aas = work / "aas"
         shutil.rmtree(aas, ignore_errors=True)
         aas.mkdir()
+        if name.startswith("br_"):
+            # in the map itself: botclip stops bots' movement too (g_active.cpp), not only their routes
+            data, opened = ladder_aas.open_br_botclips((maps / f"{name}.bsp").read_bytes(), getattr(mod, "BOT_OPEN", ()))
+            for b, lo, hi, shader in opened:
+                print(f"{shader} brush {b} {lo}-{hi} taken out: by money, an escape or BOT_OPEN")
+            (maps / f"{name}.bsp").write_bytes(data)
         # mbspc reads the real surface flags (ladders) from a copy, see ladder_aas.py
         (aas / f"{name}.bsp").write_bytes(ladder_aas.real_flags((maps / f"{name}.bsp").read_bytes(),
                                                                  maps / f"{name}.tex"))
@@ -205,6 +211,8 @@ def main():
         for n in [name, *aliases]:
             for f in (out / "maps").glob(f"{n}.*"):
                 f.unlink()
+            # ladder_aas.py's bot file for 1.1's BSP would load over this map's own (sgbots sorts first)
+            (ladder_aas.OUT / "maps" / f"{n}.aas").unlink(missing_ok=True)
             shutil.rmtree(out / "maps" / n, ignore_errors=True)
         (out / "maps").mkdir(parents=True, exist_ok=True)
         for f in (maps / f"{name}.bsp", maps / f"{name}.tex", work / "aas" / f"{name}.aas"):

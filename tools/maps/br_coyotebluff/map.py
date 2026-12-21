@@ -43,6 +43,11 @@ recipe.FLAME_POINTS = {**recipe.FLAME_POINTS, (960, 429, 1191): 8, (512, 283, 12
 models, edit, package = recipe.models, recipe.edit, recipe.package
 TEX_ALIASES = recipe.TEX_ALIASES
 
+# The way to the escape for bots (the aas stage, ladder_aas.open_br_botclips): the escape lies at the east end
+# of a channel along the south edge (y -712..-648) that opens to the high ground west at x 200..400. 1.1 keeps bots
+# out of its west half with a botclip box (x -192..688, y -728..-496, above z 1200)
+BOT_OPEN = [(500, -680, 1300)]
+
 # the window glass's compile-only light (dm_coyotebluff/map.py's GLASS_LIGHT, LIGHT_COMPILE): dm's 480/960 lifted
 # br's cells near 1.1's glass_glass only from 0.35-0.63 to 0.61-0.86 of 1.1's light; 660 and 1320: a median 0.84-1.05,
 # facings 0.74-1.02 (~/tmp/sgmaps/floor/halo.py, facings.py)
