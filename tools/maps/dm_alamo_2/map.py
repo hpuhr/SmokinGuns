@@ -51,8 +51,30 @@ def undoubled(names):
 # relight went down to 1-5 and its shade read 0.75 of 1.1's, the walls of the town (128-unit cells) 0.70 at the
 # 30-70th percentiles (~/tmp/sgmaps/floor/floorstat.py, grid.py, clcheck.py). A _minlight of 1.1's floor and a weak
 # warm floodlight: shade 1.05 of 1.1's, the walls below 0.9 of 1.1 from 37% of their area to 12%, the facings
-# 1.10-1.23 (up 1.36, 1.29 before). Floodlight 20 lifted the facings to 1.28-1.42
-WORLD_LIGHT = {"_minlight": "8", "_floodlight": "255 230 160 1024 12"}
+# 1.10-1.23 (up 1.36, 1.29 before). Floodlight 20 lifted the facings to 1.28-1.42. With the weaker sun (SKY) the
+# floodlight's 12 left the shade at 1.21-1.25 of 1.1 (18: 1.4); 10 (~/tmp/sgmaps/alamo_fix/sun.py)
+WORLD_LIGHT = {"_minlight": "8", "_floodlight": "255 230 160 1024 10"}
+
+# alamosky's sun (q3map_sunExt 1 1 0.65 120) lights today's sunlit ground and up faces to 121 against 1.1's 88 (1.39;
+# 1.47 with the floodlight), its colour as in 1.1: the street rendered 1.3-1.6 of 1.1, golden. Sun 78 gave 1.06 and
+# renders as Daemon draws 1.1's own bsp, but left the sunlit paving at 0.93: 80. A compile-only copy (aa_, read
+# before the pk3's shaders), the game keeps 1.1's
+SUN = 80
+SKY = f"""
+textures/joekari_sky/alamosky
+{{
+	qer_editorimage textures/joekari_sky/alamosky_ft.jpg
+	surfaceparm noimpact
+	surfaceparm nolightmap
+	surfaceparm nodlight
+	surfaceparm sky
+	q3map_lightimage textures/joekari_color/white_yellow.jpg
+	q3map_lightmapFilterRadius 0 8
+	q3map_sunExt 1 1 0.65 {SUN} 210 60 2 32
+	q3map_skyLight 30 3
+	skyparms textures/joekari_sky/alamosky - -
+}}
+"""
 
 FLAME = "textures/joekari_sfx/flame_lq"
 SOUPS = {"lights": [FLAME]}
@@ -61,6 +83,21 @@ SOUPS = {"lights": [FLAME]}
 # (func_static_e1..8) as faint glows on the aisle walls: weak lights
 LIGHT = {"light": "45", "_color": "1 0.72 0.42", "_deviance": "6", "_samples": "12"}
 CANDLE = dict(LIGHT, light="8")
+# the saloon's lamps (the flames of t68, t69, t105, t106): at 45 the room's lightmap read 0.70 of 1.1 and rendered
+# 0.82; 80 gave 1.00 and rendered 1.06-1.24 in its dark parts (Daemon draws lamp light at a slant brighter): 75
+SALOON = {"t68", "t69", "t105", "t106"}
+SALOON_LAMP = dict(LIGHT, light="75")
+# 1.1's bsp keeps 23 info_null spot targets (t1..t30) but not the lights aimed at them. 1.1's lightmaps show pools
+# round 15 of them, in the corridors inside the fort's walls and in a west cellar, which the build lacked (corridor
+# walls 0.45 of 1.1, ~/tmp/sgmaps/alamo_fix/lost.py). Point lights fitted to 1.1's lightmap minus the build's
+# (q3map2's point model, a search near each target, ~/tmp/sgmaps/alamo_fix/fit.py): 45-80 units from the target
+# towards the outer wall, at least 16 units off any surface; 1.1's pools are pale warm (1 0.95 0.72). The other
+# targets show no pool the fit could tell from the lamps (house, saloon cellar) or none at all
+SPOTS = [((1104, 588, 87), 14), ((1104, 156, 87), 14), ((1088, -292, 87), 11), ((156, -1104, 87), 14),
+         ((-404, -1104, 87), 14), ((640, -872, 87), 14), ((928, -584, 103), 14), ((-844, -1248, 71), 11),
+         ((-1024, -1124, 80), 9), ((-1036, -928, 110), 7), ((-696, -1300, 87), 9), ((-1700, 1056, 103), 6),
+         ((-1648, 1060, 119), 4), ((-1820, 1184, 128), 3), ((-1148, 1272, 49), 6)]
+SPOT = {"_color": "1 0.95 0.72"}
 
 
 
@@ -236,8 +273,6 @@ def edit(text, work):
     import mapfile
     text = base_edit(text)
     assert "minlight" not in text.split("// brush 0", 1)[0].lower()
-    text = text.replace('"classname" "worldspawn"', '"classname" "worldspawn"' + "".join(
-        f'\n\t"{k}" "{v}"' for k, v in WORLD_LIGHT.items()), 1)
     out = work / f"base/smokinguns/models/sgmaps/{NAME}"
     soups = json.loads((out / "soups.json").read_text())
     assert soups["report"]["tris"] == 101518 and soups["report"]["entities"] == 91, soups["report"]
@@ -249,6 +284,9 @@ def edit(text, work):
     hidden = {s: hide(brushes[s].text, {x for x in brushes[s].shaders if not x.startswith("common/")})
               for s in spans}
     text = replace_brushes(text, [], hidden)
+    # after the brushes buildings.json names by their place in the text
+    text = text.replace('"classname" "worldspawn"', '"classname" "worldspawn"' + "".join(
+        f'\n\t"{k}" "{v}"' for k, v in WORLD_LIGHT.items()), 1)
     end = text.rindex("}", 0, text.index("// entity 1"))  # the worldspawn's closing brace
     text = text[:end] + "".join(box_brush(lo, hi) for lo, hi in HULL) + "\n" + text[end:]
     # compile-only shaders of the hidden brushes: solid, unseen, no shadow (the models cast it)
@@ -262,7 +300,7 @@ def edit(text, work):
     names = {"textures/" + n for n in re.findall(r"\bjoekari_\w+/\w+", text)}
     names |= {m["shader"] for m in soups["models"]}
     hi_lm = {n for n in names if re.match(HI_LM_SHADERS, n)}
-    (scripts / f"aa_{NAME}_light.shader").write_text(undoubled(hi_lm))
+    (scripts / f"aa_{NAME}_light.shader").write_text(undoubled(hi_lm) + SKY)
     ents = []
     # 1.1's misc_models, lit by vertex or lightmapped as in 1.1; a brush entity's are attached to it by
     # target, as in 1.1
@@ -280,7 +318,10 @@ def edit(text, work):
     for lt in soups["lights"]:
         x, y, z = lt["origin"]
         candle = re.match(r"func_static_e\d$", lt["entity"] or "")
-        ents.append(dict({"classname": "light", "origin": f"{x} {y} {z + 2}"}, **(CANDLE if candle else LIGHT)))
+        lamp = CANDLE if candle else SALOON_LAMP if lt["entity"] in SALOON else LIGHT
+        ents.append(dict({"classname": "light", "origin": f"{x} {y} {z + 2}"}, **lamp))
+    for (x, y, z), light in SPOTS:
+        ents.append(dict({"classname": "light", "origin": f"{x} {y} {z}", "light": str(light)}, **SPOT))
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return text
