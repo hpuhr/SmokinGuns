@@ -250,7 +250,15 @@ typedef struct itemDef_s {
 	float special;					// used for feeder id's etc.. diff per type
 	int cursorPos;					// cursor position in characters
 	void *typeData;					// type specific data ptr's
+	int place;						// ITEM_PLACE_*: where its rect is, other than the 4:3 middle
 } itemDef_t;
+
+// An item's rect in the art layer of a fullscreen menu (UI_ArtRect), or kept to edges of the screen
+#define ITEM_PLACE_ART		1
+#define ITEM_PLACE_LEFT		2
+#define ITEM_PLACE_RIGHT	4
+#define ITEM_PLACE_TOP		8
+#define ITEM_PLACE_BOTTOM	16
 
 struct menuDef_t {
 	Window window;
@@ -428,6 +436,8 @@ qboolean PC_Script_Parse(int handle, const char **out);
 int Menu_Count( void );
 void Menu_New(int handle);
 void Menu_PaintAll( void );
+void UI_ArtRect( float width, float height, float *x, float *y, float *w, float *h );
+void UI_DrawArt( float width, float height, qhandle_t shader );
 const char *UI_DaemonCvarName( const char *name );
 void Menu_UpdatePosition(menuDef_t *menu);
 menuDef_t *Menus_ActivateByName(const char *p);

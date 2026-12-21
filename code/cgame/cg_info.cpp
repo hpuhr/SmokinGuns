@@ -96,26 +96,31 @@ void CG_DrawLoadingStage(void){
 	float	loaded;
 	vec4_t	color = {0.6f, 0.4f, 0.0f, 0.6f};
 	float	progress;
+	float	left, top, right, bottom;
+
+	// from the left to the right edge of the screen, also of one wider than 4:3
+	CG_HudScreenEdges( &left, &top, &right, &bottom );
+	const float width = right - left;
 
 	loaded = loadingstage + loadingPlayerIconCount*1.5 + loadingItemIconCount*1.5;
 
-	progress = ((640-2*DISTANCE-4*LINE)/loading_all)*loaded;
+	progress = ((width-2*DISTANCE-4*LINE)/loading_all)*loaded;
 
-	if(progress > (640-2*DISTANCE-4*LINE))
-		progress = 640-2*DISTANCE-4*LINE;
+	if(progress > (width-2*DISTANCE-4*LINE))
+		progress = width-2*DISTANCE-4*LINE;
 
-	CG_FillRect(DISTANCE+2*LINE, 480-DISTANCE-2*LINE-LOADING_HEIGHT, progress , LOADING_HEIGHT ,color);
+	CG_FillRect(left+DISTANCE+2*LINE, 480-DISTANCE-2*LINE-LOADING_HEIGHT, progress , LOADING_HEIGHT ,color);
 
 	//lines
 
 	//bottom
-	CG_FillRect(DISTANCE, 480-DISTANCE-LINE, 640-2*DISTANCE , LINE ,color);
+	CG_FillRect(left+DISTANCE, 480-DISTANCE-LINE, width-2*DISTANCE , LINE ,color);
 	//top
-	CG_FillRect(DISTANCE, 480-DISTANCE-4*LINE-LOADING_HEIGHT, 640-2*DISTANCE , LINE ,color);
+	CG_FillRect(left+DISTANCE, 480-DISTANCE-4*LINE-LOADING_HEIGHT, width-2*DISTANCE , LINE ,color);
 	//left
-	CG_FillRect(DISTANCE, 480-DISTANCE-3*LINE-LOADING_HEIGHT, LINE , LOADING_HEIGHT+2*LINE ,color);
+	CG_FillRect(left+DISTANCE, 480-DISTANCE-3*LINE-LOADING_HEIGHT, LINE , LOADING_HEIGHT+2*LINE ,color);
 	//right
-	CG_FillRect(640-DISTANCE-LINE, 480-DISTANCE-3*LINE-LOADING_HEIGHT, LINE , LOADING_HEIGHT+2*LINE ,color);
+	CG_FillRect(right-DISTANCE-LINE, 480-DISTANCE-3*LINE-LOADING_HEIGHT, LINE , LOADING_HEIGHT+2*LINE ,color);
 }
 
 /*
@@ -229,7 +234,6 @@ void CG_DrawInformation( void ) {
 
 	trap_R_SetColor( NULL );
 	CG_Begin640Picture( background );
-	CG_DrawPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, background );
 
 	levelshot = trap_R_RegisterShaderNoMip( va( "levelshots/%s.tga", s ) );
 	if ( levelshot ) {

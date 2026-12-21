@@ -4261,10 +4261,12 @@ void Menu_Paint(menuDef_t *menu, qboolean forcePaint) {
 	if (menu->fullScreen) {
 		// implies a background shader
 		// FIXME: make sure we have a default shader if fullscreen is set with no background
-		if ( DC->drawBackdrop && ( DC->bias > 0.5f || DC->ybias > 0.5f ) ) {
+		// the picture over the whole screen, in the art layer
+		if ( DC->drawBackdrop ) {
 			DC->drawBackdrop( menu->window.background );
+		} else {
+			DC->drawHandlePic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, menu->window.background );
 		}
-		DC->drawHandlePic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, menu->window.background );
 	} else if (menu->window.background) {
 		// this allows a background shader without being full screen
 		//UI_DrawHandlePic(menu->window.rect.x, menu->window.rect.y, menu->window.rect.w, menu->window.rect.h, menu->backgroundShader);
@@ -4516,6 +4518,28 @@ qboolean ItemParse_style( itemDef_t *item, int handle ) {
 }
 
 // decoration
+// artspace: the rect is on the fullscreen menu's picture, such as a button on a prop of the main menu
+qboolean ItemParse_artspace( itemDef_t *item, int handle ) {
+	item->place |= ITEM_PLACE_ART;
+	return qtrue;
+}
+
+// anchor "left bottom": the rect keeps to these edges of a screen wider or taller than 4:3
+qboolean ItemParse_anchor( itemDef_t *item, int handle ) {
+	const char *edges;
+	if (!PC_String_Parse(handle, &edges)) {
+		return qfalse;
+	}
+	static const struct { const char *name; int place; } names[] = {
+		{ "left", ITEM_PLACE_LEFT }, { "right", ITEM_PLACE_RIGHT }, { "top", ITEM_PLACE_TOP }, { "bottom", ITEM_PLACE_BOTTOM } };
+	for ( const auto &n : names ) {
+		if ( Q_stristr( edges, n.name ) ) {
+			item->place |= n.place;
+		}
+	}
+	return qtrue;
+}
+
 qboolean ItemParse_decoration( itemDef_t *item, int handle ) {
 	item->window.flags |= WINDOW_DECORATION;
 	return qtrue;
@@ -5306,6 +5330,8 @@ keywordHash_t itemParseKeywords[] = {
 	{"rect", ItemParse_rect, NULL},
 	{"style", ItemParse_style, NULL},
 	{"decoration", ItemParse_decoration, NULL},
+	{"artspace", ItemParse_artspace, NULL},
+	{"anchor", ItemParse_anchor, NULL},
 	{"notselectable", ItemParse_notselectable, NULL},
 	{"wrapped", ItemParse_wrapped, NULL},
 	{"autowrapped", ItemParse_autowrapped, NULL},
@@ -5420,6 +5446,79 @@ static void Item_ApplyHacks( itemDef_t *item ) {
 Item_Parse
 ===============
 */
+/*
+===============
+UI_ArtRect
+
+The art layer of the fullscreen menus: their pictures are 16:9 (the HD menu art). Between 4:3 and
+16:9 a picture fills the screen, which stretches it a little; the menu's 640x480 coordinates go
+with it for the items marked artspace, so that the main menu's buttons stay on their props. On a
+screen wider than 16:9 it keeps its proportions at the screen's height, and UI_DrawArt extends its
+edges to the sides; on one narrower than 4:3 it covers the screen and loses its sides. The rest of
+a menu keeps the 4:3 screen in the middle.
+===============
+*/
+void UI_ArtRect( float width, float height, float *x, float *y, float *w, float *h ) {
+	*w = width;
+	*h = height;
+	if ( width / height > 16.0f / 9.0f ) {
+		*w = height * 16.0f / 9.0f;
+	} else if ( width / height < 4.0f / 3.0f ) {
+		*w = height * 4.0f / 3.0f;
+	}
+	*x = 0.5f * ( width - *w );
+	*y = 0.5f * ( height - *h );
+}
+
+// A fullscreen picture in the art layer, its outermost columns stretched to the sides of a screen
+// wider than 16:9: the menu table's planks run across, so they go on to the edges
+void UI_DrawArt( float width, float height, qhandle_t shader ) {
+	const float edge = 0.002f;
+	float x, y, w, h;
+	UI_ArtRect( width, height, &x, &y, &w, &h );
+	trap_R_DrawStretchPic( x, y, w, h, 0, 0, 1, 1, shader );
+	if ( x > 0.5f ) {
+		trap_R_DrawStretchPic( 0, y, x + 1, h, 0, 0, edge, 1, shader );
+		trap_R_DrawStretchPic( x + w - 1, y, width - x - w + 1, h, 1 - edge, 0, 1, 1, shader );
+	}
+}
+
+/*
+===============
+Item_Place
+
+Moves the rect of an item marked artspace or anchor into the menu's 640x480 coordinates, which
+keep the 4:3 screen in the middle. The UI sets its scale before it loads the menus, and loads them
+again when the screen changes. An item in the art layer belongs to a menu at 0 0.
+===============
+*/
+static void Item_Place( itemDef_t *item ) {
+	rectDef_t *r = &item->window.rectClient;
+	if ( !item->place || DC->glconfig.vidWidth <= 0 || DC->xscale <= 0 ) {
+		return;
+	}
+	if ( item->place & ITEM_PLACE_ART ) {
+		float ax, ay, aw, ah;
+		UI_ArtRect( DC->glconfig.vidWidth, DC->glconfig.vidHeight, &ax, &ay, &aw, &ah );
+		r->x = ( ax + r->x * aw / 640.0f - DC->bias ) / DC->xscale;
+		r->y = ( ay + r->y * ah / 480.0f - DC->ybias ) / DC->yscale;
+		r->w *= aw / 640.0f / DC->xscale;
+		r->h *= ah / 480.0f / DC->yscale;
+	}
+	if ( item->place & ITEM_PLACE_LEFT ) {
+		r->x -= DC->bias / DC->xscale;
+	}
+	if ( item->place & ITEM_PLACE_RIGHT ) {
+		r->x += DC->bias / DC->xscale;
+	}
+	if ( item->place & ITEM_PLACE_TOP ) {
+		r->y -= DC->ybias / DC->yscale;
+	}
+	if ( item->place & ITEM_PLACE_BOTTOM ) {
+		r->y += DC->ybias / DC->yscale;
+	}
+}
+
 qboolean Item_Parse(int handle, itemDef_t *item) {
 	pc_token_t token;
 	keywordHash_t *key;
@@ -5437,6 +5536,7 @@ qboolean Item_Parse(int handle, itemDef_t *item) {
 		}
 
 		if (*token.string == '}') {
+			Item_Place( item );
 			Item_ApplyHacks( item );
 			return qtrue;
 		}

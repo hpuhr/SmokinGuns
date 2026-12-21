@@ -424,21 +424,11 @@ void UI_AdjustFrom640( float *x, float *y, float *w, float *h ) {
 ================
 UI_DrawBackdrop
 
-The background of a fullscreen menu, darker, over the whole screen, cropped to fill it, so
-that the bars beside the 4:3 menu are not black. The menu then draws its background in the
-middle as usual.
+The picture of a fullscreen menu over the whole screen, in the art layer (UI_ArtRect, UI_DrawArt).
 ================
 */
 void UI_DrawBackdrop( qhandle_t shader ) {
-	static const vec4_t dark = { 0.35f, 0.35f, 0.35f, 1.0f };
-	float width = uiInfo.uiDC.glconfig.vidWidth, height = uiInfo.uiDC.glconfig.vidHeight;
-	float cover = std::max( width / 640.0f, height / 480.0f );
-	// the part of the 640x480 picture that the screen shows
-	float s = 0.5f * ( 1.0f - width / ( 640.0f * cover ) );
-	float t = 0.5f * ( 1.0f - height / ( 480.0f * cover ) );
-	trap_R_SetColor( dark );
-	trap_R_DrawStretchPic( 0, 0, width, height, s, t, 1.0f - s, 1.0f - t, shader );
-	trap_R_SetColor( NULL );
+	UI_DrawArt( uiInfo.uiDC.glconfig.vidWidth, uiInfo.uiDC.glconfig.vidHeight, shader );
 }
 
 void UI_DrawNamedPic( float x, float y, float width, float height, const char *picname ) {

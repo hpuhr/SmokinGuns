@@ -36,6 +36,7 @@ menuDef {
 
 itemDef {
       	name createserver_button
+	artspace
 	group grpStart_area
       	rect 200 121 97 21
 	type ITEM_TYPE_BUTTON
@@ -50,6 +51,7 @@ itemDef {
 
 itemDef {
       	name createserver_button
+	artspace
 	group grpStart_area
       	rect 111 142 217 21
 	type ITEM_TYPE_BUTTON
@@ -64,6 +66,7 @@ itemDef {
 
 itemDef {
       	name createserver_button
+	artspace
 	group grpStart_area
       	rect 111 164 230 21
 	type ITEM_TYPE_BUTTON
@@ -78,6 +81,7 @@ itemDef {
 
 itemDef {
       	name createserver_button
+	artspace
 	group grpStart_area
       	rect 164 185 186 21
 	type ITEM_TYPE_BUTTON
@@ -92,6 +96,7 @@ itemDef {
 
 itemDef {
       	name createserver_button
+	artspace
 	group grpStart_area
       	rect 166 206 184 21
 	type ITEM_TYPE_BUTTON
@@ -106,6 +111,7 @@ itemDef {
 
 itemDef {
       	name createserver_button
+	artspace
 	group grpStart_area
       	rect 175 228 99 21
 	type ITEM_TYPE_BUTTON
@@ -120,6 +126,7 @@ itemDef {
 
 itemDef {
       	name createserver_pic
+	artspace
       	rect 0 0 640 480
 	type ITEM_TYPE_BUTTON
 	style 3
@@ -150,6 +157,7 @@ itemDef {
 
 itemDef {
       	name joinserver_button
+	artspace
 	group grpStart_area
       	rect 411 148 46 45
 	type ITEM_TYPE_BUTTON
@@ -163,6 +171,7 @@ itemDef {
 
 itemDef {
       	name joinserver_button
+	artspace
 	group grpStart_area
       	rect 380 193 120 45
 	type ITEM_TYPE_BUTTON
@@ -176,6 +185,7 @@ itemDef {
 
 itemDef {
       	name joinserver_button
+	artspace
 	group grpStart_area
       	rect 348 238 197 45
 	type ITEM_TYPE_BUTTON
@@ -189,6 +199,7 @@ itemDef {
 
 itemDef {
       	name joinserver_button
+	artspace
 	group grpStart_area
       	rect 341 283 219 45
 	type ITEM_TYPE_BUTTON
@@ -202,6 +213,7 @@ itemDef {
 
 itemDef {
       	name joinserver_button
+	artspace
 	group grpStart_area
       	rect 353 328 206 45
 	type ITEM_TYPE_BUTTON
@@ -215,6 +227,7 @@ itemDef {
 
 itemDef {
       	name joinserver_button
+	artspace
 	group grpStart_area
       	rect 365 374 180 45
 	type ITEM_TYPE_BUTTON
@@ -228,6 +241,7 @@ itemDef {
 
 itemDef {
       	name joinserver_pic
+	artspace
       	rect 0 0 640 480
 	type ITEM_TYPE_BUTTON
 	style 3
@@ -258,6 +272,7 @@ itemDef {
 
 itemDef {
       	name settings_button
+	artspace
 	group grpStart_area
       	rect 594 11 14 34
 	type ITEM_TYPE_BUTTON
@@ -273,6 +288,7 @@ itemDef {
 
 itemDef {
       	name settings_button
+	artspace
 	group grpStart_area
       	rect 562 45 48 34
 	type ITEM_TYPE_BUTTON
@@ -288,6 +304,7 @@ itemDef {
 
 itemDef {
       	name settings_button
+	artspace
 	group grpStart_area
       	rect 515 78 96 34
 	type ITEM_TYPE_BUTTON
@@ -303,6 +320,7 @@ itemDef {
 
 itemDef {
       	name settings_button
+	artspace
 	group grpStart_area
       	rect 515 112 115 34
 	type ITEM_TYPE_BUTTON
@@ -318,6 +336,7 @@ itemDef {
 
 itemDef {
       	name settings_button
+	artspace
 	group grpStart_area
       	rect 486 146 96 34
 	type ITEM_TYPE_BUTTON
@@ -333,6 +352,7 @@ itemDef {
 
 itemDef {
       	name settings_button
+	artspace
 	group grpStart_area
       	rect 490 180 69 34
 	type ITEM_TYPE_BUTTON
@@ -348,6 +368,7 @@ itemDef {
 
 itemDef {
       	name settings_pic
+	artspace
       	rect 0 0 640 480
 	type ITEM_TYPE_BUTTON
 	style 3
@@ -378,6 +399,7 @@ itemDef {
 
 itemDef {
       	name demos_button
+	artspace
 	group grpStart_area
       	rect 118 321 144 23
 	type ITEM_TYPE_BUTTON
@@ -392,6 +414,7 @@ itemDef {
 
 itemDef {
       	name demos_button
+	artspace
 	group grpStart_area
       	rect 64 343 197 23
 	type ITEM_TYPE_BUTTON
@@ -406,6 +429,7 @@ itemDef {
 
 itemDef {
       	name demos_button
+	artspace
 	group grpStart_area
       	rect 64 366 194 23
 	type ITEM_TYPE_BUTTON
@@ -420,6 +444,7 @@ itemDef {
 
 itemDef {
       	name demos_button
+	artspace
 	group grpStart_area
       	rect 64 389 191 23
 	type ITEM_TYPE_BUTTON
@@ -434,6 +459,7 @@ itemDef {
 
 itemDef {
       	name demos_button
+	artspace
 	group grpStart_area
       	rect 64 411 188 23
 	type ITEM_TYPE_BUTTON
@@ -448,6 +474,7 @@ itemDef {
 
 itemDef {
       	name demos_button
+	artspace
 	group grpStart_area
       	rect 64 434 185 23
 	type ITEM_TYPE_BUTTON
@@ -462,6 +489,7 @@ itemDef {
 
 itemDef {
       	name demos_pic
+	artspace
       	rect 0 0 640 480
 	type ITEM_TYPE_BUTTON
 	style 3
@@ -492,6 +520,7 @@ itemDef {
 
 itemDef {
       	name quit_button
+	artspace
 	group grpStart_area
       	rect 23 220 102 22
 	type ITEM_TYPE_BUTTON
@@ -505,6 +534,7 @@ itemDef {
 
 itemDef {
       	name quit_button
+	artspace
 	group grpStart_area
       	rect 16 242 135 22
 	type ITEM_TYPE_BUTTON
@@ -518,6 +548,7 @@ itemDef {
 
 itemDef {
       	name quit_button
+	artspace
 	group grpStart_area
       	rect 22 264 137 22
 	type ITEM_TYPE_BUTTON
@@ -531,6 +562,7 @@ itemDef {
 
 itemDef {
       	name quit_button
+	artspace
 	group grpStart_area
       	rect 18 286 131 22
 	type ITEM_TYPE_BUTTON
@@ -544,6 +576,7 @@ itemDef {
 
 itemDef {
       	name quit_button
+	artspace
 	group grpStart_area
       	rect 10 308 126 22
 	type ITEM_TYPE_BUTTON
@@ -557,6 +590,7 @@ itemDef {
 
 itemDef {
       	name quit_button
+	artspace
 	group grpStart_area
       	rect 12 330 110 22
 	type ITEM_TYPE_BUTTON
@@ -570,6 +604,7 @@ itemDef {
 
 itemDef {
       	name quit_pic
+	artspace
       	rect 0 0 640 480
 	type ITEM_TYPE_BUTTON
 	style 3
@@ -599,6 +634,7 @@ itemDef {
 // add the items at last because of the highlighting
 itemDef {
  	name menu_items
+	artspace
 	style WINDOW_STYLE_SHADER
 	background "ui/bg/items.tga"
 	rect 0 0 640 480
@@ -618,6 +654,7 @@ itemDef {
 
 itemDef {
  	name sg_sm_logo
+	anchor "left"
 	style WINDOW_STYLE_SHADER
 	background "ui/wq3_assets/sg_logo2.tga"
 	rect 5 427 48 48
@@ -629,6 +666,7 @@ itemDef {
 
 itemDef {
       	name modtext
+	anchor "right"
       	text "Smokin' Guns Reloaded v1.1 (c) 2005-2012 Smokin' Guns Productions"
       	style 0
       	textscale .2
@@ -642,6 +680,7 @@ itemDef {
 
 itemDef {
       	name copyright
+	anchor "right"
       	text "Quake 3 Arena (c) 2000-2012 id software, inc. all rights reserved"
       	style 0
       	textscale .2

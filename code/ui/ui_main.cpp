@@ -5796,10 +5796,8 @@ void UI_DrawConnectScreen( qboolean overlay ) {
 
 
 	if ( !overlay && menu ) {
-		// the sides of a wider screen, as behind the fullscreen menus
-		if ( uiInfo.uiDC.bias > 0.5f || uiInfo.uiDC.ybias > 0.5f ) {
-			UI_DrawBackdrop( menu->window.background );
-		}
+		// its picture over the whole screen, as the fullscreen menus draw theirs
+		UI_DrawBackdrop( menu->window.background );
 		Menu_Paint(menu, qtrue);
 	}
 

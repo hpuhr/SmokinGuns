@@ -58,8 +58,33 @@ class TestFailure(Exception):
 	pass
 
 
-def menu_rects(menu_file):
+def art_rect(width, height):
+	"""The art layer of the fullscreen menus on a screen of this size, as UI_ArtRect has it:
+	(x, y, w, h) in pixels."""
+	w = height * 16 / 9 if width / height > 16 / 9 else height * 4 / 3 if width / height < 4 / 3 else width
+	return (width - w) / 2, 0.0, w, float(height)
+
+
+def place_rect(rect, place, screen):
+	"""Move the rect of an item marked artspace or anchor into the 640x480 units that keep the 4:3
+	screen in the middle, as Item_Place does."""
+	x, y, w, h = rect
+	width, height = screen
+	scale = min(width / 640, height / 480)
+	bias, ybias = (width - 640 * scale) / 2, (height - 480 * scale) / 2
+	if "art" in place:
+		ax, ay, aw, ah = art_rect(width, height)
+		x, y = (ax + x * aw / 640 - bias) / scale, (ay + y * ah / 480 - ybias) / scale
+		w, h = w * aw / 640 / scale, h * ah / 480 / scale
+	x += (bias / scale) * (("right" in place) - ("left" in place))
+	y += (ybias / scale) * (("bottom" in place) - ("top" in place))
+	return x, y, w, h
+
+
+def menu_rects(menu_file, screen=None):
 	"""Return {key: (x, y, w, h)} in 640x480 screen units for the items of one .menu file.
+	Items in the art layer or anchored to edges are placed for the screen size (width, height), by
+	default that of the test screen.
 
 	The key is the item name, and also "cvar:<cvar>" for items with a cvar, such as the bind
 	items ("cvar:+forward") and the sliders. Item rects are relative to the menu rect, except in a fullscreen menu. When two items share
@@ -88,6 +113,10 @@ def menu_rects(menu_file):
 			items.append(item)
 		elif words[0] in ("name", "cvar", "cvarfloat") and len(words) > 1 and item is not None:
 			item.setdefault(words[0].replace("cvarfloat", "cvar"), words[1].strip('"'))
+		elif words[0] == "artspace" and item is not None:
+			item.setdefault("place", set()).add("art")
+		elif words[0] == "anchor" and len(words) > 1 and item is not None:
+			item.setdefault("place", set()).update(" ".join(words[1:]).strip('"').lower().split())
 		elif words[0] == "fullscreen" and item is None:
 			menu["fullscreen"] = words[1:2] == ["1"]
 		elif words[0] == "rect" and len(words) >= 5:
@@ -105,6 +134,8 @@ def menu_rects(menu_file):
 		menu = item["menu"]
 		if not menu.get("fullscreen"):
 			x, y = x + menu["x"], y + menu["y"]
+		if "place" in item:
+			x, y, w, h = place_rect((x, y, w, h), item["place"], screen or (WIDTH, HEIGHT))
 		for key in (item.get("name"), "cvar:" + item["cvar"] if "cvar" in item else None):
 			if key and key not in rects:
 				rects[key] = (x, y, w, h)
@@ -308,6 +339,9 @@ class Client:
 
 	# --- input ---
 
+	def screen_size(self):
+		return WIDTH, HEIGHT
+
 	def click_at(self, x, y):
 		"""Click at a point in 640x480 UI units. The UI keeps its proportions, centered on the screen."""
 		scale = min(WIDTH / 640, HEIGHT / 480)
@@ -319,7 +353,7 @@ class Client:
 
 	def click(self, menu_file, item):
 		"""Click the middle of a named item from a .menu file."""
-		rects = menu_rects(menu_file)
+		rects = menu_rects(menu_file, self.screen_size())
 		if item not in rects:
 			raise TestFailure(f"no item {item!r} in {menu_file}. Items: {sorted(rects)}")
 		x, y, w, h = rects[item]

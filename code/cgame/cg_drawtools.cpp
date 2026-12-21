@@ -54,23 +54,15 @@ void CG_AdjustFrom640( float *x, float *y, float *w, float *h ) {
 ================
 CG_Begin640Picture
 
-The 640x480 screen as one picture, such as the loading screen: one scale for both axes, centred
-like the menus, and the rest of a wider or taller screen filled with the darkened backdrop.
-The HUD keeps the stretched 640x480 screen. CG_End640Picture goes back to it.
+The 640x480 screen as one picture, such as the loading screen: its background over the whole
+screen in the art layer of the menus (UI_DrawArt), the rest with one scale for both axes, centred
+like the menus. The HUD keeps the stretched 640x480 screen. CG_End640Picture goes back to it.
 ================
 */
-void CG_Begin640Picture( qhandle_t backdrop ) {
-	static const vec4_t dark = { 0.35f, 0.35f, 0.35f, 1.0f };
-	float width = cgs.glconfig.vidWidth, height = cgs.glconfig.vidHeight;
+void CG_Begin640Picture( qhandle_t background ) {
 	CG_SetHudAnchor( HUD_CENTER );
-	if ( backdrop && ( cgs.screenXBias > 0.5f || cgs.screenYBias > 0.5f ) ) {
-		// the middle of the picture, scaled to cover the screen
-		float cover = std::max( width / 640.0f, height / 480.0f );
-		float s = 0.5f * ( 1.0f - width / ( 640.0f * cover ) );
-		float t = 0.5f * ( 1.0f - height / ( 480.0f * cover ) );
-		trap_R_SetColor( dark );
-		trap_R_DrawStretchPic( 0, 0, width, height, s, t, 1.0f - s, 1.0f - t, backdrop );
-		trap_R_SetColor( nullptr );
+	if ( background ) {
+		UI_DrawArt( cgs.glconfig.vidWidth, cgs.glconfig.vidHeight, background );
 	}
 }
 
