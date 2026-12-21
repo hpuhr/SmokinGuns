@@ -689,6 +689,12 @@ static int CG_CalcFov( void ) {
 		}
 	}
 
+	// Hor+: fov_x is the horizontal angle of a 4:3 screen, which sets the vertical one; a wider
+	// screen sees more to the sides, not less above and below. A narrower one (portrait) keeps
+	// fov_x and sees more above and below.
+	if ( cg.refdef.width * 3 > cg.refdef.height * 4 ) {
+		fov_x = atan( tan( fov_x / 360 * M_PI ) * cg.refdef.width * 3 / ( cg.refdef.height * 4 ) ) * 360 / M_PI;
+	}
 	x = cg.refdef.width / tan( fov_x / 360 * M_PI );
 	fov_y = atan2( cg.refdef.height, x );
 	fov_y = fov_y * 360 / M_PI;
