@@ -5473,6 +5473,65 @@ void BotRandomMove(bot_state_t *bs, bot_moveresult_t *moveresult) {
 
 /*
 ==================
+BotDoorHandle
+
+The point of a door nearest the bot that a line hits, a little inside it. Doors open for a player
+whose view line hits them within ACTIVATE_RANGE (G_CanEntityBeActivated), and a door can be player
+clip but for a handle (br_lake's bank door): the lines across its face that end on it, found once
+for each door and its state.
+==================
+*/
+static struct {
+	int ent, state, time, numpoints;
+	vec3_t points[32];
+} doorHandles[8];
+
+static qboolean BotDoorHandle(bot_state_t *bs, int entnum, vec3_t handle) {
+	static int next;
+	gentity_t *door = &g_entities[entnum];
+	int i, k, axis, thin;
+	float u, z, d, best = 0;
+	vec3_t start, end;
+	trace_t tr;
+
+	for (k = 0; k < (int)ARRAY_LEN(doorHandles); k++)
+		if (doorHandles[k].ent == entnum && doorHandles[k].state == door->moverState && doorHandles[k].time == level.startTime)
+			break;
+	if (k == (int)ARRAY_LEN(doorHandles)) {
+		k = next++ % ARRAY_LEN(doorHandles);
+		doorHandles[k].ent = entnum;
+		doorHandles[k].state = door->moverState;
+		doorHandles[k].time = level.startTime;
+		doorHandles[k].numpoints = 0;
+		axis = door->r.absmax[0] - door->r.absmin[0] > door->r.absmax[1] - door->r.absmin[1] ? 0 : 1;
+		thin = 1 - axis;
+		for (u = door->r.absmin[axis] + 2; u < door->r.absmax[axis]; u += 4) {
+			for (z = door->r.absmin[2] + 2; z < door->r.absmax[2]; z += 4) {
+				start[axis] = end[axis] = u;
+				start[2] = end[2] = z;
+				start[thin] = door->r.absmin[thin] - 8;
+				end[thin] = door->r.absmax[thin] + 8;
+				trap_Trace(&tr, start, NULL, NULL, end, ENTITYNUM_NONE, MASK_SHOT);
+				if (tr.entityNum != entnum || doorHandles[k].numpoints >= (int)ARRAY_LEN(doorHandles[k].points))
+					continue;
+				// to the middle of the door's thickness, so a line from either side ends on it
+				tr.endpos[thin] = (door->r.absmin[thin] + door->r.absmax[thin]) / 2;
+				VectorCopy(tr.endpos, doorHandles[k].points[doorHandles[k].numpoints++]);
+			}
+		}
+	}
+	for (i = 0; i < doorHandles[k].numpoints; i++) {
+		d = DistanceSquared(bs->origin, doorHandles[k].points[i]);
+		if (!i || d < best) {
+			best = d;
+			VectorCopy(doorHandles[k].points[i], handle);
+		}
+	}
+	return doorHandles[k].numpoints > 0;
+}
+
+/*
+==================
 BotAIBlocked
 
 Very basic handling of bots being blocked by other entities.
@@ -5575,6 +5634,45 @@ void BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult, int activate) {
 
 	// get info for the entity that is blocking the bot
 	BotEntityInfo(moveresult->blockentity, &entinfo);
+
+	// A closed door opens for a bot that looks at it from close by (G_TouchTriggers: bots need no
+	// activate button, but the view line must hit the door within ACTIVATE_RANGE). br_lake's bank
+	// door is player clip but for its handle at one end: robbers pressed into it, looking through
+	// it, for whole rounds. A bot blocked by one looks at the nearest point of it a line hits, or
+	// walks up to it first (BotDoorHandle).
+	ent = &g_entities[moveresult->blockentity];
+	if (moveresult->blocked && moveresult->blockentity > 0 && moveresult->blockentity < ENTITYNUM_MAX_NORMAL &&
+		ent->inuse && ent->s.eType == ET_MOVER && ent->s.angles2[0] == -1000 && ent->use &&
+		(ent->moverState == MOVER_POS1 || ent->moverState == MOVER_POS2)) {
+		vec3_t handle;
+		if (BotDoorHandle(bs, moveresult->blockentity, handle)) {
+			// 24 to 40 units off, horizontally: closer, the view down at a handle grows steep, and
+			// G_CanEntityBeActivated's eye moves forward with the pitch (G_ModifyEyeAngles), past it
+			vec3_t eye, away;
+			VectorSubtract(bs->origin, handle, away);
+			away[2] = 0;
+			const float dist = VectorNormalize(away);
+			if (dist < 24)
+				bx.ea.EA_Move(bs->client, away, 200);
+			else if (dist > 40) {
+				VectorNegate(away, away);
+				bx.ea.EA_Move(bs->client, away, 200);
+			}
+			// aimed from the eye as G_CanEntityBeActivated has it: up and, with the pitch, forward
+			VectorSubtract(handle, bs->eye, direction);
+			vectoangles(direction, moveresult->ideal_viewangles);
+			for (i = 0; i < 2; i++) {
+				VectorCopy(bs->cur_ps.origin, eye);
+				eye[2] += bs->cur_ps.viewheight;
+				G_ModifyEyeAngles(eye, moveresult->ideal_viewangles, qfalse);
+				VectorSubtract(handle, eye, direction);
+				vectoangles(direction, moveresult->ideal_viewangles);
+			}
+			moveresult->flags |= MOVERESULT_MOVEMENTVIEWSET;
+			VectorCopy(bs->origin, bs->myorigin);
+			return;
+		}
+	}
 
 //	BotAI_Print(PRT_MESSAGE, g_entities[moveresult->blockentity].classname);
 	if (!Q_stricmp(g_entities[moveresult->blockentity].classname, "func_breakable")) {

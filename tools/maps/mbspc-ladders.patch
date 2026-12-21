@@ -4,9 +4,112 @@ SURF_LADDER side is a ladder, and the faces beside it become ladder faces as bes
 brushes. SG's BSPs hold shader indexes instead of surface flags: give mbspc a copy with the .tex
 flags written in (tools/maps/ladder_aas.py does).
 
+It also links two ladder faces whose edges lie on one line and overlap, where Quake 3 wanted the
+very same edge: a shaft's ladder wall that ends on the long edge of the ground on top of the ladder
+brush (br_lake's bank vault) got no way up, and robbers in the vault no way back.
+
+diff --git a/tools/mbspc/botlib/be_aas_reach.c b/tools/mbspc/botlib/be_aas_reach.c
+index 95d0814..f508d3d 100644
+--- a/tools/mbspc/botlib/be_aas_reach.c
++++ b/tools/mbspc/botlib/be_aas_reach.c
+@@ -2380,6 +2380,42 @@ int AAS_Reachability_Jump(int area1num, int area2num)
+ // Returns:					-
+ // Changes Globals:		-
+ //===========================================================================
++// Smokin' Guns: the part two edges have in common when they lie on one line, from the first
++// edge's start (the sign of edge1num as in a face) to its end; false if under 8 units. A ladder
++// face can end on another face's longer edge (br_lake: a shaft's ladder wall on the edge of the
++// ground on the ladder brush's top) where the two faces share no edge.
++//===========================================================================
++static qboolean AAS_LadderEdgeOverlap(int edge1num, int edge2num, vec3_t v1, vec3_t v2)
++{
++	aas_edge_t *e1 = &aasworld.edges[abs(edge1num)], *e2 = &aasworld.edges[abs(edge2num)];
++	int firstv = edge1num < 0;
++	vec3_t a, b, d, c, cross;
++	float len2, t0, t1, tc, td;
++
++	VectorCopy(aasworld.vertexes[e1->v[firstv]], a);
++	VectorCopy(aasworld.vertexes[e1->v[!firstv]], b);
++	VectorSubtract(b, a, d);
++	len2 = DotProduct(d, d);
++	if (len2 < 1) return false;
++	//both ends of the second edge on the first one's line
++	VectorSubtract(aasworld.vertexes[e2->v[0]], a, c);
++	CrossProduct(d, c, cross);
++	if (DotProduct(cross, cross) > 0.25f * len2) return false;
++	tc = DotProduct(c, d) / len2;
++	VectorSubtract(aasworld.vertexes[e2->v[1]], a, c);
++	CrossProduct(d, c, cross);
++	if (DotProduct(cross, cross) > 0.25f * len2) return false;
++	td = DotProduct(c, d) / len2;
++	t0 = tc < td ? tc : td;
++	t1 = tc < td ? td : tc;
++	if (t0 < 0) t0 = 0;
++	if (t1 > 1) t1 = 1;
++	if ((t1 - t0) * (t1 - t0) * len2 < 8 * 8) return false;
++	VectorMA(a, t0, d, v1);
++	VectorMA(a, t1, d, v2);
++	return true;
++} //end of the function AAS_LadderEdgeOverlap
++//===========================================================================
+ int AAS_Reachability_Ladder(int area1num, int area2num)
+ {
+ 	int i, j, k, l, edge1num, edge2num, sharededgenum = 0, lowestedgenum = 0;
+@@ -2388,7 +2424,7 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
+ 	float face1area, face2area, bestface1area = -9999, bestface2area = -9999;
+ 	float phys_jumpvel, maxjumpheight;
+ 	vec3_t area1point, area2point, v1, v2, up = {0, 0, 1};
+-	vec3_t mid, lowestpoint = { 0, 0 }, start, end, sharededgevec, dir;
++	vec3_t mid, lowestpoint = { 0, 0 }, start, end, sharededgevec, dir, sharedv1, sharedv2, ov1, ov2;
+ 	aas_area_t *area1, *area2;
+ 	aas_face_t *face1, *face2, *ladderface1 = NULL, *ladderface2 = NULL;
+ 	aas_plane_t *plane1, *plane2;
+@@ -2425,7 +2461,7 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
+ 				for (l = 0; l < face2->numedges; l++)
+ 				{
+ 					edge2num = aasworld.edgeindex[face2->firstedge + l];
+-					if (abs(edge1num) == abs(edge2num))
++					if (abs(edge1num) == abs(edge2num) || AAS_LadderEdgeOverlap(edge1num, edge2num, ov1, ov2))
+ 					{
+ 						//get the face with the largest area
+ 						face1area = AAS_FaceArea(face1);
+@@ -2439,6 +2475,17 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
+ 							ladderface1num = face1num;
+ 							ladderface2num = face2num;
+ 							sharededgenum = edge1num;
++							if (abs(edge1num) == abs(edge2num))
++							{
++								firstv = edge1num < 0;
++								VectorCopy(aasworld.vertexes[aasworld.edges[abs(edge1num)].v[firstv]], sharedv1);
++								VectorCopy(aasworld.vertexes[aasworld.edges[abs(edge1num)].v[!firstv]], sharedv2);
++							} //end if
++							else
++							{
++								VectorCopy(ov1, sharedv1);
++								VectorCopy(ov2, sharedv2);
++							} //end else
+ 						} //end if
+ 						break;
+ 					} //end if
+@@ -2452,10 +2499,9 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
+ 	{
+ 		//get the middle of the shared edge
+ 		sharededge = &aasworld.edges[abs(sharededgenum)];
+-		firstv = sharededgenum < 0;
+-		//
+-		VectorCopy(aasworld.vertexes[sharededge->v[firstv]], v1);
+-		VectorCopy(aasworld.vertexes[sharededge->v[!firstv]], v2);
++		//the shared edge, or the part the two faces' edges have in common
++		VectorCopy(sharedv1, v1);
++		VectorCopy(sharedv2, v2);
+ 		VectorAdd(v1, v2, area1point);
+ 		VectorScale(area1point, 0.5, area1point);
+ 		VectorCopy(area1point, area2point);
+diff --git a/tools/mbspc/mbspc/map_q3.c b/tools/mbspc/mbspc/map_q3.c
+index 9c0c46d..afeeaa6 100644
 --- a/tools/mbspc/mbspc/map_q3.c
 +++ b/tools/mbspc/mbspc/map_q3.c
-@@ -275,6 +275,16 @@
+@@ -275,6 +275,16 @@ void Q3_BSPBrushToMapBrush(q3_dbrush_t *bspbrush, entity_t *mapent)
  	// get the content for the entire brush
  	b->contents = q3_dshaders[bspbrush->shaderNum].contentFlags;
  	b->contents &= ~(CONTENTS_LADDER|CONTENTS_FOG|CONTENTS_STRUCTURAL);
@@ -22,4 +125,4 @@ flags written in (tools/maps/ladder_aas.py does).
 +	} //end for
  //	b->contents = Q3_BrushContents(b);
  	//
-
+ 

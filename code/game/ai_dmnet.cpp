@@ -2000,12 +2000,18 @@ static void BotBRStuck(bot_state_t *bs, bot_goal_t *goal, bot_moveresult_t *move
 	// botlib reports ("BotBRFrame: <client> <time> area <area> at <origin> vel <velocity> cmd
 	// <forward right up> move (<dir>) travel <type> flags <moveresult flags> blocked <0/1>")
 	if (bs->brstuck_frames > 0) {
+		vec3_t f, r, a = {0, 0, 0}, w;
+		a[YAW] = bs->cur_ps.viewangles[YAW];
+		AngleVectors(a, f, r, NULL);
+		VectorScale(f, bs->lastucmd.forwardmove, w);
+		VectorMA(w, bs->lastucmd.rightmove, r, w);
+		VectorNormalize(w);
 		bs->brstuck_frames--;
-		G_LogPrintf("BotBRFrame: %i %.2f area %i at (%.1f %.1f %.1f) vel (%.0f %.0f %.0f) cmd %i %i %i move (%.2f %.2f)"
-			" travel %i flags %#x blocked %i\n", bs->client, FloatTime(), bs->areanum, bs->origin[0], bs->origin[1],
+		G_LogPrintf("BotBRFrame: %i %.2f area %i at (%.1f %.1f %.1f) vel (%.0f %.0f %.0f) cmd %i %i %i (%.2f %.2f) move (%.2f %.2f)"
+			" travel %i flags %#x blocked %i node %s\n", bs->client, FloatTime(), bs->areanum, bs->origin[0], bs->origin[1],
 			bs->origin[2], bs->cur_ps.velocity[0], bs->cur_ps.velocity[1], bs->cur_ps.velocity[2],
-			bs->lastucmd.forwardmove, bs->lastucmd.rightmove, bs->lastucmd.upmove, moveresult->movedir[0],
-			moveresult->movedir[1], moveresult->traveltype, moveresult->flags, moveresult->blocked);
+			bs->lastucmd.forwardmove, bs->lastucmd.rightmove, bs->lastucmd.upmove, w[0], w[1], moveresult->movedir[0],
+			moveresult->movedir[1], moveresult->traveltype, moveresult->flags, moveresult->blocked, bs->ainodename ? bs->ainodename : "-");
 	}
 	if (DistanceSquared(bs->origin, bs->brstuck_origin) > Square(32)) {
 		VectorCopy(bs->origin, bs->brstuck_origin);
@@ -2049,6 +2055,24 @@ static void BotBRStuck(bot_state_t *bs, bot_goal_t *goal, bot_moveresult_t *move
 		near, near >= 0 ? g_entities[near].client->sess.sessionTeam : -1, near >= 0 ? vtos(g_entities[near].r.currentOrigin) : "-",
 		dir[0], dir[1], tr.fraction, tr.plane.normal[0], tr.plane.normal[1], tr.plane.normal[2], tr.entityNum, tr.contents, tr.startsolid + 2 * tr.allsolid,
 		bs->cur_ps.groundEntityNum, vtos(bs->cur_ps.velocity));
+	// a mover in the way: its state, whether it can be used and whether the bot's view would use it
+	if (b > 0 && b < ENTITYNUM_MAX_NORMAL && g_entities[b].s.eType == ET_MOVER) {
+		// what the view line hits (G_CanEntityBeActivated without the eye's lean)
+		vec3_t eye, f, e;
+		VectorCopy(bs->cur_ps.origin, eye);
+		eye[2] += bs->cur_ps.viewheight;
+		AngleVectors(bs->cur_ps.viewangles, f, NULL, NULL);
+		VectorMA(eye, 8192, f, e);
+		trap_Trace(&tr, eye, NULL, NULL, e, bs->client, MASK_SHOT);
+		G_LogPrintf("BotBRMover: %i %i %s state %i usable %i use %i activates %i view (%.0f %.0f) hits %i %s %.0f away\n",
+			bs->client, b, g_entities[b].classname, g_entities[b].moverState, g_entities[b].s.angles2[0] == -1000,
+			g_entities[b].use ? 1 : 0, G_CanEntityBeActivated(&g_entities[bs->client], &g_entities[b], qtrue),
+			bs->cur_ps.viewangles[PITCH], bs->cur_ps.viewangles[YAW], tr.entityNum,
+			tr.entityNum < ENTITYNUM_MAX_NORMAL && g_entities[tr.entityNum].classname ? g_entities[tr.entityNum].classname : "-",
+			Distance(bs->cur_ps.origin, tr.endpos));
+		G_LogPrintf("BotBRMover: %i %i box %s-%s contents %#x bot at %s eye %.0f\n", bs->client, b,
+			vtos(g_entities[b].r.absmin), vtos(g_entities[b].r.absmax), g_entities[b].r.contents, vtos(bs->cur_ps.origin), eye[2]);
+	}
 	bs->brstuck_log = FloatTime();
 	bs->brstuck_frames = 12;
 }
