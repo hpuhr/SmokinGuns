@@ -373,6 +373,8 @@ typedef struct bot_state_s
 	bot_orient_t orientation;
 	int brgoal;										//bank robbery: what the bot goes for (BotBankRobberyGoal)
 	float brlog_time;								//bank robbery: next bot_decisionlog line about it
+	vec3_t brstuck_origin;							//bank robbery: where the bot was brstuck_time
+	float brstuck_time;								//bank robbery: since when it hasn't got 32 units away (BotBRStuck)
 	bot_goal_t	save_goal;
 	vec3_t myorigin;									//origin of the bot
 } bot_state_t;

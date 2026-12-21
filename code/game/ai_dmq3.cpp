@@ -567,34 +567,46 @@ qboolean BotFleeGoal(bot_state_t *bs, const vec3_t from, bot_goal_t *goal) {
 	return best >= 0;
 }
 
-// A robber near his bag: break what stands in the line to it. Seek_ActivateEntity throws the
-// dynamite at a door only dynamite breaks, and shoots at others; everyone then runs from the
-// dynamite. qtrue when the bot goes for it.
-static qboolean BotBRBreak(bot_state_t *bs, bot_goal_t *goal) {
-	trace_t tr;
-	bot_activategoal_t activategoal;
-	gentity_t *ent;
+/*
+==================
+BotBreakBreakable
 
-	if (bs->activatestack || DistanceSquared(bs->origin, goal->origin) > Square(300))
+Break a func_breakable at point (where the bot sees or touches it): Seek_ActivateEntity throws the
+dynamite at one only dynamite breaks, and shoots at others; everyone then runs from the
+dynamite. qtrue when the bot goes for it.
+==================
+*/
+qboolean BotBreakBreakable(bot_state_t *bs, int entitynum, const vec3_t point) {
+	bot_activategoal_t activategoal;
+	gentity_t *ent = &g_entities[entitynum];
+
+	if (bs->activatestack || entitynum < MAX_CLIENTS || entitynum >= ENTITYNUM_MAX_NORMAL ||
+		Q_stricmp(ent->classname, "func_breakable") || !ent->takedamage)
 		return qfalse;
-	trap_Trace(&tr, bs->eye, NULL, NULL, goal->origin, bs->entitynum, MASK_SHOT);
-	if (tr.fraction >= 1.0f || tr.entityNum < MAX_CLIENTS || tr.entityNum >= ENTITYNUM_MAX_NORMAL)
-		return qfalse;
-	ent = &g_entities[tr.entityNum];
-	if (Q_stricmp(ent->classname, "func_breakable") || !ent->takedamage)
-		return qfalse;
-	if (ent->s.weapon == WP_DYNAMITE && BotBRLitDynamite(tr.endpos, 400))
+	if (ent->s.weapon == WP_DYNAMITE && BotBRLitDynamite(point, 400))
 		return qfalse;	// already lit, it only has to go off
 	memset(&activategoal, 0, sizeof(activategoal));
-	if (!BotFuncBreakableGoal(bs, tr.entityNum, &activategoal))
+	if (!BotFuncBreakableGoal(bs, entitynum, &activategoal))
 		return qfalse;	// no dynamite left
 	// any gun breaks the others: Seek_ActivateEntity takes the best (BotSelectActivateWeapon)
 	if (!ent->s.weapon)
 		activategoal.weapon = 0;
 	if (bot_decisionlog.integer)
-		G_LogPrintf("BotBR: %i break %i\n", bs->client, tr.entityNum);
+		G_LogPrintf("BotBR: %i break %i\n", bs->client, entitynum);
 	activategoal.time = FloatTime() + 10;
 	return BotGoForActivateGoal(bs, &activategoal);
+}
+
+// A robber near his bag: break what stands in the line to it (a safe's door).
+static qboolean BotBRBreak(bot_state_t *bs, bot_goal_t *goal) {
+	trace_t tr;
+
+	if (bs->activatestack || DistanceSquared(bs->origin, goal->origin) > Square(300))
+		return qfalse;
+	trap_Trace(&tr, bs->eye, NULL, NULL, goal->origin, bs->entitynum, MASK_SHOT);
+	if (tr.fraction >= 1.0f)
+		return qfalse;
+	return BotBreakBreakable(bs, tr.entityNum, tr.endpos);
 }
 
 // The last bit to a bag or an escape where the AAS ends short of it (a bag in a safe, an escape off
@@ -5487,6 +5499,11 @@ void BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult, int activate) {
 #ifdef DEBUG
 		BotAI_Print(PRT_MESSAGE, "BREAKABLE\n");
 #endif
+		// the knife doesn't break one only dynamite breaks (br_coyotebluff's boards on the way
+		// down to the vault, which the bot file doesn't know): throw a stick if the bot has one
+		if (g_entities[moveresult->blockentity].s.weapon == WP_DYNAMITE &&
+			BotBreakBreakable(bs, moveresult->blockentity, bs->origin))
+			return;
 		bs->weaponnum = WP_KNIFE;
 
 		// generally, look into the direction of the breakable

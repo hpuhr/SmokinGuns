@@ -2064,6 +2064,23 @@ int AINode_Seek_NBG(bot_state_t *bs) {
 	}
 	//move towards the goal
 	bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
+	// bot_decisionlog: a bot going for a bag or an escape that hasn't got 32 units away in 3 s,
+	// once each 3 s: what it tries ("BotBRStuck: <client> area <area> goal <area> <origin>
+	// fail <failure> blocked <blocked> by <entity at origin> travel <traveltype> cmd <forward>
+	// <right> <up>"), for maps where robbers don't get to the bag
+	if (bot_decisionlog.integer && (bs->brgoal == 1 || bs->brgoal == 2)) {
+		if (DistanceSquared(bs->origin, bs->brstuck_origin) > Square(32)) {
+			VectorCopy(bs->origin, bs->brstuck_origin);
+			bs->brstuck_time = FloatTime();
+		} else if (FloatTime() > bs->brstuck_time + 3) {
+			const int b = moveresult.blockentity;
+			G_LogPrintf("BotBRStuck: %i area %i goal %i %s fail %i blocked %i by %i %s travel %i cmd %i %i %i at %s\n",
+				bs->client, bs->areanum, goal.areanum, vtos(goal.origin), moveresult.failure, moveresult.blocked, b,
+				b > 0 && b < ENTITYNUM_MAX_NORMAL ? vtos(g_entities[b].r.currentOrigin) : "-", moveresult.traveltype,
+				bs->lastucmd.forwardmove, bs->lastucmd.rightmove, bs->lastucmd.upmove, vtos(bs->origin));
+			bs->brstuck_time = FloatTime();
+		}
+	}
 	//if the movement failed
 	if (moveresult.failure) {
 		//reset the avoid reach, otherwise bot is stuck in current area
@@ -2267,6 +2284,23 @@ int AINode_Seek_LTG(bot_state_t *bs)
 	}
 	//move towards the goal
 	bx.ai.BotMoveToGoal(&moveresult, bs->ms, &goal, bs->tfl);
+	// bot_decisionlog: a bot going for a bag or an escape that hasn't got 32 units away in 3 s,
+	// once each 3 s: what it tries ("BotBRStuck: <client> area <area> goal <area> <origin>
+	// fail <failure> blocked <blocked> by <entity at origin> travel <traveltype> cmd <forward>
+	// <right> <up>"), for maps where robbers don't get to the bag
+	if (bot_decisionlog.integer && (bs->brgoal == 1 || bs->brgoal == 2)) {
+		if (DistanceSquared(bs->origin, bs->brstuck_origin) > Square(32)) {
+			VectorCopy(bs->origin, bs->brstuck_origin);
+			bs->brstuck_time = FloatTime();
+		} else if (FloatTime() > bs->brstuck_time + 3) {
+			const int b = moveresult.blockentity;
+			G_LogPrintf("BotBRStuck: %i area %i goal %i %s fail %i blocked %i by %i %s travel %i cmd %i %i %i at %s\n",
+				bs->client, bs->areanum, goal.areanum, vtos(goal.origin), moveresult.failure, moveresult.blocked, b,
+				b > 0 && b < ENTITYNUM_MAX_NORMAL ? vtos(g_entities[b].r.currentOrigin) : "-", moveresult.traveltype,
+				bs->lastucmd.forwardmove, bs->lastucmd.rightmove, bs->lastucmd.upmove, vtos(bs->origin));
+			bs->brstuck_time = FloatTime();
+		}
+	}
 	//if the movement failed
 	if (moveresult.failure) {
 		//reset the avoid reach, otherwise bot is stuck in current area
