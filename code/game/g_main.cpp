@@ -2119,6 +2119,8 @@ static void BankRobbed( void ){
 	if(level.nextroundstart <= level.time) // only add score if round hasn't been already set up
 		AddScoreRTPTeam(g_robteam, 1);
 
+	G_LogPrintf( "BankRobbery: round %i robbed\n", g_round );
+
 	if(g_robteam == TEAM_BLUE){
 		trap_SendServerCommand( -1, va( "cp \"%s robbed the bank.\"",g_blueteam.string ) );
 		G_LogPrintf( "ROUND: Won: %s\n", g_blueteam.string);
@@ -2321,6 +2323,13 @@ void CheckRound(void){
 				} else {
 					tied = qtrue;
 				}
+			}
+
+			// bank robbery: how the round ended, for tests and server logs
+			if (g_gametype.integer == GT_BR) {
+				G_LogPrintf( "BankRobbery: round %i %s\n", g_round,
+					tied ? "tie" : !TeamCount( -1, (team_t)g_robteam ) ? "robbers dead" :
+					!TeamCount( -1, (team_t)g_defendteam ) ? "lawmen dead" : "time" );
 			}
 
 

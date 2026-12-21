@@ -1233,7 +1233,10 @@ void func_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t *attac
 		temp->s.torsoAnim = 0;
 	}
 
-//	G_LogPrintf("breakable die\n");
+	// bank robbery: a safe (a breakable only dynamite breaks) is open
+	if (g_gametype.integer == GT_BR && self->s.weapon == WP_DYNAMITE)
+		G_LogPrintf("BankRobbery: safe %i opened by %i\n", self->s.number,
+			attacker && attacker->client ? attacker->s.number : -1);
 }
 
 //QUAKED func_breakable (0 .5 .8) ?
