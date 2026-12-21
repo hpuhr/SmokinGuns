@@ -1407,17 +1407,22 @@ bot_moveresult_t BotTravel_Walk(bot_movestate_t *ms, aas_reachability_t *reach)
 	} //end if
 	//
 	dist = BotGapDistance(ms->origin, hordir, ms->entitynum);
-	//
+	// slower before a gap, but fast enough to move: Quake 3's gap speeds go down to 20, and on
+	// br_elpaso bots on the way to an 8 units wide strip of pavement edge (area 6040, the way past
+	// a porch post) stood still with move commands up to 39 of 127 and moved from 40 up
+	// (BotBRFrame lines); 200 is 63, 130 is 41
 	if (ms->moveflags & MFL_WALK)
 	{
 		if (dist > 0) speed = 200 - (180 - 1 * dist);
 		else speed = 200;
+		if (speed < 130) speed = 130;
 		EA_Walk(ms->client);
 	} //end if
 	else
 	{
 		if (dist > 0) speed = 400 - (360 - 2 * dist);
 		else speed = 400;
+		if (speed < 200) speed = 200;
 	} //end else
 	BotJumpLowStep(ms, hordir);
 	//elemantary action move in direction
@@ -3340,6 +3345,32 @@ void BotMoveToGoal(bot_moveresult_t *result, int movestate, bot_goal_t *goal, in
 					goal->areanum, timedout, old.traveltype & TRAVELTYPE_MASK, old.start[0], old.start[1], old.start[2],
 					old.end[0], old.end[1], old.end[2], tries, active, reachnum, next.traveltype & TRAVELTYPE_MASK,
 					next.start[0], next.start[1], next.start[2], next.end[0], next.end[1], next.end[2]);
+				// every link out of the area: "<to area>:<travel time to the goal>", or why
+				// BotGetReachabilityToGoal passed it over (avoided, last area, invalid, no route, spot)
+				char line[1024];
+				int len = Com_sprintf(line, sizeof(line), "BotReachFrom: %d area %d last %d lastgoal %d:", ms->client,
+					ms->areanum, ms->lastareanum, ms->lastgoalareanum);
+				for (int r = AAS_NextAreaReachability(ms->areanum, 0); r && len < (int)sizeof(line) - 32;
+					r = AAS_NextAreaReachability(ms->areanum, r))
+				{
+					aas_reachability_t cand;
+					const char *why = NULL;
+					int t = 0;
+					AAS_ReachabilityFromNum(r, &cand);
+					for (int k = 0; k < MAX_AVOIDREACH; k++)
+						if (ms->avoidreach[k] == r && ms->avoidreachtimes[k] >= AAS_Time()
+							&& ms->avoidreachtries[k] > AVOIDREACH_TRIES) why = "avoided";
+					if (!why && ms->lastgoalareanum == goal->areanum && cand.areanum == ms->lastareanum) why = "last";
+					if (!why && !BotValidTravel(ms->origin, &cand, travelflags)) why = "invalid";
+					if (!why && !(t = AAS_AreaTravelTimeToGoalArea(cand.areanum, cand.end, goal->areanum, travelflags)))
+						why = "noroute";
+					if (!why && BotAvoidSpots(ms->origin, &cand, ms->avoidspots, ms->numavoidspots)) why = "spot";
+					if (why)
+						len += Com_sprintf(line + len, sizeof(line) - len, " %d:%s", cand.areanum, why);
+					else
+						len += Com_sprintf(line + len, sizeof(line) - len, " %d:%d+%d", cand.areanum, t, cand.traveltime);
+				} //end for
+				botimport.Print(PRT_MESSAGE, "%s\n", line);
 			} //end if
 			//the area number the reachability starts in
 			ms->reachareanum = ms->areanum;

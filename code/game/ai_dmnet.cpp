@@ -1996,6 +1996,17 @@ static void BotBRStuck(bot_state_t *bs, bot_goal_t *goal, bot_moveresult_t *move
 
 	if (bs->brgoal != 1 && bs->brgoal != 2)
 		return;
+	// after a BotBRStuck line, a line a frame: the last command, the move's direction and what
+	// botlib reports ("BotBRFrame: <client> <time> area <area> at <origin> vel <velocity> cmd
+	// <forward right up> move (<dir>) travel <type> flags <moveresult flags> blocked <0/1>")
+	if (bs->brstuck_frames > 0) {
+		bs->brstuck_frames--;
+		G_LogPrintf("BotBRFrame: %i %.2f area %i at (%.1f %.1f %.1f) vel (%.0f %.0f %.0f) cmd %i %i %i move (%.2f %.2f)"
+			" travel %i flags %#x blocked %i\n", bs->client, FloatTime(), bs->areanum, bs->origin[0], bs->origin[1],
+			bs->origin[2], bs->cur_ps.velocity[0], bs->cur_ps.velocity[1], bs->cur_ps.velocity[2],
+			bs->lastucmd.forwardmove, bs->lastucmd.rightmove, bs->lastucmd.upmove, moveresult->movedir[0],
+			moveresult->movedir[1], moveresult->traveltype, moveresult->flags, moveresult->blocked);
+	}
 	if (DistanceSquared(bs->origin, bs->brstuck_origin) > Square(32)) {
 		VectorCopy(bs->origin, bs->brstuck_origin);
 		bs->brstuck_time = bs->brstuck_log = FloatTime();
@@ -2039,6 +2050,7 @@ static void BotBRStuck(bot_state_t *bs, bot_goal_t *goal, bot_moveresult_t *move
 		dir[0], dir[1], tr.fraction, tr.plane.normal[0], tr.plane.normal[1], tr.plane.normal[2], tr.entityNum, tr.contents, tr.startsolid + 2 * tr.allsolid,
 		bs->cur_ps.groundEntityNum, vtos(bs->cur_ps.velocity));
 	bs->brstuck_log = FloatTime();
+	bs->brstuck_frames = 12;
 }
 
 /*

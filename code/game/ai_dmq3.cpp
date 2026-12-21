@@ -433,12 +433,21 @@ static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goa
 		if (!bx.aas.AAS_AreaReachability(areas[i]) || !bx.aas.AAS_AreaInfo(areas[i], &info))
 			continue;
 		memset(&g, 0, sizeof(g));
-		// 16 units into the box, or its middle: botlib walks to the goal the slower the closer
-		// it gets, and from the box's edge the bot stood 3 units short on a slope (br_durango)
-		for (int k = 0; k < 2; k++)
-			g.origin[k] = maxs[k] - mins[k] > 32 ? BotBRClamp(mins[k] + 16, maxs[k] - 16, info.center[k])
-				: (mins[k] + maxs[k]) / 2;
-		g.origin[2] = BotBRClamp(mins[2], maxs[2], info.center[2]);
+		// In the goal's area botlib walks straight at its origin, so the origin is in the area as
+		// well as in the box: AAS_BBoxAreas also gives areas that only share a BSP leaf with the
+		// box, and br_elpaso's carriers walked into walls at an origin outside one. 16 units into
+		// the box where the area has room: botlib walks to the goal the slower the closer it gets,
+		// and from the box's edge the bot stood 3 units short on a slope (br_durango).
+		int k;
+		for (k = 0; k < 3; k++) {
+			const float lo = std::max(info.mins[k], mins[k]), hi = std::min(info.maxs[k], maxs[k]);
+			if (lo > hi)
+				break;
+			const float inlo = std::max(lo, mins[k] + 16), inhi = std::min(hi, maxs[k] - 16);
+			g.origin[k] = k < 2 && inlo <= inhi ? BotBRClamp(inlo, inhi, info.center[k]) : BotBRClamp(lo, hi, info.center[k]);
+		}
+		if (k < 3 || bx.aas.AAS_PointAreaNum(g.origin) != areas[i])
+			continue;
 		g.areanum = areas[i];
 		g.entitynum = ent->s.number;
 		VectorSubtract(ent->r.absmin, g.origin, g.mins);
