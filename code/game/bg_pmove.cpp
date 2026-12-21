@@ -2753,7 +2753,12 @@ static void PM_Weapon( void ) {
 				pm->ps->ammo[pm->ps->weapon]--;
 				return;
 			}
-		} else {
+		} else if (pm->ps->weaponstate != WEAPON_FIRING || pm->ps->stats[STAT_DELAY_TIME]) {
+			// the fuse's sound, while the stick is in the hand. Not once it has been let go (the
+			// throw's delay is over): the game throws it at EV_FIRE_WEAPON_DELAY, and a command
+			// that pmove runs in several steps (a bot's, 50 ms and more) added one EV_DBURN per
+			// step, pushing that event out of the two the player state keeps. The bot then kept
+			// the lit stick until it blew up in its hand.
 			PM_AddEvent(EV_DBURN);
 		}
 	}
