@@ -51,7 +51,34 @@ LOST = {
     "discs": {"sg_metal/metal_cartwheel": {"tex_centre": [0.5, 0.5], "tex_radius": 0.465}},
 }
 # no lights at the candles and the camp fire (sg_sfx/sgfire): 1.1's lightmaps show none, only the flames'
-# glow, and lights there lit the church and the houses orange and twice as bright inside
+# glow, and lights there lit the church and the houses orange and twice as bright inside. The two torches in
+# the tunnel under the yard (sgfire on 1.1's baked models, which today's q3map2 takes no light from) did light
+# it: the stone 16-64 units from the flame 84 and 42 in 1.1's lightmaps (floor 16), the build 18 and 17.
+# A point light in each flame, 1.1's yellow (its excess there: green 0.81 of red, no blue); light 70 gave
+# 0.66 of 1.1's excess at 32-64 units, 40 gave 0.43 (~/tmp/sgmaps/lights_audit/bw, ring.py)
+# the fireplace's flames (sfx/flame1, two crossed brushes at 2652..2724 -254..-222 -128..-74): 1.1 drew them and they
+# blocked players, but lit nothing (1.1's compiler lightmapped their faces and never read sfx.shader's
+# q3map_surfacelight 7500: the fireplace at 1.1's floor, 16). Relit, they took the contents of a common/nodraw
+# side (players walked through the fire) and the full 7500 lit the fireplace to 250 (115 at 32-64 units), so
+# bright that the additive flames were lost in it (at 250 still 84 within 32 units, the flames faint against it).
+# The nodraw sides become unseen flame1 (solid, as in 1.1), and a compile-only copy of flame1 emits FLAME_LIGHT,
+# dm_mine's glow (tools/maps/dm_mine/map.py)
+FLAME = "sfx/flame1"
+FLAME_LIGHT = 100
+
+
+def flame_compile():
+    """1.1's flame1 (sfx.shader) with FLAME_LIGHT, read only by q3map2"""
+    import re, zipfile
+    text = zipfile.ZipFile(SG11 / "smokinguns/sg_pak0.pk3").read("scripts/sfx.shader").decode("latin1").replace("\r", "")
+    m = re.search(r"(?m)^textures/sfx/flame1[ \t]*\n\{.*?\n\}", text, re.S)
+    body, n = re.subn(r"q3map_surfacelight\s+7500", f"q3map_surfacelight {FLAME_LIGHT:g}", m.group(0))
+    assert n == 1
+    return body + "\n"
+
+
+TORCHES = [(838, -410, -130), (522, -502, -130)]
+TORCH = {"light": "110", "_color": "1 0.84 0.1"}
 
 # joekari's painted wheel (12 spokes) as in dm_fort; layout measured on wood_wheel1_trans
 WHEELS = {
@@ -290,6 +317,12 @@ def edit(text, work):
     hidden = {s: hide(brushes[s].text, {x for x in brushes[s].shaders if not x.startswith("common/")})
               for s in spans}
     text = replace_brushes(text, [], hidden)
+    # the fireplace's flames: unseen flame1 for their nodraw sides (q3map2 takes a brush's contents from its
+    # first side), solid as in 1.1
+    flames = [b for b in mapfile.world_brushes(text) if FLAME in b.shaders]
+    assert len(flames) == 2, len(flames)
+    text = replace_brushes(text, [], {b.span: b.text.replace(" common/nodraw ", f" {HIDDEN}{FLAME} ")
+                                      for b in flames})
     # compile-only shaders of the hidden brushes: solid and unseen. Trans (light passes, the model casts the
     # shadow) makes q3map2 take a brush as detail, which no longer seals the map: the cellar leaked through
     # its converted floor. So the buildings' brushes stay structural and opaque, as in 1.1; their bevels,
@@ -299,9 +332,11 @@ def edit(text, work):
     scripts = work / "base/smokinguns/scripts"
     scripts.mkdir(parents=True, exist_ok=True)
     (scripts / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS)
+    (scripts / f"aa_{NAME}_flame.shader").write_text(flame_compile())
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n"
-        + ("\tsurfaceparm trans\n" if s[len(HIDDEN):] in GROUND else "") + "}\n" for s in used))
+        + ("\tsurfaceparm trans\n" if s[len(HIDDEN):] in GROUND or s[len(HIDDEN):] == FLAME else "") + "}\n"
+        for s in used))
     path = f"models/sgmaps/{NAME}"
     ground = json.loads((out / "blendground.json").read_text())
     ents = [{"classname": "misc_model", "origin": "0 0 0", "model": f"{path}/{m['model']}",
@@ -319,6 +354,8 @@ def edit(text, work):
     for m in bld["models"] + wheels["models"]:
         ents.append({"classname": "misc_model", "origin": "0 0 0", "model": f"{path}/{m['model']}",
                      "_remap": f"*;textures/{m['shader']}", "spawnflags": "4", "_castshadows": "1"})
+    for x, y, z in TORCHES:
+        ents.append(dict({"classname": "light", "origin": f"{x} {y} {z}"}, **TORCH))
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return glass.swap(text, NAME)
