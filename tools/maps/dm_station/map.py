@@ -248,16 +248,18 @@ ENTITY_LIGHTS = {"sg_sfx/lightyellow_darker": (6500, "textures/sg_sfx/lightyello
 # light there came through its coarse luxels and bounces that today's compile (-fast) does not give. Lights from
 # fill.py (~/tmp/sgmaps/lights_fix2/st/fill4, NNLS against 1.1's lightmap in each room, overshoot weighted x3), their
 # strength from a relight's measured lift. A few strong ones (up to 52) left pools on floors and walls (1.4-1.5 of
-# 1.1) and the wagons' compartments at 0.6: up to ten weaker ones a room, 16-36 units off the walls
+# 1.1) and the wagons' compartments at 0.6: up to ten weaker ones a room, 16-36 units off the walls (the middle
+# wagon's at 0.8 of the fit: its north and up faces lay at 1.42), but in the east room and the one over the middle
+# building, where the weaker ones left faces at 0.6 (~/tmp/sgmaps/lights_fix2/st/fill)
 # ({room: (colour, [(x, y, z, light)])}; the colour 1.1's in the room)
 ROOM_FILLS = {
     "wagon_west": ("0.91 0.94 1", [(838, -1595, 94, 8), (934, -1595, 94, 8), (886, -1659, 94, 10.6),
                      (870, -1659, 94, 6.1), (950, -1595, 94, 5.4), (774, -1659, 94, 10.8), (822, -1595, 94, 6),
                      (998, -1643, 94, 14.4), (742, -1595, 94, 7.2), (742, -1659, 78, 4.8)]),
-    "wagon_mid": ("0.86 0.91 1", [(1819, -1659, 94, 18.2), (1771, -1595, 94, 13.2), (1931, -1659, 94, 18.2),
-                    (1691, -1595, 94, 15.5), (1691, -1659, 94, 11.5), (1707, -1659, 78, 7.9),
-                    (1867, -1595, 94, 4.9), (1883, -1595, 94, 10.8), (1979, -1595, 94, 10.4),
-                    (1931, -1627, 46, 2.9)]),
+    "wagon_mid": ("0.86 0.91 1", [(1819, -1659, 94, 14.6), (1771, -1595, 94, 10.6), (1931, -1659, 94, 14.6),
+                    (1691, -1595, 94, 12.4), (1691, -1659, 94, 9.2), (1707, -1659, 78, 6.3),
+                    (1867, -1595, 94, 3.9), (1883, -1595, 94, 8.6), (1979, -1595, 94, 8.3),
+                    (1931, -1627, 46, 2.3)]),
     "wagon_east": ("0.9 0.93 1", [(2283, -1659, 94, 12.7), (2155, -1595, 94, 13.4), (2395, -1627, 46, 3.4),
                      (2347, -1579, 94, 17.6), (2235, -1595, 94, 8.5), (2411, -1643, 46, 3.7),
                      (2427, -1595, 94, 8.9), (2379, -1643, 46, 2.9), (2155, -1643, 94, 11.5),
@@ -269,10 +271,8 @@ ROOM_FILLS = {
                    (2954, -2752, 98, 2.3), (2922, -2688, 82, 8.4), (2746, -2544, 98, 7.2), (2858, -2832, 98, 2.1)]),
     "upstairs": ("0.97 0.98 1", [(3258, -2444, 324, 19.8), (3210, -2492, 340, 8.6), (3194, -2476, 308, 3.8),
                    (3226, -2492, 308, 2), (3194, -2492, 308, 4.1), (3210, -2476, 308, 3.9)]),
-    "east_room": ("0.92 0.95 1", [(3516, -2842, 130, 6.9), (3548, -2858, 130, 2.8), (3516, -2794, 194, 3.2),
-                    (3548, -2826, 130, 10.5)]),
-    "mid_upper": ("0.9 0.95 1", [(1630, -2517, 228, 12.2), (1614, -2517, 212, 14.4), (1582, -2517, 212, 9),
-                    (1630, -2533, 276, 7.1)])}
+    "east_room": ("0.87 0.93 1", [(3541, -2848, 107, 17.2), (3541, -2824, 131, 11.3), (3517, -2800, 107, 11.6)]),
+    "mid_upper": ("0.86 0.94 1", [(1599, -2532, 213, 39), (1647, -2532, 213, 35.7)])}
 
 
 def light_shader(old):
