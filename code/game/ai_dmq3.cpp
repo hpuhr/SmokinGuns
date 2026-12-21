@@ -5476,14 +5476,14 @@ void BotRandomMove(bot_state_t *bs, bot_moveresult_t *moveresult) {
 BotDoorHandle
 
 The point of a door nearest the bot that a line hits, a little inside it. Doors open for a player
-whose view line hits them within ACTIVATE_RANGE (G_CanEntityBeActivated), and a door can be player
-clip but for a handle (br_lake's bank door): the lines across its face that end on it, found once
-for each door and its state.
+whose view line hits them within ACTIVATE_RANGE (G_CanEntityBeActivated), on a shot's solid or on
+the door's player clip (br_lake's bank gate is bars and clip but for the latch): the lines across
+its face that end on it, found once for each door and its state.
 ==================
 */
 static struct {
 	int ent, state, time, numpoints;
-	vec3_t points[32];
+	vec3_t points[512];
 } doorHandles[8];
 
 static qboolean BotDoorHandle(bot_state_t *bs, int entnum, vec3_t handle) {
@@ -5511,7 +5511,7 @@ static qboolean BotDoorHandle(bot_state_t *bs, int entnum, vec3_t handle) {
 				start[2] = end[2] = z;
 				start[thin] = door->r.absmin[thin] - 8;
 				end[thin] = door->r.absmax[thin] + 8;
-				trap_Trace(&tr, start, NULL, NULL, end, ENTITYNUM_NONE, MASK_SHOT);
+				trap_Trace(&tr, start, NULL, NULL, end, ENTITYNUM_NONE, MASK_SHOT | CONTENTS_PLAYERCLIP);
 				if (tr.entityNum != entnum || doorHandles[k].numpoints >= (int)ARRAY_LEN(doorHandles[k].points))
 					continue;
 				// to the middle of the door's thickness, so a line from either side ends on it

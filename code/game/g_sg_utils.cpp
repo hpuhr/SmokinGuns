@@ -616,6 +616,13 @@ qboolean G_CanEntityBeActivated(gentity_t *player, gentity_t *target, qboolean e
 	//find the nearest obstacle in the line
 	trap_Trace(&tr, muzzle, NULL, NULL, end, player->client->ps.clientNum, MASK_SHOT);
 
+	// A door can be bars a shot goes through, with a player clip over them that blocks players:
+	// br_lake's bank gate, all of it but the latch (5 by 8 units) is nonsolid or clip, and it only
+	// opened when looked at by the latch. Then the line also ends on the door's clip.
+	if(tr.entityNum != target->s.number && target->s.eType == ET_MOVER){
+		trap_Trace(&tr, muzzle, NULL, NULL, end, player->client->ps.clientNum, MASK_SHOT | CONTENTS_PLAYERCLIP);
+	}
+
 	if(tr.entityNum != target->s.number){
 		return qfalse;
 	}
