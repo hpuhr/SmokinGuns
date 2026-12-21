@@ -307,6 +307,26 @@ found while relighting the 34 maps. Each point below names the map where it was 
 - **Per-facing means hide local dark areas.** Check 1.1 against the build at the same spots (luxels sampled
   densely over the surfaces, grouped into cells), and tell a shadow in another place from a lower level
   before adding fill lights.
+- **No 1.1 light source may go missing.** Lights get lost in four ways:
+  - A flame or lamp surface that became a misc_model or brush entity emits nothing in q3map2: add a point
+    (small lamps) or a linear light (torches lighting a whole room, coyotebluff) per source in map.py.
+  - q3map2 takes a brush's contents from its first side: a brush whose first side is nodraw loses its
+    contents (1.1's flame1 brushes went nonsolid in dm_mine and dm_backwater). Give every side the real or a
+    hidden copy of the shader.
+  - A light inside a solid brush lights nothing (ghosttown's light_points): test positions against the
+    brushes.
+  - 1.1's light entities were stripped from its BSP. Find them as lit pools with no emitter, red excess
+    32-64 u round flames, `info_null` spot targets with no light (dm_alamo_2 t1..t30), or glass whose inner
+    face is brighter than its outer face (alamo's upper windows). Fit points to 1.1's lightmap minus the
+    build's.
+- **Daemon draws 1.1's own BSP at 1.00-1.06 of the 1.1 engine**, so render ratios against 1.1 can be read
+  as lighting ratios. Exceptions are awnings (1.4x) and slanting lamp light, which Daemon draws brighter
+  than its lightmap.
+- **Today's q3map2 lights 1.1's sun about 1.4x brighter on up faces** (dm_alamo_2's sunExt 120 needed 80 in a
+  compile-only `aa_` sky copy). Check sunlit up faces against 1.1 before adding a floodlight.
+- **Some 1.1 rooms have light that no source explains** (dm_station's wagons, gun room and upper rooms: 15-40
+  in 1.1, the 8 floor today). Fill points fitted to 1.1 (NNLS) get most faces to 0.8-1.2, but not the
+  sheltered corners. A higher `_minlight` lifts shade over the whole map and was dropped.
 
 ## Triangle budget
 
