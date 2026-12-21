@@ -3385,6 +3385,19 @@ void BotMoveToGoal(bot_moveresult_t *result, int movestate, bot_goal_t *goal, in
 				} //end for
 				botimport.Print(PRT_MESSAGE, "%s\n", line);
 			} //end if
+			// bot_reachlog: each link other than a walk the bot takes, with the area the bot is in
+			// for botlib, which can differ from the game's ("BotReachUse: <client> at <time> area
+			// <area> at <origin> goal <area> link <link> <travel type> <start> -> <end> to <area>")
+			if (reachnum && LibVarGetValue("bot_reachlog"))
+			{
+				aas_reachability_t use;
+				AAS_ReachabilityFromNum(reachnum, &use);
+				if ((use.traveltype & TRAVELTYPE_MASK) != TRAVEL_WALK)
+					botimport.Print(PRT_MESSAGE, "BotReachUse: %d at %.1f area %d at (%.0f %.0f %.0f) goal %d link %d %d"
+						" (%.0f %.0f %.0f) -> (%.0f %.0f %.0f) to %d\n", ms->client, AAS_Time(), ms->areanum,
+						ms->origin[0], ms->origin[1], ms->origin[2], goal->areanum, reachnum, use.traveltype & TRAVELTYPE_MASK,
+						use.start[0], use.start[1], use.start[2], use.end[0], use.end[1], use.end[2], use.areanum);
+			} //end if
 			//the area number the reachability starts in
 			ms->reachareanum = ms->areanum;
 			//reset some state variables
