@@ -89,15 +89,29 @@ SALOON = {"t68", "t69", "t105", "t106"}
 SALOON_LAMP = dict(LIGHT, light="75")
 # 1.1's bsp keeps 23 info_null spot targets (t1..t30) but not the lights aimed at them. 1.1's lightmaps show pools
 # round 15 of them, in the corridors inside the fort's walls and in a west cellar, which the build lacked (corridor
-# walls 0.45 of 1.1, ~/tmp/sgmaps/alamo_fix/lost.py). Point lights fitted to 1.1's lightmap minus the build's
-# (q3map2's point model, a search near each target, ~/tmp/sgmaps/alamo_fix/fit.py): 45-80 units from the target
-# towards the outer wall, at least 16 units off any surface; 1.1's pools are pale warm (1 0.95 0.72). The other
-# targets show no pool the fit could tell from the lamps (house, saloon cellar) or none at all
-SPOTS = [((1104, 588, 87), 14), ((1104, 156, 87), 14), ((1088, -292, 87), 11), ((156, -1104, 87), 14),
-         ((-404, -1104, 87), 14), ((640, -872, 87), 14), ((928, -584, 103), 14), ((-844, -1248, 71), 11),
-         ((-1024, -1124, 80), 9), ((-1036, -928, 110), 7), ((-696, -1300, 87), 9), ((-1700, 1056, 103), 6),
-         ((-1648, 1060, 119), 4), ((-1820, 1184, 128), 3), ((-1148, 1272, 49), 6)]
+# walls 0.45 of 1.1, ~/tmp/sgmaps/alamo_fix/lost.py). Fitted to 1.1's lightmap minus the build's (q3map2's point and
+# spot models, ~/tmp/sgmaps/alamo_fix/fit.py, evalspot.py): a light 45-80 units from the target towards the outer
+# wall, at least 16 units off any surface. A point light alone lit the floor round it but left the inner wall
+# 0.7-0.8 of 1.1; a point and a spot (radius 64) aimed at the target from the same place fit 1.1 best (residual
+# 8-12% lower) and light the wall across. 1.1's pools are pale warm (1 0.95 0.72). (origin, target, point, spot)
+SPOTS = [((1104, 588, 87), "t1", 13, 22), ((1104, 156, 87), "t2", 13, 24), ((1088, -292, 87), "t3", 12, 13),
+         ((156, -1104, 87), "t4", 13, 22), ((-404, -1104, 87), "t6", 13, 24), ((640, -872, 87), "t7", 11, 14),
+         ((928, -584, 103), "t8", 15, 13), ((-844, -1248, 71), "t10", 11, 0), ((-1024, -1124, 80), "t11", 10, 13),
+         ((-1036, -928, 110), "t12", 9, 0), ((-696, -1300, 87), "t17", 9, 0), ((-1700, 1056, 103), "t14", 6, 8),
+         ((-1648, 1060, 119), "t15", 3, 0), ((-1820, 1184, 128), "t16", 2, 0), ((-1148, 1272, 49), "t18", 6, 0),
+         # the house's upper floor (x 437..815, y -315..235): t24 (t22 faint) lit the south-west room from above,
+         # spots (radius 128) under the roof aimed down at them
+         ((600, -152, 250), "t24", 0, 15), ((608, -24, 250), "t22", 0, 3)]
 SPOT = {"_color": "1 0.95 0.72"}
+# the upper floor still read 0.85 of 1.1, its floor 0.71 and its east room 0.2-0.3: 1.1 lit a broad pool on the floor
+# inside each of its five windows (peaks 41-81, also on the north and east windows, which the sun never reaches; the
+# glass's inner faces 61-66 and the outer ones 11-28), no flame or model at any of them. A point light in each,
+# fitted to the pool's peak and width (~/tmp/sgmaps/alamo_fix/hgrid.py), in 1.1's colour there (1 0.93 0.54).
+# The north room's two (spot): as points they lit its dark ceiling and it rendered 1.23 of 1.1; spots aimed straight
+# down (radius 96 on the floor), 1.13. The south rooms' as spots left their walls dark (0.74): points
+WINDOWS = [((455, -156, 195), 13, False), ((452, 94, 200), 6, True), ((530, 220, 200), 10, True),
+           ((555, -295, 200), 15, False), ((770, -195, 220), 28, False)]
+WINDOW = {"_color": "1 0.93 0.6"}
 
 
 
@@ -318,10 +332,21 @@ def edit(text, work):
     for lt in soups["lights"]:
         x, y, z = lt["origin"]
         candle = re.match(r"func_static_e\d$", lt["entity"] or "")
-        lamp = CANDLE if candle else SALOON_LAMP if lt["entity"] in SALOON else LIGHT
+        lamp = (CANDLE if candle else SALOON_LAMP if lt["entity"] in SALOON else
+                LIGHT)
         ents.append(dict({"classname": "light", "origin": f"{x} {y} {z + 2}"}, **lamp))
-    for (x, y, z), light in SPOTS:
-        ents.append(dict({"classname": "light", "origin": f"{x} {y} {z}", "light": str(light)}, **SPOT))
+    for i, ((x, y, z), light, spot) in enumerate(WINDOWS):
+        e = dict({"classname": "light", "origin": f"{x} {y} {z}", "light": str(light)}, **WINDOW)
+        if spot:
+            ents.append({"classname": "info_null", "origin": f"{x} {y} 142", "targetname": f"sgmaps_window{i}"})
+            e.update(target=f"sgmaps_window{i}", radius="96")
+        ents.append(e)
+    for (x, y, z), target, point, spot in SPOTS:
+        org = {"classname": "light", "origin": f"{x} {y} {z}"}
+        if point:
+            ents.append(dict(org, light=str(point), **SPOT))
+        if spot:
+            ents.append(dict(org, light=str(spot), target=target, radius="128" if z > 200 else "64", **SPOT))
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return text
