@@ -623,10 +623,10 @@ static qboolean BotBREscapeJump(bot_state_t *bs, bot_goal_t *goal) {
 // goal's box is the trigger's: botlib grows it by the player's box itself (BotTouchingGoal), and
 // with the grown one the bot stopped up to 15 units short of the trigger (br_comanchecanyon).
 static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goal) {
-	int areas[512], n, i, t, best = -1;
+	int areas[512], n, i, t, best = -1, bestedge = -1;
 	vec3_t mins, maxs, p;
 	aas_areainfo_t info;
-	bot_goal_t g;
+	bot_goal_t g, edge;
 
 	VectorSet(mins, -15, -15, -32);
 	VectorSet(maxs, 15, 15, 24);
@@ -642,12 +642,20 @@ static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goa
 		// box, and br_elpaso's carriers walked into walls at an origin outside one. 16 units into
 		// the box where the area has room: botlib walks to the goal the slower the closer it gets,
 		// and from the box's edge the bot stood 3 units short on a slope (br_durango).
+		// An area without that room only meets the box at its edge (the box is widened by the
+		// player's box), and its origin there leaves the player's box just touching the zone or
+		// short of it: br_mexico's area 1374, 8 units wide beside the escape, was nearer than
+		// the one inside it, and the carriers stood in it 15 units east of the zone, not
+		// escaping. Such an area is a goal only if no area with room can be reached.
 		int k;
+		qboolean room = qtrue;
 		for (k = 0; k < 3; k++) {
 			const float lo = std::max(info.mins[k], mins[k]), hi = std::min(info.maxs[k], maxs[k]);
 			if (lo > hi)
 				break;
 			const float inlo = std::max(lo, mins[k] + 16), inhi = std::min(hi, maxs[k] - 16);
+			if (k < 2 && inlo > inhi)
+				room = qfalse;
 			g.origin[k] = k < 2 && inlo <= inhi ? BotBRClamp(inlo, inhi, info.center[k]) : BotBRClamp(lo, hi, info.center[k]);
 		}
 		if (k < 3 || bx.aas.AAS_PointAreaNum(g.origin) != areas[i])
@@ -657,13 +665,22 @@ static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goa
 		VectorSubtract(ent->r.absmin, g.origin, g.mins);
 		VectorSubtract(ent->r.absmax, g.origin, g.maxs);
 		t = BotBRTravelTime(bs, &g);
-		if (t >= 0 && (best < 0 || t < best)) {
+		if (t < 0)
+			continue;
+		if (room && (best < 0 || t < best)) {
 			best = t;
 			*goal = g;
+		} else if (!room && (bestedge < 0 || t < bestedge)) {
+			bestedge = t;
+			edge = g;
 		}
 	}
 	if (best >= 0)
 		return qtrue;
+	if (bestedge >= 0) {
+		*goal = edge;
+		return qtrue;
+	}
 	// one off a ledge: the jumping spot the bot gets to first
 	brjumps_t *j = BotBREscapeJumps(ent);
 	for (i = 0; i < j->n; i++) {
