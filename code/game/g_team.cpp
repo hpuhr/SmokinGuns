@@ -309,7 +309,7 @@ go to a random point that doesn't telefrag
 ================
 */
 #define	MAX_TEAM_SPAWN_POINTS	32
-gentity_t *SelectRandomTeamSpawnPoint( int teamstate, team_t team ) {
+gentity_t *SelectRandomTeamSpawnPoint( int teamstate, team_t team, qboolean isbot ) {
 	gentity_t	*spot;
 	int			count;
 	int			selection;
@@ -319,6 +319,9 @@ gentity_t *SelectRandomTeamSpawnPoint( int teamstate, team_t team ) {
 	// a random spawnpoint for delayed respawn, so we need to know the badspots list
 	gentity_t	*badspots[MAX_TEAM_SPAWN_POINTS];
 	int badcount = 0;
+	// spots not for this player (FL_NO_BOTS, FL_NO_HUMANS), if there is nothing else
+	gentity_t	*otherspots[MAX_TEAM_SPAWN_POINTS];
+	int othercount = 0;
 	const char		*classname;
 
 	if(g_gametype.integer == GT_BR){
@@ -417,6 +420,11 @@ gentity_t *SelectRandomTeamSpawnPoint( int teamstate, team_t team ) {
 	spot = NULL;
 
 	while ((spot = G_Find (spot, FOFS(classname), classname)) != NULL) {
+		if ( ( ( spot->flags & FL_NO_BOTS ) && isbot ) || ( ( spot->flags & FL_NO_HUMANS ) && !isbot ) ) {
+			if ( othercount < MAX_TEAM_SPAWN_POINTS )
+				otherspots[ othercount++ ] = spot;
+			continue;
+		}
 		if ( SpotWouldTelefrag( spot ) ) {
 			badspots[ badcount ] = spot;
 			if (++badcount == MAX_TEAM_SPAWN_POINTS)
@@ -434,6 +442,12 @@ gentity_t *SelectRandomTeamSpawnPoint( int teamstate, team_t team ) {
 		spots = badspots ;
 		count = badcount ;
 	}
+	if ( !count ) {
+		spots = otherspots;
+		count = othercount;
+	}
+	if ( !count )
+		return NULL;
 
 	selection = rand() % count;
 	return spots[ selection ];
@@ -449,7 +463,7 @@ SelectCTFSpawnPoint
 gentity_t *SelectCTFSpawnPoint ( team_t team, int teamstate, vec3_t origin, vec3_t angles, qboolean isbot, int mappart ) {
 	gentity_t	*spot;
 
-	spot = SelectRandomTeamSpawnPoint ( teamstate, team );
+	spot = SelectRandomTeamSpawnPoint ( teamstate, team, isbot );
 
 	if (!spot) {
 		return SelectSpawnPoint( vec3_origin, origin, angles, isbot, mappart, NULL );

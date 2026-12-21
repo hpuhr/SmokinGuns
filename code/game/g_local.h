@@ -759,6 +759,7 @@ void AddScoreRTP( gentity_t *ent, int score );
 void AddScoreRTPTeam( int team, int score );
 void CalculateRanks( void );
 qboolean SpotWouldTelefrag( gentity_t *spot );
+void G_MarkSpawnPointsInBotClip( void );
 
 //
 // g_svcmds.c

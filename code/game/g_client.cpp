@@ -131,6 +131,52 @@ qboolean SpotWouldTelefrag( gentity_t *spot ) {
 
 /*
 ================
+G_MarkSpawnPointsInBotClip
+
+A spot where a bot's box lies in a botclip brush or other solid of the world, so deep that none
+of the places a unit around it that pmove tries (PM_CorrectAllSolid) is free, is not for bots:
+pmove gives bots CONTENTS_BOTCLIP (ClientThink_real), and a bot put there can't move. In bank
+robbery it stays alive and the round runs out of time. 1.1's maps have such spots: four of
+br_farm's eight outlaw spots (the row at y 440) lie in a botclip brush. Spots a unit deep in the
+floor, as many are, stay.
+================
+*/
+void G_MarkSpawnPointsInBotClip( void ) {
+	static const char *classnames[] = { "info_player_deathmatch", "info_player_start",
+		"team_CTF_redplayer", "team_CTF_blueplayer", "team_CTF_redspawn", "team_CTF_bluespawn" };
+	gentity_t	*spot;
+	trace_t		tr;
+	vec3_t		origin, point;
+	int			i, n;
+
+	for ( i = 0; i < (int) ARRAY_LEN( classnames ); i++ ) {
+		for ( spot = NULL; ( spot = G_Find( spot, FOFS(classname), classnames[i] ) ) != NULL; ) {
+			if ( spot->flags & FL_NO_BOTS )
+				continue;
+			// where ClientSpawn puts the player: 9 units up from a deathmatch spot (SelectSpawnPoint)
+			VectorCopy( spot->s.origin, origin );
+			if ( i < 2 )
+				origin[2] += 9;
+			for ( n = 0; n < 27; n++ ) {
+				point[0] = origin[0] + n % 3 - 1;
+				point[1] = origin[1] + n / 3 % 3 - 1;
+				point[2] = origin[2] + n / 9 - 1;
+				trap_CM_BoxTrace( &tr, point, point, playerMins, playerMaxs, 0,
+					CONTENTS_SOLID | CONTENTS_PLAYERCLIP | CONTENTS_BOTCLIP );
+				if ( !tr.allsolid )
+					break;
+			}
+			if ( n == 27 ) {
+				spot->flags |= FL_NO_BOTS;
+				G_LogPrintf( "SpawnPoint: %s at %s not for bots: a bot's box is in a clip\n",
+					spot->classname, vtos( spot->s.origin ) );
+			}
+		}
+	}
+}
+
+/*
+================
 SelectNearestDeathmatchSpawnPoint
 
 Find the spot that we DON'T want to use

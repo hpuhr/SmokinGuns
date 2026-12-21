@@ -791,6 +791,7 @@ void G_InitGame( int levelTime, int randomSeed, int restart ) {
 
 	// parse the key/value pairs and spawn gentities
 	G_SpawnEntitiesFromString();
+	G_MarkSpawnPointsInBotClip();
 
 	//determinate max mapparts
 	if(g_gametype.integer == GT_DUEL){
