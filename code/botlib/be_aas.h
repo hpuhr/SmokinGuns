@@ -66,6 +66,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 //
 #define TFL_NOTTEAM1			0x08000000	//not team 1
 #define TFL_NOTTEAM2			0x10000000	//not team 2
+#define TFL_BREAKABLE			0x20000000	//through a func_breakable that stands
 
 //default travel flags
 #define TFL_DEFAULT	TFL_WALK|TFL_CROUCH|TFL_BARRIERJUMP|\

@@ -181,6 +181,8 @@ static ID_INLINE int AAS_TravelFlagForType_inline(int traveltype)
 		tfl |= TFL_NOTTEAM1;
 	if (traveltype & TRAVELFLAG_NOTTEAM2)
 		tfl |= TFL_NOTTEAM2;
+	if (traveltype & TRAVELFLAG_BREAKABLE)
+		tfl |= TFL_BREAKABLE;
 	traveltype &= TRAVELTYPE_MASK;
 	if (traveltype < 0 || traveltype >= MAX_TRAVELTYPES)
 		return TFL_INVALID;
@@ -339,6 +341,28 @@ int AAS_EnableRoutingArea(int areanum, int enable)
 	} //end if
 	return !flags;
 } //end of the function AAS_EnableRoutingArea
+//===========================================================================
+// A link through a func_breakable that stands, set by the game in bank robbery: mbspc builds the
+// bots' file without entities. TRAVELFLAG_BREAKABLE in its type, so only a route whose travel
+// flags have TFL_BREAKABLE takes it: a robber's to a bag in a safe, who breaks the safe when he
+// comes to it. breakable < 0: only whether it is set.
+//===========================================================================
+int AAS_SetBreakableReachability(int num, int breakable)
+{
+	aas_reachability_t *reach;
+	int set;
+
+	if (num <= 0 || num >= aasworld.reachabilitysize)
+		return 0;
+	reach = &aasworld.reachability[num];
+	set = (reach->traveltype & TRAVELFLAG_BREAKABLE) != 0;
+	if (breakable < 0 || !breakable == !set)
+		return set;
+	reach->traveltype ^= TRAVELFLAG_BREAKABLE;
+	// the routes that went over it: the caches of the cluster it leads into, the portals' caches
+	AAS_RemoveRoutingCacheUsingArea(reach->areanum);
+	return set;
+}
 //===========================================================================
 //
 // Parameter:			-

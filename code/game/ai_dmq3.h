@@ -89,8 +89,11 @@ float BotFeelingBad(bot_state_t *bs);
 //bank robbery: the bot's goal by its role (bag, safe, escape, post); qfalse: no such goal
 int BotBankRobberyGoal(bot_state_t *bs, int retreat, bot_goal_t *goal);
 qboolean BotBRBreakNear(bot_state_t *bs);
+//the bots' file's links through func_breakables that stand, in bank robbery: at a map's load, a frame
+void BotBRResetBreakableLinks(int restart);
+void BotBRBreakableLinks(void);
 //a goal out of the blast of a dynamite at from
-qboolean BotFleeGoal(bot_state_t *bs, const vec3_t from, bot_goal_t *goal);
+qboolean BotFleeGoal(bot_state_t *bs, const vec3_t from, bot_goal_t *goal, char *why = NULL, int whysize = 0);
 //returns true if the bot wants to retreat
 int BotWantsToRetreat(bot_state_t *bs);
 //returns true if the bot wants to chase

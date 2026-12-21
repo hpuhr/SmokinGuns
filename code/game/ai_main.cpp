@@ -1483,6 +1483,7 @@ int BotAILoadMap( int restart ) {
 		}
 	}
 
+	BotBRResetBreakableLinks(restart);
 	BotSetupDeathmatchAI();
 	// after BotSetupDeathmatchAI, which registers g_botSkillConfig
 	BotLoadSkillConfig();
@@ -1592,6 +1593,7 @@ int BotAIStartFrame(int time) {
 
 		if (!bx.aas.AAS_Initialized()) return qfalse;
 		BotInitSniperSpots();
+		BotBRBreakableLinks();
 
 		//update entities in the botlib
 		for (i = 0; i < MAX_GENTITIES; i++) {

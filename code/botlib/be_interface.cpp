@@ -716,6 +716,9 @@ static void Init_AAS_Export( aas_export_t *aas ) {
 	//--------------------------------------------
 	aas->AAS_AreaTravelTimeToGoalArea = AAS_AreaTravelTimeToGoalArea;
 	aas->AAS_EnableRoutingArea = AAS_EnableRoutingArea;
+	aas->AAS_SetBreakableReachability = AAS_SetBreakableReachability;
+	aas->AAS_NextAreaReachability = AAS_NextAreaReachability;
+	aas->AAS_ReachabilityFromNum = AAS_ReachabilityFromNum;
 	aas->AAS_PredictRoute = AAS_PredictRoute;
 	//--------------------------------------------
 	// be_aas_altroute.c

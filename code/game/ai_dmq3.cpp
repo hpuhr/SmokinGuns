@@ -784,17 +784,155 @@ static gentity_t *BotBRLitDynamite(const vec3_t point, float range) {
 
 /*
 ==================
-BotFleeGoal
+BotBRBreakableLinks
 
-A goal out of the blast of a dynamite at from (up to 250 units): the reachable area at least 380
-units from it that the bot gets to first. Also BotClearPath's escape point in bank robbery.
+The links of the bots' file through a func_breakable that stands: mbspc builds the file without
+entities, so ways led through them. br_comanchecanyon's safe is a rock 96 units high, and robbers
+who threw dynamite at it ran from it into the rock and died in the blast. While one stands, only a
+robber's way to a bag takes them (AAS_SetBreakableReachability, TFL_BREAKABLE: BotBankRobberyGoal):
+a bag in a safe lies past one, and he breaks it when he comes to it (BotBRBreak). Once it breaks
+they're links like any other. Links, not areas: the rock's face is uneven, and an area in front of
+it has room at its front but its link on goes through the rock. Every frame in bank robbery.
 ==================
 */
-qboolean BotFleeGoal(bot_state_t *bs, const vec3_t from, bot_goal_t *goal) {
-	int areas[256], n, i, t, best = -1;
+static struct { bool computed, set; std::vector<int> links; } brBreakLinks[MAX_GENTITIES];
+
+// restart: the same bots' file, whose links are cleared again; else a new one, with none set
+void BotBRResetBreakableLinks(int restart) {
+	for (auto &b : brBreakLinks) {
+		for (int num : b.links)
+			if (restart && b.set)
+				bx.aas.AAS_SetBreakableReachability(num, qfalse);
+		b.computed = b.set = false;
+		b.links.clear();
+	}
+}
+
+// whether a crouching player's box touches the breakable on the way from start to end, every 4 units
+static qboolean BotLinkInBreakable(gentity_t *ent, const aas_reachability_t *reach) {
+	vec3_t dir, p, mins, maxs, bmaxs;
+	int i, n;
+
+	VectorCopy(playerMaxs, bmaxs);
+	bmaxs[2] = MAXS_Z - 16;
+	VectorSubtract(reach->end, reach->start, dir);
+	n = 1 + (int)(VectorLength(dir) / 4);
+	for (i = 0; i <= n; i++) {
+		VectorMA(reach->start, (float)i / n, dir, p);
+		VectorAdd(p, playerMins, mins);
+		VectorAdd(p, bmaxs, maxs);
+		if (trap_EntityContact(mins, maxs, ent))
+			return qtrue;
+	}
+	return qfalse;
+}
+
+void BotBRBreakableLinks(void) {
+	int i, k, n, num, areas[512];
+	aas_reachability_t reach;
+	vec3_t mins, maxs, grow;
+	std::string list;
+
+	if (gametype != GT_BR)
+		return;
+	for (i = MAX_CLIENTS; i < level.num_entities; i++) {
+		gentity_t *ent = &g_entities[i];
+		if (!ent->inuse || Q_stricmp(ent->classname, "func_breakable"))
+			continue;
+		const bool standing = ent->takedamage && ent->r.linked;
+		if (!brBreakLinks[i].computed) {
+			if (!standing)
+				continue;
+			brBreakLinks[i].computed = true;
+			list.clear();
+			// the areas links through it start in: within a player's box, and a jump's length
+			VectorSet(grow, 128, 128, 128);
+			VectorSubtract(ent->r.absmin, playerMaxs, mins);
+			VectorSubtract(ent->r.absmax, playerMins, maxs);
+			VectorSubtract(mins, grow, mins);
+			VectorAdd(maxs, grow, maxs);
+			n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, ARRAY_LEN(areas));
+			for (k = 0; k < n; k++) {
+				for (num = bx.aas.AAS_NextAreaReachability(areas[k], 0); num;
+					num = bx.aas.AAS_NextAreaReachability(areas[k], num)) {
+					bx.aas.AAS_ReachabilityFromNum(num, &reach);
+					if (!BotLinkInBreakable(ent, &reach))
+						continue;
+					brBreakLinks[i].links.push_back(num);
+					list += va(" %i->%i", areas[k], reach.areanum);
+				}
+			}
+			// bot_decisionlog: a line, and the links, "<from area>-><to area>" each, in lines of 80
+			if (bot_decisionlog.integer) {
+				G_LogPrintf("BotBRBreakable: %i %s-%s: %i links through it (%i areas)\n", i, vtos(ent->r.absmin),
+					vtos(ent->r.absmax), (int)brBreakLinks[i].links.size(), n);
+				std::istringstream words(list);
+				std::string word, line;
+				for (k = 1; words >> word; k++) {
+					line += " " + word;
+					if (k % 80 == 0 || words.peek() == EOF) {
+						G_LogPrintf("BotBRBreakable: %i links:%s\n", i, line.c_str());
+						line.clear();
+					}
+				}
+			}
+		}
+		if (brBreakLinks[i].set == standing)
+			continue;
+		for (int link : brBreakLinks[i].links)
+			bx.aas.AAS_SetBreakableReachability(link, standing);
+		brBreakLinks[i].set = standing;
+	}
+}
+
+// whether the bot's way to goal keeps out of a blast at from: it comes no nearer to it than the bot
+// is (less 32 units), once 250 units away (a dynamite's largest blast, fire_dynamite) it stays that
+// far, at the end of every link on the way: 0, else why not (r no route, n nearer, o back into the
+// blast, l still in it after 64 areas). (No way leads through a breakable that stands:
+// BotBRBreakableLinks.)
+static char BotFleeRouteClear(bot_state_t *bs, const vec3_t from, const bot_goal_t *goal) {
+	aas_predictroute_t route;
+	vec3_t origin;
+	int areanum = bs->areanum, i;
+	const float start = Distance(bs->origin, from);
+	qboolean out = start >= 250;
+
+	VectorCopy(bs->origin, origin);
+	for (i = 0; i < 64 && areanum != goal->areanum; i++) {
+		// (false also when it stops after the one area asked for)
+		bx.aas.AAS_PredictRoute(&route, areanum, origin, goal->areanum, bs->tfl, 1, 0, RSE_NONE, 0, 0, 0);
+		if (route.stopevent == RSE_NOROUTE)
+			return 'r';
+		const float d = Distance(route.endpos, from);
+		if (out ? d < 250 : d < start - 32)
+			return out ? 'o' : 'n';
+		if (d >= 250)
+			out = qtrue;
+		areanum = route.endarea;
+		VectorCopy(route.endpos, origin);
+	}
+	return areanum == goal->areanum || out ? 0 : 'l';
+}
+
+/*
+==================
+BotFleeGoal
+
+A goal out of the blast of a dynamite at from (up to 250 units): of the reachable areas at least
+380 units from it, the one the bot gets to first by a way that keeps out of the blast
+(BotFleeRouteClear); the quickest if no way does. br_comanchecanyon: the quickest area's way led
+through the safe the robber had thrown at, and 38 of 47 robbers who threw at it in a run died by
+their own dynamite. Also BotClearPath's escape point in bank robbery.
+==================
+*/
+qboolean BotFleeGoal(bot_state_t *bs, const vec3_t from, bot_goal_t *goal, char *why, int whysize) {
+	int areas[256], n, i, t, num = 0;
 	vec3_t mins, maxs;
 	aas_areainfo_t info;
-	bot_goal_t g;
+
+	// out by no way through a breakable, the bag's safe included (BotBRBreakableLinks)
+	bs->tfl &= ~TFL_BREAKABLE;
+	struct { int time; bot_goal_t goal; } cand[256];
 
 	VectorSet(mins, -640, -640, -128);
 	VectorSet(maxs, 640, 640, 128);
@@ -806,19 +944,35 @@ qboolean BotFleeGoal(bot_state_t *bs, const vec3_t from, bot_goal_t *goal) {
 			continue;
 		if (Distance(info.center, from) < 380)
 			continue;
-		memset(&g, 0, sizeof(g));
-		VectorCopy(info.center, g.origin);
-		g.areanum = areas[i];
-		g.entitynum = -1;
-		VectorSet(g.mins, -16, -16, -16);
-		VectorSet(g.maxs, 16, 16, 16);
-		t = BotBRTravelTime(bs, &g);
-		if (t >= 0 && (best < 0 || t < best)) {
-			best = t;
-			*goal = g;
+		bot_goal_t *g = &cand[num].goal;
+		memset(g, 0, sizeof(*g));
+		VectorCopy(info.center, g->origin);
+		g->areanum = areas[i];
+		g->entitynum = -1;
+		VectorSet(g->mins, -16, -16, -16);
+		VectorSet(g->maxs, 16, 16, 16);
+		t = BotBRTravelTime(bs, g);
+		if (t < 0)
+			continue;
+		cand[num++].time = t;
+	}
+	if (!num)
+		return qfalse;
+	std::sort(cand, cand + num, [](const auto &a, const auto &b) { return a.time < b.time; });
+	// the ways of the quickest 16; why: "<area>:<why not>" for each tried
+	if (why && whysize > 0)
+		why[0] = 0;
+	for (i = 0; i < num && i < 16; i++) {
+		const char c = BotFleeRouteClear(bs, from, &cand[i].goal);
+		if (why && whysize > 0)
+			Q_strcat(why, whysize, va(" %i:%c", cand[i].goal.areanum, c ? c : 'k'));
+		if (!c) {
+			*goal = cand[i].goal;
+			return qtrue;
 		}
 	}
-	return best >= 0;
+	*goal = cand[0].goal;
+	return qtrue;
 }
 
 /*
@@ -960,6 +1114,7 @@ int BotBankRobberyGoal(bot_state_t *bs, int retreat, bot_goal_t *goal) {
 	int kind = BRGOAL_NONE, n;
 	vec3_t dir;
 
+	bs->tfl &= ~TFL_BREAKABLE;
 	if (gametype != GT_BR || bs->cur_ps.pm_type != PM_NORMAL) {
 		bs->brgoal = BRGOAL_NONE;
 		return qfalse;
@@ -971,8 +1126,13 @@ int BotBankRobberyGoal(bot_state_t *bs, int retreat, bot_goal_t *goal) {
 		if (bs->cur_ps.powerups[PW_GOLD]) {
 			if (BotBRNearest(bs, qtrue, goal))
 				kind = BRGOAL_ESCAPE;
-		} else if (!retreat && BotBRNearest(bs, qfalse, goal)) {
-			kind = BRGOAL_BAG;
+		} else if (!retreat) {
+			// to a bag in a safe: past the safe (BotBRBreakableLinks)
+			bs->tfl |= TFL_BREAKABLE;
+			if (BotBRNearest(bs, qfalse, goal))
+				kind = BRGOAL_BAG;
+			else
+				bs->tfl &= ~TFL_BREAKABLE;
 		}
 	} else if (!retreat) {
 		if (BotBRBagTaken()) {

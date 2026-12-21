@@ -247,6 +247,9 @@ typedef struct aas_export_s
 	//--------------------------------------------
 	int			(*AAS_AreaTravelTimeToGoalArea)(int areanum, vec3_t origin, int goalareanum, int travelflags);
 	int			(*AAS_EnableRoutingArea)(int areanum, int enable);
+	int			(*AAS_SetBreakableReachability)(int num, int breakable);
+	int			(*AAS_NextAreaReachability)(int areanum, int reachnum);
+	void		(*AAS_ReachabilityFromNum)(int num, struct aas_reachability_s *reach);
 	int			(*AAS_PredictRoute)(struct aas_predictroute_s *route, int areanum, vec3_t origin,
 							int goalareanum, int travelflags, int maxareas, int maxtime,
 							int stopevent, int stopcontents, int stoptfl, int stopareanum);

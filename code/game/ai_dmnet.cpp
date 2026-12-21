@@ -1679,8 +1679,18 @@ void BotClearPath(bot_state_t *bs, bot_moveresult_t *moveresult) {
 			// bank robbery: out of the blast by the AAS. The nodes are few, and the nearest one
 			// 1000 units from the dynamite often lay past it, so robbers ran from the safe's
 			// dynamite into it.
-			if (gametype == GT_BR && BotFleeGoal(bs, state.pos.trBase, &flee))
+			char why[256] = "";
+			if (gametype == GT_BR && BotFleeGoal(bs, state.pos.trBase, &flee, why, sizeof(why))) {
 				VectorCopy(flee.origin, bs->escape_point);
+				// with bot_decisionlog: the flight and its frames ("BotBRFlee: <client> from <the
+				// dynamite> area <area> goal <area> at <point>, ways: <area>:<BotFleeRouteClear's
+				// verdict, k clear> ...", then 50 BotBRFrame lines)
+				if (bot_decisionlog.integer) {
+					G_LogPrintf("BotBRFlee: %i from %s area %i goal %i at %s, ways:%s\n", bs->client,
+						vtos(state.pos.trBase), bs->areanum, flee.areanum, vtos(flee.origin), why);
+					bs->brstuck_frames = 50;
+				}
+			}
 			else if(bs->flags & BFL_ACTIVATE)
 				BotAI_FindNearestNode(qtrue, bs, state.pos.trBase, bs->escape_point, 1000, bs->avoid_point);
 			else
@@ -1994,11 +2004,9 @@ static void BotBRStuck(bot_state_t *bs, bot_goal_t *goal, bot_moveresult_t *move
 	int i, near = -1;
 	float d, best = Square(64);
 
-	if (bs->brgoal != 1 && bs->brgoal != 2)
-		return;
-	// after a BotBRStuck line, a line a frame: the last command, the move's direction and what
-	// botlib reports ("BotBRFrame: <client> <time> area <area> at <origin> vel <velocity> cmd
-	// <forward right up> move (<dir>) travel <type> flags <moveresult flags> blocked <0/1>")
+	// after a BotBRStuck or BotBRFlee line, a line a frame: the last command, the move's direction
+	// and what botlib reports ("BotBRFrame: <client> <time> area <area> at <origin> vel <velocity> cmd
+	// <forward right up> move (<dir>) travel <type> flags <moveresult flags> blocked <0/1> by <entity>")
 	if (bs->brstuck_frames > 0) {
 		vec3_t f, r, a = {0, 0, 0}, w;
 		a[YAW] = bs->cur_ps.viewangles[YAW];
@@ -2008,11 +2016,14 @@ static void BotBRStuck(bot_state_t *bs, bot_goal_t *goal, bot_moveresult_t *move
 		VectorNormalize(w);
 		bs->brstuck_frames--;
 		G_LogPrintf("BotBRFrame: %i %.2f area %i at (%.1f %.1f %.1f) vel (%.0f %.0f %.0f) cmd %i %i %i (%.2f %.2f) move (%.2f %.2f)"
-			" travel %i flags %#x blocked %i node %s\n", bs->client, FloatTime(), bs->areanum, bs->origin[0], bs->origin[1],
+			" travel %i flags %#x blocked %i by %i node %s\n", bs->client, FloatTime(), bs->areanum, bs->origin[0], bs->origin[1],
 			bs->origin[2], bs->cur_ps.velocity[0], bs->cur_ps.velocity[1], bs->cur_ps.velocity[2],
 			bs->lastucmd.forwardmove, bs->lastucmd.rightmove, bs->lastucmd.upmove, w[0], w[1], moveresult->movedir[0],
-			moveresult->movedir[1], moveresult->traveltype, moveresult->flags, moveresult->blocked, bs->ainodename ? bs->ainodename : "-");
+			moveresult->movedir[1], moveresult->traveltype, moveresult->flags, moveresult->blocked,
+			moveresult->blocked ? moveresult->blockentity : -1, bs->ainodename ? bs->ainodename : "-");
 	}
+	if (bs->brgoal != 1 && bs->brgoal != 2)
+		return;
 	// one that moves but whose travel time to the goal hasn't gone down in 10 s (br_farm: robbers
 	// ran to and fro on one stretch of open ground for minutes): a line, and the frames after it
 	// ("BotBRNoProgress: <client> area <area> goal <area> time <travel time> best <the lowest since

@@ -59,6 +59,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #define TRAVELTYPE_MASK				0xFFFFFF
 #define TRAVELFLAG_NOTTEAM1			(1 << 24)
 #define TRAVELFLAG_NOTTEAM2			(2 << 24)
+#define TRAVELFLAG_BREAKABLE		(4 << 24)	//through a func_breakable that stands (the game sets it)
 
 //face flags
 #define FACE_SOLID					1		//just solid at the other side
