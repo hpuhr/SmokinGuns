@@ -313,20 +313,6 @@ itemDef {
       		visible 1  
 	}
 
-	itemDef {
-      		name options
-		group grpOptions
-      		type ITEM_TYPE_YESNO
-		text "Vertical Sync:"
-		cvar "r_swapInterval"
-		rect ROW2 175 192 18
-      		textalign ITEM_ALIGN_RIGHT
-      		textalignx 128
-      		textaligny 20
-		textscale .28
-      		forecolor 1 1 1 1
-      		visible 1 
-    		}
 	
 	itemDef {
       		name options
@@ -334,7 +320,7 @@ itemDef {
       		type ITEM_TYPE_YESNO
 		text "Force Player Models:"
 		cvar "cg_forceModel"
-		rect ROW2 195 192 18
+		rect ROW2 175 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
@@ -349,7 +335,7 @@ itemDef {
       		type ITEM_TYPE_YESNO
 		text "Glowing Flares:"
 		cvar "cg_glowflares"
-		rect ROW2 215 192 18
+		rect ROW2 195 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
@@ -364,7 +350,7 @@ itemDef {
       		type ITEM_TYPE_YESNO
 		text "Boost FPS:"
 		cvar "cg_boostfps"
-		rect ROW2 235 192 18
+		rect ROW2 215 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
@@ -449,36 +435,7 @@ itemDef {
       		visible 1 
     		}
 
-	itemDef {
-		name options
-		group grpOptions
-		type ITEM_TYPE_MULTI
-		text "Limit FPS:"
-		cvar "common.framerate.max"
-		cvarFloatList { "30" 30 "60" 60 "120" 120 "144" 144 "240" 240 "Off" 0 }
-		rect ROW1 345 192 18
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 128
-		textaligny 20
-		textscale .28
-		forecolor 1 1 1 1
-		visible 1
-	}
 
-	itemDef {
-      		name options
-		group grpOptions
-      		type ITEM_TYPE_YESNO
-		text "Allow window resizing:"
-		cvar "r_allowResize"
-		rect ROW2 345 192 18
-      		textalign ITEM_ALIGN_RIGHT
-      		textalignx 128
-      		textaligny 20
-		textscale .28
-      		forecolor 1 1 1 1
-      		visible 1 
-    		}
 
 }
 

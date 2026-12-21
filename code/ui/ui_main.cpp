@@ -199,6 +199,8 @@ vmCvar_t  ui_initialized;
 vmCvar_t  ui_sgFirstRun;
 vmCvar_t  ui_farclip;
 vmCvar_t  ui_glCustom;
+vmCvar_t  ui_windowMode;
+vmCvar_t  ui_resolution;
 
 qboolean _UI_IsFullscreen( void );
 void Send_KeyBindings(void);
@@ -3433,6 +3435,11 @@ static void UI_Update(const char *name) {
 				UI_SetCVar(preset.name, preset.values[val]);
 			}
 		}
+	} else if (Q_stricmp(name, "ui_windowMode") == 0) {
+		// a borderless window covers the desktop
+		if (val == 1) {
+			trap_Cvar_Set("ui_resolution", "desktop");
+		}
 	} else if (Q_stricmp(name, "ui_mousePitch") == 0) {
 		if (val == 0) {
 			trap_Cvar_SetValue( "m_pitch", 0.022f );
@@ -3462,6 +3469,49 @@ static void UI_Update(const char *name) {
 				trap_Cvar_SetValue( "cg_farclipZoomValue", 3 );
 				break;
 		}
+	}
+}
+
+/*
+The Display settings: ui_windowMode is 0 for fullscreen, 1 for a borderless window over the
+desktop and 2 for a window, and ui_resolution is "desktop" or "<width>x<height>". The menus
+change only these, and Apply sets the engine's cvars from them before vid_restart, so that a
+click does not switch fullscreen at once. A fullscreen window as large as the desktop is a
+borderless one in the engine either way; r_noBorder tells the menu which of the two it was.
+*/
+static void UI_InitDisplay(void) {
+	// once per load of the menus: vid_restart loads them again
+	static bool initialized = false;
+	if (initialized) {
+		return;
+	}
+	initialized = true;
+	int mode = (int)trap_Cvar_VariableValue("r_mode");
+	bool fullscreen = trap_Cvar_VariableValue("r_fullscreen") != 0;
+	bool borderless = fullscreen && mode == -2 && trap_Cvar_VariableValue("r_noBorder") != 0;
+	trap_Cvar_Set("ui_windowMode", !fullscreen ? "2" : borderless ? "1" : "0");
+	if (mode == -2) {
+		trap_Cvar_Set("ui_resolution", "desktop");
+	} else {
+		// the engine sets them to the size of the window at each vid_restart
+		trap_Cvar_Set("ui_resolution", va("%dx%d", (int)trap_Cvar_VariableValue("r_customwidth"),
+			(int)trap_Cvar_VariableValue("r_customheight")));
+	}
+}
+
+static void UI_ApplyDisplay(void) {
+	char resolution[64];
+	int windowMode = (int)trap_Cvar_VariableValue("ui_windowMode");
+	int width, height;
+	trap_Cvar_VariableStringBuffer("ui_resolution", resolution, sizeof(resolution));
+	trap_Cvar_Set("r_fullscreen", windowMode == 2 ? "0" : "1");
+	trap_Cvar_Set("r_noBorder", windowMode == 1 ? "1" : "0");
+	if (windowMode == 1 || sscanf(resolution, "%dx%d", &width, &height) != 2) {
+		trap_Cvar_Set("r_mode", "-2");
+	} else {
+		trap_Cvar_Set("r_mode", "-1");
+		trap_Cvar_Set("r_customwidth", va("%d", width));
+		trap_Cvar_Set("r_customheight", va("%d", height));
 	}
 }
 
@@ -3900,6 +3950,10 @@ static void UI_RunMenuScript(const char **args) {
 			}
 		} else if (Q_stricmp(name, "glCustom") == 0) {
 			trap_Cvar_Set("ui_glCustom", "4");
+		} else if (Q_stricmp(name, "initDisplay") == 0) {
+			UI_InitDisplay();
+		} else if (Q_stricmp(name, "applyDisplay") == 0) {
+			UI_ApplyDisplay();
 		} else if (Q_stricmp(name, "update") == 0) {
 			if (String_Parse(args, &name2)) {
 				UI_Update(name2);
@@ -5933,6 +5987,9 @@ static cvarTable_t		cvarTable[] = {
 	{ &ui_sgFirstRun, "ui_sgFirstRun", "0", CVAR_ARCHIVE},
 	{ &ui_farclip, "ui_farclip", "3", CVAR_ARCHIVE},
 	{ &ui_glCustom, "ui_glCustom", "4", CVAR_ARCHIVE },
+	// the Display settings until Apply, see UI_InitDisplay
+	{ &ui_windowMode, "ui_windowMode", "0", 0 },
+	{ &ui_resolution, "ui_resolution", "desktop", 0 },
 	{ &ui_realWarmUp, "g_warmup", "20", CVAR_ARCHIVE | GAMELOGIC_CVAR_SHARED },
 	// the limits of the skirmish and createserver menus, which 1.1's default.cfg set: the game
 	// registers them only when a map starts, and the fields stayed empty before

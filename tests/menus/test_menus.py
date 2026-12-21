@@ -1016,15 +1016,12 @@ MAXIMUM_QUALITY = {"r_MSAA": "4", "r_ext_texture_filter_anisotropic": "16", "r_s
 
 def test_new_player_sees_fps_with_a_limit_of_120(client):
 	# Show FPS is on by default, and default.cfg limits the frame rate to 120. Daemon's default
-	# is 125. The Options menu sets the limit.
+	# is 125. The Display tab of the System menu sets the limit.
 	client.wait_menu("main")
 	expect(cvar(client, "cg_drawFPS") == "1", "Show FPS is off")
 	expect(cvar(client, "common.framerate.max") == "120", "the frame rate limit is not 120")
-	client.click("main.menu", "settings_button")
-	client.wait_menu("setup_menu")
-	client.click("settings.menu", "gameoptions")
-	client.wait_menu("options_menu")
-	client.click("settings_options.menu", "cvar:common.framerate.max")
+	open_system_tab(client, "ctr_display")
+	client.click("settings_system.menu", "cvar:common.framerate.max")
 	time.sleep(0.5)
 	expect(cvar(client, "common.framerate.max") == "144", "Limit FPS did not go from 120 to 144")
 	client.screenshot(os.path.join(SHOTS, "options_fps.png"))
@@ -1132,6 +1129,69 @@ def test_movement_keys_do_not_stick_after_menu(client):
 		moved = walk_through_menu(client, release_in_menu)
 		where = "inside" if release_in_menu else "after"
 		expect(moved < 5, f"w released {where} the menu, and the player still moved {moved:.0f} units")
+
+
+def click_apply(client, menu_file):
+	"""Click the Apply button of a System menu, whose highlight item has the same rect."""
+	x, y, w, h = menu_rects(menu_file)["ctr_apply_alt"]
+	client.click_at(x + w / 2, y + h / 2)
+
+
+def test_display_tab_applies_the_window_mode_and_resolution(client):
+	# The Display tab lists the screens and resolutions that the engine reads from the display
+	# (r_availableDisplays, r_availableModes), not the fixed r_mode table of 1.1, whose numbers
+	# meant other resolutions in Daemon. Its items change the window only at Apply.
+	open_system_tab(client, "ctr_display")
+	expect(cvar(client, "ui_windowMode") == "2", "a window shows as another display mode")
+	expect(cvar(client, "ui_resolution") == "1024x768", "the 1024x768 window shows as another resolution")
+	client.click("settings_system.menu", "cvar:ui_windowMode")
+	expect(cvar(client, "ui_windowMode") == "0", "the Display Mode item did not go from Window to Fullscreen")
+	client.click("settings_system.menu", "cvar:ui_resolution")
+	expect(cvar(client, "ui_resolution") == "desktop", "the Resolution item did not go to Desktop")
+	expect(cvar(client, "r_fullscreen") == "0", "a click switched to fullscreen before Apply")
+	client.screenshot(os.path.join(SHOTS, "system_display.png"))
+	click_apply(client, "settings_system.menu")
+	client.wait_menu("vid_restart_popmenu")
+	start = len(client.log_text())
+	client.click("pop_vid_restart.menu", "yes")
+	client.wait_log(r"MODE: -2, 1024 x 768 fullscreen", timeout=60, start=start)
+	expect(cvar(client, "r_noBorder") == "0", "Fullscreen set r_noBorder")
+	# the menus load again after vid_restart, and read the new state
+	open_system_tab(client, "ctr_display")
+	expect(cvar(client, "ui_windowMode") == "0", "after Apply the menu does not show Fullscreen")
+	expect(cvar(client, "ui_resolution") == "desktop", "after Apply the menu does not show Desktop")
+	client.click("settings_system.menu", "cvar:ui_windowMode")
+	expect(cvar(client, "ui_windowMode") == "1", "the Display Mode item did not go to Borderless Window")
+	click_apply(client, "settings_system.menu")
+	client.wait_menu("vid_restart_popmenu")
+	start = len(client.log_text())
+	client.click("pop_vid_restart.menu", "yes")
+	client.wait_log(r"MODE: -2, 1024 x 768 fullscreen", timeout=60, start=start)
+	expect(cvar(client, "r_noBorder") == "1", "Borderless Window did not set r_noBorder")
+	open_system_tab(client, "ctr_display")
+	expect(cvar(client, "ui_windowMode") == "1", "after Apply the menu does not show Borderless Window")
+
+
+def test_ingame_display_tab_applies_fullscreen(client):
+	# The in-game System menu has the same Display tab. Its Apply restarts sound and video, for
+	# the sound device of the Sound tab, and the game goes on.
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	client.key("Escape")
+	client.wait_menu("ingame")
+	client.click("ingame.menu", "system")
+	client.wait_menu("ingame_system")
+	for tab in ("ctr_graphics", "ctr_sound", "ctr_other", "ctr_display"):
+		client.click("ingame_system.menu", tab)
+		client.screenshot(os.path.join(SHOTS, f"ingame_system_{tab[4:]}.png"))
+	expect(cvar(client, "ui_windowMode") == "2", "a window shows as another display mode")
+	client.click("ingame_system.menu", "cvar:ui_windowMode")
+	expect(cvar(client, "ui_windowMode") == "0", "the Display Mode item did not go from Window to Fullscreen")
+	start = len(client.log_text())
+	click_apply(client, "ingame_system.menu")
+	client.wait_log(r"MODE: -1, 1024 x 768 fullscreen", timeout=60, start=start)
+	client.wait_state(lambda s: s["connstate"] == CA_ACTIVE, "back in the game", timeout=60)
 
 
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]

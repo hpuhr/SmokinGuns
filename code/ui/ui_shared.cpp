@@ -2020,9 +2020,12 @@ qboolean Item_Multi_HandleKey(itemDef_t *item, int key) {
 	if (multiPtr) {
 		if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory) && item->window.flags & WINDOW_HASFOCUS && item->cvar) {
 			if (key == K_MOUSE1 || key == K_ENTER || key == K_MOUSE2 || key == K_MOUSE3) {
-				int current = Item_Multi_FindCvarByValue(item) + 1;
+				// the right button steps back, which helps in long lists
+				int current = Item_Multi_FindCvarByValue(item) + (key == K_MOUSE2 ? -1 : 1);
 				int max = Item_Multi_CountSettings(item);
-				if ( current < 0 || current >= max ) {
+				if ( current < 0 ) {
+					current = max - 1;
+				} else if ( current >= max ) {
 					current = 0;
 				}
 				if (multiPtr->strDef) {
@@ -4937,12 +4940,95 @@ qboolean ItemParse_cvarFloat( itemDef_t *item, int handle ) {
 	return qfalse;
 }
 
+// The sound output devices of audio.al.availableDevices, one per line, after the system's default.
 qboolean ItemParse_alAvailableDevicesList( itemDef_t *item, int handle ) {
-	const char *token, *text_p;
-	char device[MAX_STRING_CHARS];
 	char devices[MAX_STRING_CHARS];
 	multiDef_t *multiPtr;
-	int words = 0;
+
+	Item_ValidateTypeData(item);
+	if (!item->typeData)
+		return qfalse;
+	multiPtr = (multiDef_t*)item->typeData;
+	multiPtr->count = 0;
+	multiPtr->strDef = qtrue;
+	multiPtr->cvarList[0] = String_Alloc("System Default");
+	multiPtr->cvarStr[0] = String_Alloc("");
+	multiPtr->count = 1;
+
+	trap_Cvar_VariableStringBuffer("audio.al.availableDevices", devices, sizeof(devices));
+	for (char *line = devices; *line && multiPtr->count < MAX_MULTI_CVARS; ) {
+		char *next = strchr(line, '\n');
+		if (next) {
+			*next++ = '\0';
+		} else {
+			next = line + strlen(line);
+		}
+		if (*line) {
+			multiPtr->cvarList[multiPtr->count] = multiPtr->cvarStr[multiPtr->count] = String_Alloc(line);
+			multiPtr->count++;
+		}
+		line = next;
+	}
+	return qtrue;
+}
+
+// The displays of r_availableDisplays, quoted "name (width x height)" strings, as values of
+// r_displayIndex.
+qboolean ItemParse_displayList( itemDef_t *item, int handle ) {
+	char displays[MAX_STRING_CHARS];
+	const char *text_p = displays;
+	multiDef_t *multiPtr;
+
+	Item_ValidateTypeData(item);
+	if (!item->typeData)
+		return qfalse;
+	multiPtr = (multiDef_t*)item->typeData;
+	multiPtr->count = 0;
+	multiPtr->strDef = qfalse;
+
+	trap_Cvar_VariableStringBuffer("r_availableDisplays", displays, sizeof(displays));
+	while (multiPtr->count < MAX_MULTI_CVARS) {
+		const char *token = COM_ParseExt(&text_p, qfalse);
+		if (!token[0]) {
+			break;
+		}
+		multiPtr->cvarList[multiPtr->count] = String_Alloc(va("%d: %s", multiPtr->count + 1, token));
+		multiPtr->cvarValue[multiPtr->count] = multiPtr->count;
+		multiPtr->count++;
+	}
+	if (!multiPtr->count) {
+		multiPtr->cvarList[0] = String_Alloc("Main Display");
+		multiPtr->cvarValue[0] = 0;
+		multiPtr->count = 1;
+	}
+	return qtrue;
+}
+
+// The usual name of the aspect ratio of a resolution, or "".
+static const char *UI_AspectName(int width, int height) {
+	static const struct { const char *name; float ratio; } aspects[] = {
+		{ "5:4", 5.0f / 4 }, { "4:3", 4.0f / 3 }, { "16:10", 16.0f / 10 }, { "16:9", 16.0f / 9 },
+		{ "21:9", 64.0f / 27 }, { "32:9", 32.0f / 9 },
+	};
+	float ratio = (float)width / height;
+	for (const auto &aspect : aspects) {
+		if (fabsf(ratio - aspect.ratio) < 0.03f * aspect.ratio) {
+			return aspect.name;
+		}
+	}
+	return "";
+}
+
+// The resolutions of the display, from r_availableModes, largest first, after the desktop's
+// own. The values are "desktop" and "<width>x<height>", for ui_resolution: the uiScript
+// applyDisplay sets r_mode and r_customwidth and r_customheight from it.
+qboolean ItemParse_videoModeList( itemDef_t *item, int handle ) {
+	enum { MAX_MODES = MAX_MULTI_CVARS - 1 };
+	char modes[MAX_STRING_CHARS];
+	int widths[MAX_MODES + 1], heights[MAX_MODES + 1];
+	int count = 0;
+	const char *text_p = modes;
+	multiDef_t *multiPtr;
 
 	Item_ValidateTypeData(item);
 	if (!item->typeData)
@@ -4951,27 +5037,79 @@ qboolean ItemParse_alAvailableDevicesList( itemDef_t *item, int handle ) {
 	multiPtr->count = 0;
 	multiPtr->strDef = qtrue;
 
-	trap_Cvar_VariableStringBuffer("s_alAvailableDevices", devices, sizeof(devices));
-	text_p = devices ;
-
-	while ( 1 ) {
-		token = COM_ParseExt( &text_p, qfalse );
+	trap_Cvar_VariableStringBuffer("r_availableModes", modes, sizeof(modes));
+	// the size of a window, when the display has no mode of it
+	int current[2] = { (int)trap_Cvar_VariableValue("r_customwidth"), (int)trap_Cvar_VariableValue("r_customheight") };
+	bool haveCurrent = (int)trap_Cvar_VariableValue("r_mode") == -2;
+	while (1) {
+		int width, height;
+		const char *token = COM_ParseExt(&text_p, qfalse);
 		if (!token[0]) {
-			multiPtr->cvarList[multiPtr->count] = multiPtr->cvarStr[multiPtr->count] = String_Alloc(device);
-			multiPtr->count++;
-			if (multiPtr->count >= MAX_MULTI_CVARS) {
-				return qfalse;
-			}
-			if ( !text_p ) {
+			if (haveCurrent || current[0] <= 0 || current[1] <= 0) {
 				break;
 			}
-			device[0] = '\0';
-			words = 0 ;
+			width = current[0];
+			height = current[1];
+			haveCurrent = true;
+		} else if (sscanf(token, "%dx%d", &width, &height) != 2 || width <= 0 || height <= 0) {
 			continue;
 		}
-		if (words++)
-			Q_strcat(device,sizeof(device)," ");
-		Q_strcat(device,sizeof(device),token);
+		if (width == current[0] && height == current[1]) {
+			haveCurrent = true;
+		}
+		// keep the list sorted, largest first, with no doubles
+		int i = 0;
+		while (i < count && (widths[i] * heights[i] > width * height
+				|| (widths[i] * heights[i] == width * height && widths[i] > width))) {
+			i++;
+		}
+		if (i < count && widths[i] == width && heights[i] == height) {
+			continue;
+		}
+		if (i >= MAX_MODES) {
+			continue;   // the smallest modes do not fit
+		}
+		int last = count < MAX_MODES ? count : MAX_MODES - 1;
+		for (int j = last; j > i; j--) {
+			widths[j] = widths[j - 1];
+			heights[j] = heights[j - 1];
+		}
+		widths[i] = width;
+		heights[i] = height;
+		if (count < MAX_MODES) {
+			count++;
+		}
+	}
+
+	// the desktop's size, from the entry of the chosen display in r_availableDisplays
+	char displays[MAX_STRING_CHARS];
+	const char *desktop = "Desktop";
+	int index = (int)trap_Cvar_VariableValue("r_displayIndex");
+	trap_Cvar_VariableStringBuffer("r_availableDisplays", displays, sizeof(displays));
+	text_p = displays;
+	for (int i = 0; ; i++) {
+		const char *token = COM_ParseExt(&text_p, qfalse);
+		const char *size = strrchr(token, '(');
+		int width, height;
+		if (!token[0]) {
+			break;
+		}
+		if ((i == index || i == 0) && size && sscanf(size, "(%dx%d)", &width, &height) == 2) {
+			desktop = va("Desktop (%d x %d)", width, height);
+		}
+		if (i == index) {
+			break;
+		}
+	}
+	multiPtr->cvarList[0] = String_Alloc(desktop);
+	multiPtr->cvarStr[0] = String_Alloc("desktop");
+	multiPtr->count = 1;
+	for (int i = 0; i < count; i++) {
+		const char *aspect = UI_AspectName(widths[i], heights[i]);
+		multiPtr->cvarList[multiPtr->count] = String_Alloc(*aspect
+			? va("%d x %d  (%s)", widths[i], heights[i], aspect) : va("%d x %d", widths[i], heights[i]));
+		multiPtr->cvarStr[multiPtr->count] = String_Alloc(va("%dx%d", widths[i], heights[i]));
+		multiPtr->count++;
 	}
 	return qtrue;
 }
@@ -5184,6 +5322,8 @@ keywordHash_t itemParseKeywords[] = {
 	{"focusSound", ItemParse_focusSound, NULL},
 	{"cvarFloat", ItemParse_cvarFloat, NULL},
 	{"alAvailableDevicesList", ItemParse_alAvailableDevicesList, NULL},
+	{"displayList", ItemParse_displayList, NULL},
+	{"videoModeList", ItemParse_videoModeList, NULL},
 	{"cvarStrList", ItemParse_cvarStrList, NULL},
 	{"cvarFloatList", ItemParse_cvarFloatList, NULL},
 	{"addColorRange", ItemParse_addColorRange, NULL},
