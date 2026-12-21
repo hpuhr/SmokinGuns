@@ -4252,6 +4252,10 @@ void Menu_Paint(menuDef_t *menu, qboolean forcePaint) {
 		menu->window.flags |= WINDOW_FORCED;
 	}
 
+	if (DC->anchorRect) {
+		DC->anchorRect(menu->window.rect.x, menu->window.rect.y, menu->window.rect.w, menu->window.rect.h);
+	}
+
 	// draw the background if necessary
 	if (menu->fullScreen) {
 		// implies a background shader

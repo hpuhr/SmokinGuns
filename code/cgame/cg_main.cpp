@@ -300,11 +300,16 @@ void VM::VMHandleSyscall(uint32_t id, Util::Reader reader) {
 					if ( trap_Key_GetCatcher() & KEYCATCH_CONSOLE ) return;
 
 					if ( CG_IssueActive() ) {
-						CG_IssueMouseEvent(x / cgs.screenXScale, y / cgs.screenYScale);
+						// the issue form is drawn on the stretched 640x480 screen
+						CG_IssueMouseEvent(x * 640.0f / cgs.glconfig.vidWidth, y * 480.0f / cgs.glconfig.vidHeight);
 					} else if ( CG_Key_GetCatcher() & KEYCATCH_UI ) {
 						_UI_MouseEvent(x, y);
 					} else if (!(CG_Key_GetCatcher() & KEYCATCH_MESSAGE)) {
-						CG_MouseEvent(x / cgs.screenXScale, y / cgs.screenYScale);
+						// the HUD menus the mouse works in: the buy menu at the left edge, else the
+						// scoreboard in the middle
+						float hudX = x, hudY = y;
+						CG_HudFromScreen( CG_HudMouseAnchor(), &hudX, &hudY );
+						CG_MouseEvent(hudX, hudY);
 					}
 					cmdBuffer.TryFlush();
 				});
@@ -2379,6 +2384,7 @@ void CG_LoadHudMenu( void ) {
 	cgDC.stopCinematic = &CG_StopCinematic;
 	cgDC.drawCinematic = &CG_DrawCinematic;
 	cgDC.runCinematicFrame = &CG_RunCinematicFrame;
+	cgDC.anchorRect = &CG_AnchorHudRect;
 
 	Init_Display(&cgDC);
 

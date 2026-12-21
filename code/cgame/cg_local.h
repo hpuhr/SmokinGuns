@@ -1550,6 +1550,24 @@ void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demo
 void CG_AdjustFrom640( float *x, float *y, float *w, float *h );
 void CG_Begin640Picture( qhandle_t backdrop );
 void CG_End640Picture();
+
+// Where HUD elements go on a screen that is not 4:3 (CG_SetHudAnchor). HUD_CENTER: the middle,
+// across and up and down.
+enum {
+	HUD_CENTER    = 0,
+	HUD_LEFT      = 1 << 0,
+	HUD_RIGHT     = 1 << 1,
+	HUD_TOP       = 1 << 2,
+	HUD_BOTTOM    = 1 << 3,
+	HUD_FULLWIDTH = 1 << 4,  // across the whole width, stretched: bars from edge to edge
+	HUD_STRETCH   = 1 << 5,  // the 640x480 screen stretched to the window, as in 1.1
+};
+void CG_SetHudAnchor( int anchor );
+int CG_HudAnchorForRect( float x, float y, float w, float h );
+void CG_HudFromScreen( int anchor, float *x, float *y );
+void CG_AnchorHudRect( float x, float y, float w, float h );
+int CG_HudMouseAnchor();
+void CG_HudScreenEdges( float *left, float *top, float *right, float *bottom );
 void CG_FillRect( float x, float y, float width, float height, const float *color );
 void CG_DrawPic( float x, float y, float width, float height, qhandle_t hShader );
 void CG_DrawString( float x, float y, const char *string,

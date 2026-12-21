@@ -1266,6 +1266,7 @@ static void CG_DrawChatMessages( void ) {
 			h = 2*CHATCHAT_HEIGHT;
 		}
 
+		CG_SetHudAnchor( cg_chatPosition.integer == 2 ? HUD_CENTER | HUD_BOTTOM : HUD_LEFT );
 		for (i = cgs.ChatPos - 1; i >= cgs.LastChatPos; i--) {
 			CG_DrawStringExt( x + w, y - (cgs.ChatPos - i)*h,
 				cgs.ChatMsgs[i % chatHeight], hcolor, qfalse, qfalse, w, h, 0 );
@@ -1359,6 +1360,7 @@ void CG_DrawEscapeIndicators(void){
 	qhandle_t	pic;
 	float x, y;
 	float height, width;
+	float left, top, right, bottom;
 
 	if(!cg_showescape.integer)
 		return;
@@ -1378,37 +1380,38 @@ void CG_DrawEscapeIndicators(void){
 	// difference
 	angle = AngleNormalize180(viewangles[YAW] - angles[YAW]);
 
-	// see where we have to draw the indicator
+	// see where we have to draw the indicator: along the edges of the window
+	CG_HudScreenEdges( &left, &top, &right, &bottom );
 	if(angle >= -45 && angle <= 45){ // forward
 		pic = cgs.media.indicate_fw;
-		y = 0;
-		x = (angle + 45.0f)/90.0f * 640.0f - IND_SIZE/2.0f;
+		y = top;
+		x = left + (angle + 45.0f)/90.0f * (right - left) - IND_SIZE/2.0f;
 		width = IND_SIZE;
 		height = IND_SIZE/2.0f;
 	} else if (angle >= -135 && angle < -45){ // left
 		pic = cgs.media.indicate_lf;
-		x = 0;
-		y = (1.0f-(angle + 135.0f)/90.0f) * 480.0f - IND_SIZE/2.0f;
+		x = left;
+		y = top + (1.0f-(angle + 135.0f)/90.0f) * (bottom - top) - IND_SIZE/2.0f;
 		width = IND_SIZE/2.0f;
 		height = IND_SIZE;
 	} else if (angle > 45 && angle <= 135){ // left
 		pic = cgs.media.indicate_rt;
-		y = (angle - 45.0f)/90.0f * 480.0f - IND_SIZE/2.0f;
+		y = top + (angle - 45.0f)/90.0f * (bottom - top) - IND_SIZE/2.0f;
 		width = IND_SIZE/2.0f;
 		height = IND_SIZE;
-		x = 640 - width;
+		x = right - width;
 	} else { // back
 		pic = cgs.media.indicate_bk;
 
 
 		if(angle < 0)
-			x = (1.0f-(angle + 180.0f + 45.0f)/90.0f) * 640.0f - IND_SIZE/2.0f;
+			x = left + (1.0f-(angle + 180.0f + 45.0f)/90.0f) * (right - left) - IND_SIZE/2.0f;
 		else
-			x = (1.0f-(angle - 135.0f)/90.0f) * 640.0f - IND_SIZE/2.0f;
+			x = left + (1.0f-(angle - 135.0f)/90.0f) * (right - left) - IND_SIZE/2.0f;
 
 		width = IND_SIZE;
 		height = IND_SIZE/2.0f;
-		y = 480 - height;
+		y = bottom - height;
 	}
 
 	// draw the indicator
@@ -1501,7 +1504,9 @@ static void CG_DrawDisconnect( void ) {
 	// also add text in center of screen
 	s = "Connection Interrupted";
 	w = CG_DrawStrlen( s ) * BIGCHAR_WIDTH;
+	CG_SetHudAnchor( HUD_CENTER | HUD_TOP );
 	CG_DrawBigString( 320 - w/2, 100, s, 1.0F);
+	CG_SetHudAnchor( HUD_RIGHT | HUD_BOTTOM );
 
 	// blink the icon
 	if ( ( cg.time >> 9 ) & 1 ) {
@@ -1543,6 +1548,7 @@ static void CG_DrawLagometer( void ) {
 	//
 	// draw the graph
 	//
+	CG_SetHudAnchor( HUD_RIGHT | HUD_BOTTOM );
 	if (cg_lagometer.integer == 2) {
 		x = 640 - 162;
 		y = 480 - 48;
@@ -1760,11 +1766,21 @@ static void CG_DrawCrosshair( qboolean changeCrosshair, qboolean isPlayer)
 	if( cg.snap->ps.stats[STAT_WP_MODE]==1 && cg.snap->ps.weapon == WP_SHARPS){
 		float x, y, w, h;
 		qhandle_t hShader = cgs.media.scopeShader;
+		float left, top, right, bottom;
 
 		x = 0;
 		y = 0;
 		w = 640;
 		h = 480;
+
+		// the scope stays round; black beyond it where the screen is not 4:3
+		CG_HudScreenEdges( &left, &top, &right, &bottom );
+		trap_R_SetColor( colorBlack );
+		CG_DrawPic( left, top, -left, bottom - top, cgs.media.whiteShader );
+		CG_DrawPic( 640, top, right - 640, bottom - top, cgs.media.whiteShader );
+		CG_DrawPic( 0, top, 640, -top, cgs.media.whiteShader );
+		CG_DrawPic( 0, 480, 640, bottom - 480, cgs.media.whiteShader );
+		trap_R_SetColor( NULL );
 
 		CG_DrawPic(x, y, w, h, hShader);
 
@@ -1824,9 +1840,11 @@ static void CG_DrawCrosshair( qboolean changeCrosshair, qboolean isPlayer)
 		h *= ( 1 + f );
 	}
 
-	x = cg_crosshairX.integer;
-	y = cg_crosshairY.integer;
-	CG_AdjustFrom640( &x, &y, &w, &h );
+	// an offset from the middle of the view and a size: scaled, never moved by the anchor
+	x = cg_crosshairX.integer * cgs.screenXScale;
+	y = cg_crosshairY.integer * cgs.screenYScale;
+	w *= cgs.screenXScale;
+	h *= cgs.screenYScale;
 
 	ca = cg_drawCrosshair.integer;
 	if (ca < 0) {
@@ -1841,7 +1859,9 @@ static void CG_DrawCrosshair( qboolean changeCrosshair, qboolean isPlayer)
 	if (drawFriendWarning) {
 		trap_R_SetColor(colorRed);
 		hShader = cgs.media.crosshairFriendShader;
-		CG_DrawPic( x + 320 - w/2, y + 240 - h/2, w, h, hShader );
+		trap_R_DrawStretchPic( x + cg.refdef.x + 0.5 * (cg.refdef.width - w),
+			y + cg.refdef.y + 0.5 * (cg.refdef.height - h),
+			w, h, 0, 0, 1, 1, hShader );
 	}
 
 	trap_R_SetColor( NULL );
@@ -2051,6 +2071,7 @@ static void CG_DrawSpectator(void) {
 
 	if(cg.snap->ps.persistant[PERS_TEAM] >= TEAM_SPECTATOR){
 
+		CG_SetHudAnchor( HUD_LEFT | HUD_BOTTOM );
 		if(cgs.gametype == GT_DUEL){
 			CG_DrawSmallString(5, 445, "Press \"FIRE\" to change to the next player in this mappart", 1.0F);
 			CG_DrawSmallString(5, 460, "Press \"FIRE2\" to change to the next mappart", 1.0F);
@@ -2066,6 +2087,7 @@ static void CG_DrawSpectator(void) {
 	} else if (cgs.gametype == GT_DUEL && !(cg.snap->ps.pm_flags & PMF_FOLLOW)){
 		float color[] = {1.0f, 0.75f, 0.15f, 1.0f};
 
+		CG_SetHudAnchor( HUD_CENTER );
 		if(cg.introend >= cg.time)
 			CG_Text_PaintCenter(320, 320, 0.3f, color, "Use the buy-menu to buy new pistols.", 0, 0, 3);
 
@@ -2244,7 +2266,9 @@ static qboolean CG_DrawFollow( void ) {
 
 	if (cg.snap->ps.pm_type == PM_CHASECAM) {
 		name = cgs.clientinfo[ cg.snap->ps.stats[CHASECLIENT] ].name;
+		CG_SetHudAnchor( HUD_FULLWIDTH | HUD_BOTTOM );
 		CG_FillRect( 0, 410, 640, 70, colorrect);
+		CG_SetHudAnchor( HUD_CENTER | HUD_BOTTOM );
 		CG_DrawStringExt( 120, 415, name, color, qtrue, qfalse, 14, 14, 0 );
 		CG_DrawStringExt( 370, 415, "health: ", color, qtrue, qfalse, 14, 14, 0 );
 
@@ -2254,6 +2278,7 @@ static qboolean CG_DrawFollow( void ) {
 	} else {
 		name = cgs.clientinfo[ cg.snap->ps.clientNum ].name;
 
+		CG_SetHudAnchor( HUD_CENTER );
 		x = 0.5 * ( 640 - 10 * CG_DrawStrlen( "Following" ));
 		CG_DrawStringExt( x, 340, "Following", color, qfalse, qfalse, 10, 10, 0 );
 
@@ -2943,7 +2968,7 @@ static void CG_DrawBuyMenu( void ) {
 CG_Draw2D
 =================
 */
-static void CG_Draw2D(stereoFrame_t stereoFrame)
+static void CG_Draw2DParts(stereoFrame_t stereoFrame)
 {
 	qboolean isPlayer=qfalse;
 	qboolean changeCrosshair=qfalse;
@@ -2975,13 +3000,16 @@ static void CG_Draw2D(stereoFrame_t stereoFrame)
 	CG_DrawChatMessages();
 
 	if ( !CG_DrawFollow() ) {
-		if(cg_warmupmessage.integer)
+		if(cg_warmupmessage.integer) {
+			CG_SetHudAnchor( HUD_CENTER | HUD_TOP );
 			CG_DrawWarmup();
+		}
 	}
 
 	CG_DrawSpectator();
 
 	CG_ScanForCrosshairEntity( &changeCrosshair, &isPlayer );
+	CG_SetHudAnchor( HUD_CENTER );
 
 	if ( cg.snap->ps.persistant[PERS_TEAM] >= TEAM_SPECTATOR ) {
 		if(stereoFrame == STEREO_CENTER)
@@ -2995,6 +3023,7 @@ static void CG_Draw2D(stereoFrame_t stereoFrame)
 			if(stereoFrame == STEREO_CENTER)
 				CG_DrawCrosshair(changeCrosshair, isPlayer);
 			CG_DrawCrosshairNames(isPlayer);
+			CG_SetHudAnchor( HUD_CENTER | HUD_TOP );
 			CG_DrawWeaponSelect();
 			CG_DrawReward();
 		}
@@ -3003,23 +3032,28 @@ static void CG_Draw2D(stereoFrame_t stereoFrame)
 			Menu_PaintAll();
 			CG_DrawTimedMenus();
 			// Added for Smokin' Guns
+			CG_SetHudAnchor( HUD_CENTER );
 			CG_DrawEscapeIndicators();
 		}
 	}
 
+	CG_SetHudAnchor( HUD_LEFT | HUD_TOP );
 	CG_DrawVote();
 	CG_DrawTeamVote();
 
 	CG_DrawLagometer();
 
 	if (!cg_paused.integer) {
+		CG_SetHudAnchor( HUD_RIGHT | HUD_TOP );
 		CG_DrawUpperRight(stereoFrame);
 	}
 
+	CG_SetHudAnchor( HUD_CENTER | HUD_BOTTOM );
 	CG_DrawLowerLeft();
 
 	// don't draw center string if scoreboard is up
 	cg.scoreBoardShowing = CG_DrawScoreboard();
+	CG_SetHudAnchor( HUD_CENTER );
 	CG_DrawCenterString();
 
 	//draw menu in every case
@@ -3042,8 +3076,18 @@ static void CG_Draw2D(stereoFrame_t stereoFrame)
 		}
 
 		// draw the cursor
+		CG_SetHudAnchor( CG_HudMouseAnchor() );
 		CG_DrawPic(cgs.cursorX-16, cgs.cursorY-16, 32, 32, cgDC.Assets.cursor);
 	}
+}
+
+// Each part of the HUD sets its anchor (CG_SetHudAnchor): on a screen that is not 4:3 it keeps
+// its proportions and its edge. Outside the HUD the 640x480 screen stays stretched.
+static void CG_Draw2D(stereoFrame_t stereoFrame)
+{
+	CG_SetHudAnchor( HUD_CENTER );
+	CG_Draw2DParts( stereoFrame );
+	CG_SetHudAnchor( HUD_STRETCH );
 }
 
 

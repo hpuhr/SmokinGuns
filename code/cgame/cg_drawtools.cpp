@@ -25,6 +25,10 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 // cg_drawtools.c -- helper functions called by cg_draw, cg_info, etc
 #include "cg_local.h"
 
+#include "../ui/ui_shared.h"
+
+extern displayContextDef_t cgDC;
+
 /*
 ================
 CG_AdjustFrom640
@@ -58,10 +62,7 @@ The HUD keeps the stretched 640x480 screen. CG_End640Picture goes back to it.
 void CG_Begin640Picture( qhandle_t backdrop ) {
 	static const vec4_t dark = { 0.35f, 0.35f, 0.35f, 1.0f };
 	float width = cgs.glconfig.vidWidth, height = cgs.glconfig.vidHeight;
-	float scale = std::min( width / 640.0f, height / 480.0f );
-	cgs.screenXScale = cgs.screenYScale = scale;
-	cgs.screenXBias = 0.5f * ( width - 640.0f * scale );
-	cgs.screenYBias = 0.5f * ( height - 480.0f * scale );
+	CG_SetHudAnchor( HUD_CENTER );
 	if ( backdrop && ( cgs.screenXBias > 0.5f || cgs.screenYBias > 0.5f ) ) {
 		// the middle of the picture, scaled to cover the screen
 		float cover = std::max( width / 640.0f, height / 480.0f );
@@ -74,9 +75,91 @@ void CG_Begin640Picture( qhandle_t backdrop ) {
 }
 
 void CG_End640Picture() {
-	cgs.screenXScale = cgs.glconfig.vidWidth / 640.0;
-	cgs.screenYScale = cgs.glconfig.vidHeight / 480.0;
-	cgs.screenXBias = cgs.screenYBias = 0.0f;
+	CG_SetHudAnchor( HUD_STRETCH );
+}
+
+/*
+================
+CG_SetHudAnchor
+
+The HUD is laid out on the 640x480 screen. On a screen of another shape it keeps its proportions:
+one scale for both axes, the smaller of width/640 and height/480. The room left over, at the sides
+of a wide screen or above and below a tall one, goes by the anchor of what is drawn next: it keeps
+to the left or right edge or to the middle, to the top or bottom or to the middle. The HUD menus
+of cgDC take the anchor of their rect (CG_HudAnchorForRect).
+================
+*/
+static void CG_HudMapping( int anchor, float *scaleX, float *scaleY, float *biasX, float *biasY ) {
+	float width = cgs.glconfig.vidWidth, height = cgs.glconfig.vidHeight;
+	if ( anchor & HUD_STRETCH ) {
+		*scaleX = width / 640.0f;
+		*scaleY = height / 480.0f;
+		*biasX = *biasY = 0.0f;
+		return;
+	}
+	float scale = std::min( width / 640.0f, height / 480.0f );
+	float spareX = width - 640.0f * scale, spareY = height - 480.0f * scale;
+	*scaleX = *scaleY = scale;
+	*biasX = anchor & HUD_LEFT ? 0.0f : anchor & HUD_RIGHT ? spareX : 0.5f * spareX;
+	*biasY = anchor & HUD_TOP ? 0.0f : anchor & HUD_BOTTOM ? spareY : 0.5f * spareY;
+	if ( anchor & HUD_FULLWIDTH ) {
+		*scaleX = width / 640.0f;
+		*biasX = 0.0f;
+	}
+}
+
+void CG_SetHudAnchor( int anchor ) {
+	CG_HudMapping( anchor, &cgs.screenXScale, &cgs.screenYScale, &cgs.screenXBias, &cgs.screenYBias );
+	// the menu code of the HUD draws some things with its own copy
+	cgDC.xscale = cgs.screenXScale;
+	cgDC.yscale = cgs.screenYScale;
+	cgDC.bias = cgs.screenXBias;
+	cgDC.ybias = cgs.screenYBias;
+}
+
+// The anchor of a HUD part by where it lies on the 640x480 screen: in the left or right third it
+// keeps to that edge, in the top or bottom third to that one; else to the middle
+int CG_HudAnchorForRect( float x, float y, float w, float h ) {
+	float cx = x + 0.5f * w, cy = y + 0.5f * h;
+	int anchor = HUD_CENTER;
+	if ( cx < 640.0f / 3 ) {
+		anchor |= HUD_LEFT;
+	} else if ( cx > 640.0f * 2 / 3 ) {
+		anchor |= HUD_RIGHT;
+	}
+	if ( cy < 480.0f / 3 ) {
+		anchor |= HUD_TOP;
+	} else if ( cy > 480.0f * 2 / 3 ) {
+		anchor |= HUD_BOTTOM;
+	}
+	return anchor;
+}
+
+void CG_AnchorHudRect( float x, float y, float w, float h ) {
+	CG_SetHudAnchor( CG_HudAnchorForRect( x, y, w, h ) );
+}
+
+// The anchor of the HUD menus the mouse works in, the cursor's: the buy menu keeps to the left
+// edge, the scoreboard to the middle
+int CG_HudMouseAnchor() {
+	return cg.menu == MENU_BUY ? HUD_LEFT : HUD_CENTER;
+}
+
+// The edges of the window on the 640x480 screen of the current anchor: beyond 0 and 640, or 0
+// and 480, where the screen is wider or taller than 4:3
+void CG_HudScreenEdges( float *left, float *top, float *right, float *bottom ) {
+	*left = -cgs.screenXBias / cgs.screenXScale;
+	*top = -cgs.screenYBias / cgs.screenYScale;
+	*right = ( cgs.glconfig.vidWidth - cgs.screenXBias ) / cgs.screenXScale;
+	*bottom = ( cgs.glconfig.vidHeight - cgs.screenYBias ) / cgs.screenYScale;
+}
+
+// A window position in pixels to the 640x480 screen of an anchor
+void CG_HudFromScreen( int anchor, float *x, float *y ) {
+	float scaleX, scaleY, biasX, biasY;
+	CG_HudMapping( anchor, &scaleX, &scaleY, &biasX, &biasY );
+	*x = ( *x - biasX ) / scaleX;
+	*y = ( *y - biasY ) / scaleY;
 }
 
 /*

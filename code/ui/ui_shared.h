@@ -379,6 +379,8 @@ typedef struct {
 	float		ybias;
 	// draws a fullscreen menu's background over the whole screen, bars included; may be NULL
 	void (*drawBackdrop)( qhandle_t shader );
+	// before a menu paints: the HUD keeps a menu to its edge of a wide screen (cgame only)
+	void (*anchorRect)( float x, float y, float w, float h );
 	int			realTime;
 	int			frameTime;
 	int			cursorx;
