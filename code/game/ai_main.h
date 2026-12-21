@@ -129,6 +129,7 @@ typedef struct bot_activategoal_s
 	float justused_time;					//time the goal was used
 	int shoot;								//true if bot has to shoot to activate
 	int weapon;								//weapon to be used for activation
+	int ammo;								//rounds of that weapon when the goal was pushed
 	vec3_t target;							//target to shoot at to activate something
 	vec3_t origin;							//origin of the blocking entity to activate
 	int areas[MAX_ACTIVATEAREAS];			//routing areas disabled by blocking entity

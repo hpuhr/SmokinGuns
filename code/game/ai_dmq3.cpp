@@ -4859,6 +4859,8 @@ int BotGoForActivateGoal(bot_state_t *bs, bot_activategoal_t *activategoal) {
 	if (!activategoal->time)
 		activategoal->time = FloatTime() + 10;
 	activategoal->start_time = FloatTime();
+	if (activategoal->weapon > WP_NONE && activategoal->weapon < WP_NUM_WEAPONS)
+		activategoal->ammo = bs->cur_ps.ammo[activategoal->weapon];
 	BotEntityInfo(activategoal->goal.entitynum, &activateinfo);
 	VectorCopy(activateinfo.origin, activategoal->origin);
 	//

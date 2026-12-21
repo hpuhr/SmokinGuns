@@ -1770,14 +1770,15 @@ int AINode_Seek_ActivateEntity(bot_state_t *bs) {
 				vectoangles(dir, ideal_viewangles);
 				// if the bot is pretty close with its aim
 				if (InFieldOfVision(bs->viewangles, 20, ideal_viewangles, bs->client)) {
-					bs->flags |= BFL_ATTACK;
-
 					if(bs->activatestack->weapon == WP_DYNAMITE ||
 						bs->activatestack->weapon == WP_MOLOTOV){
-						bs->flags |= BFL_ATTACK2;
-
-						if(bs->cur_ps.weaponstate == WEAPON_FIRING &&
-							bs->cur_ps.stats[STAT_DELAY_TIME] <= 0){
+						// light it (alt fire), then throw it (fire) once lit: fire on an unlit one
+						// throws it unlit. Before, both went at once and the node ended at the
+						// lighting, so the bot carried the lit stick until it blew up in its hand.
+						// Done once it has left the hand: firing takes the round at once, but lets
+						// go of it only after the throw's delay, and then it is no longer lit.
+						const qboolean fired = bs->cur_ps.ammo[bs->activatestack->weapon] < bs->activatestack->ammo;
+						if (fired && bs->cur_ps.stats[STAT_WP_MODE] >= 0) {
 							BotChooseWeapon(bs);
 
 							bx.ai.BotResetLastAvoidReach(bs->ms);
@@ -1786,6 +1787,17 @@ int AINode_Seek_ActivateEntity(bot_state_t *bs) {
 							AIEnter_Seek_LTG(bs, "activate entity: done");
 							return qtrue;
 						}
+						if (fired)
+							;	// being thrown
+						else if (bs->cur_ps.stats[STAT_WP_MODE] < 0)
+							bs->flags |= BFL_ATTACK;
+						else
+							bs->flags |= BFL_ATTACK2;
+					} else {
+						// pressed and let go in turn: a pistol fires once per press
+						if (!(bs->flags & BFL_ATTACKED))
+							bs->flags |= BFL_ATTACK;
+						bs->flags ^= BFL_ATTACKED;
 					}
 				}
 			}
