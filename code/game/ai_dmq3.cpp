@@ -2931,13 +2931,14 @@ static void BotLogDecisions(bot_state_t *bs) {
 	const bool reloading = ps->weaponstate == WEAPON_RELOADING ||
 		(ps->weapon2 && ps->weapon2state == WEAPON_RELOADING);
 	const bool fighting = bs->ainodename && !Q_stricmp(bs->ainodename, "battle fight");
-	G_LogPrintf("BotState: %d %s %s %d %d %d %d %s %.1f %d %d %.1f %.1f %s %.0f %.0f %s\n", bs->client,
+	// after the goal: what the bot stands on (a client: on a player's head) and where it is
+	G_LogPrintf("BotState: %d %s %s %d %d %d %d %s %.1f %d %d %.1f %.1f %s %.0f %.0f %s %d %s\n", bs->client,
 		BotLogWord(bs->ainodename).c_str(), BotLoadoutName(bs->client).c_str(), ps->stats[STAT_HEALTH],
 		ps->ammo[ps->weapon] + (ps->weapon2 ? ps->ammo[ps->weapon2] : 0), reloading ? 1 : 0,
 		enemy ? bs->enemy : -1, enemy ? BotLoadoutName(bs->enemy).c_str() : "-", dist * 0.0346f, visible,
 		keepoff, mindist * 0.0346f, std::min(maxdist, 99999.0f) * 0.0346f,
 		fighting && bs->move_path ? bs->move_path : "-", away, VectorLength(ps->velocity),
-		BotLogWord(goalname).c_str());
+		BotLogWord(goalname).c_str(), ps->groundEntityNum, vtos(bs->origin));
 }
 
 /*

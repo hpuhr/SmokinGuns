@@ -805,8 +805,10 @@ int BotGetReachabilityToGoal(vec3_t origin, int areanum,
 			}
 			continue;
 		}
-		//add the travel time towards the area
-		t += reach.traveltime;// + AAS_AreaTravelTime(areanum, origin, reach.start);
+		//add the travel time towards the area and the walk to the link: Quake 3 left the walk out;
+		//the route cache's time from a point in an area is that of the link best from there plus
+		//the walk to its start (AAS_AreaRouteToGoalArea), and this choice is the same sum
+		t += reach.traveltime + AAS_AreaTravelTime(areanum, origin, reach.start);
 		//if the travel time is better than the ones already found
 		if (!besttime || t < besttime)
 		{

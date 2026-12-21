@@ -2013,6 +2013,23 @@ static void BotBRStuck(bot_state_t *bs, bot_goal_t *goal, bot_moveresult_t *move
 			bs->lastucmd.forwardmove, bs->lastucmd.rightmove, bs->lastucmd.upmove, w[0], w[1], moveresult->movedir[0],
 			moveresult->movedir[1], moveresult->traveltype, moveresult->flags, moveresult->blocked, bs->ainodename ? bs->ainodename : "-");
 	}
+	// one that moves but whose travel time to the goal hasn't gone down in 10 s (br_farm: robbers
+	// ran to and fro on one stretch of open ground for minutes): a line, and the frames after it
+	// ("BotBRNoProgress: <client> area <area> goal <area> time <travel time> best <the lowest since
+	// the goal changed>")
+	if (bot_decisionlog.integer) {
+		const int t = bx.aas.AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin, goal->areanum, bs->tfl);
+		if (goal->areanum != bs->brprogress_goal || (t > 0 && t < bs->brprogress_best)) {
+			bs->brprogress_goal = goal->areanum;
+			bs->brprogress_best = t > 0 ? t : 999999;
+			bs->brprogress_time = FloatTime();
+		} else if (FloatTime() > bs->brprogress_time + 10) {
+			G_LogPrintf("BotBRNoProgress: %i area %i goal %i time %i best %i\n", bs->client, bs->areanum,
+				goal->areanum, t, bs->brprogress_best);
+			bs->brprogress_time = FloatTime();
+			bs->brstuck_frames = 40;
+		}
+	}
 	if (DistanceSquared(bs->origin, bs->brstuck_origin) > Square(32)) {
 		VectorCopy(bs->origin, bs->brstuck_origin);
 		bs->brstuck_time = bs->brstuck_log = FloatTime();

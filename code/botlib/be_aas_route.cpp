@@ -740,7 +740,14 @@ int AAS_FreeOldestCache(void)
 // Returns:				-
 // Changes Globals:		-
 //===========================================================================
-aas_routingcache_t *AAS_AllocRoutingCache(int numtraveltimes)
+// Points the cache's arrays into its memory: traveltimes, then linktimes, then reachabilities.
+static void AAS_SetRoutingCachePointers(aas_routingcache_t *cache, int numtraveltimes, int numlinks)
+{
+	cache->linktimes = cache->traveltimes + numtraveltimes;
+	cache->reachabilities = (unsigned char *) (cache->linktimes + numlinks);
+}
+
+aas_routingcache_t *AAS_AllocRoutingCache(int numtraveltimes, int numlinks)
 {
 	aas_routingcache_t *cache;
 	int size;
@@ -748,13 +755,13 @@ aas_routingcache_t *AAS_AllocRoutingCache(int numtraveltimes)
 	//
 	size = sizeof(aas_routingcache_t)
 						+ numtraveltimes * sizeof(unsigned short int)
+						+ numlinks * sizeof(unsigned short int)
 						+ numtraveltimes * sizeof(unsigned char);
 	//
 	routingcachesize += size;
 	//
 	cache = (aas_routingcache_t *) GetClearedMemory(size);
-	cache->reachabilities = (unsigned char *) cache + sizeof(aas_routingcache_t)
-								+ numtraveltimes * sizeof(unsigned short int);
+	AAS_SetRoutingCachePointers(cache, numtraveltimes, numlinks);
 	cache->size = size;
 	return cache;
 } //end of the function AAS_AllocRoutingCache
@@ -764,6 +771,10 @@ aas_routingcache_t *AAS_AllocRoutingCache(int numtraveltimes)
 // Returns:				-
 // Changes Globals:		-
 //===========================================================================
+// For every cluster, where the links of each of its reachability areas start in the linktimes of
+// the cluster's area caches; entry numreachabilityareas is the number of links.
+static int **clusterlinkoffsets;
+
 void AAS_FreeAllClusterAreaCache(void)
 {
 	int i, j;
@@ -789,6 +800,8 @@ void AAS_FreeAllClusterAreaCache(void)
 	//free the cluster cache array
 	FreeMemory(aasworld.clusterareacache);
 	aasworld.clusterareacache = NULL;
+	if (clusterlinkoffsets) FreeMemory(clusterlinkoffsets);
+	clusterlinkoffsets = NULL;
 } //end of the function AAS_FreeAllClusterAreaCache
 //===========================================================================
 //
@@ -817,6 +830,45 @@ void AAS_InitClusterAreaCache(void)
 	{
 		aasworld.clusterareacache[i] = (aas_routingcache_t **) ptr;
 		ptr += aasworld.clusters[i].numareas * sizeof(aas_routingcache_t *);
+	} //end for
+	//
+	for (size = 0, i = 0; i < aasworld.numclusters; i++)
+	{
+		size += aasworld.clusters[i].numreachabilityareas + 1;
+	} //end for
+	ptr = (char *) GetClearedMemory(aasworld.numclusters * sizeof(int *) + size * sizeof(int));
+	clusterlinkoffsets = (int **) ptr;
+	ptr += aasworld.numclusters * sizeof(int *);
+	for (i = 0; i < aasworld.numclusters; i++)
+	{
+		clusterlinkoffsets[i] = (int *) ptr;
+		ptr += (aasworld.clusters[i].numreachabilityareas + 1) * sizeof(int);
+	} //end for
+	// the number of links of each area after its place, a portal area in both its clusters
+	for (i = 1; i < aasworld.numareas; i++)
+	{
+		int cluster = aasworld.areasettings[i].cluster;
+		int side, sides = cluster < 0 ? 2 : 1;
+
+		if (!cluster) continue;
+		for (side = 0; side < sides; side++)
+		{
+			int c = cluster > 0 ? cluster : (side ? aasworld.portals[-cluster].backcluster : aasworld.portals[-cluster].frontcluster);
+			int clusterareanum = AAS_ClusterAreaNum(c, i);
+
+			if (c <= 0 || c >= aasworld.numclusters) continue;
+			if (clusterareanum >= aasworld.clusters[c].numreachabilityareas) continue;
+			clusterlinkoffsets[c][clusterareanum + 1] = aasworld.areasettings[i].numreachableareas;
+		} //end for
+	} //end for
+	for (i = 0; i < aasworld.numclusters; i++)
+	{
+		int j;
+
+		for (j = 0; j < aasworld.clusters[i].numreachabilityareas; j++)
+		{
+			clusterlinkoffsets[i][j + 1] += clusterlinkoffsets[i][j];
+		} //end for
 	} //end for
 } //end of the function AAS_InitClusterAreaCache
 //===========================================================================
@@ -937,7 +989,7 @@ typedef struct routecacheheader_s
 } routecacheheader_t;
 
 #define RCID						(('C'<<24)+('R'<<16)+('E'<<8)+'M')
-#define RCVERSION					2
+#define RCVERSION					3
 
 //void AAS_DecompressVis(byte *in, int numareas, byte *decompressed);
 //int AAS_CompressVis(byte *vis, int numareas, byte *dest);
@@ -1048,8 +1100,12 @@ aas_routingcache_t *AAS_ReadCache(fileHandle_t fp)
 	cache = (aas_routingcache_t *) GetMemory(size);
 	cache->size = size;
 	botimport.FS_Read((unsigned char *)cache + sizeof(size), size - sizeof(size), fp);
-	cache->reachabilities = (unsigned char *) cache + sizeof(aas_routingcache_t) - sizeof(unsigned short) +
-		(size - sizeof(aas_routingcache_t) + sizeof(unsigned short)) / 3 * 2;
+	if (cache->type == CACHETYPE_AREA)
+	{
+		AAS_SetRoutingCachePointers(cache, aasworld.clusters[cache->cluster].numreachabilityareas,
+			clusterlinkoffsets[cache->cluster][aasworld.clusters[cache->cluster].numreachabilityareas]);
+	} //end if
+	else AAS_SetRoutingCachePointers(cache, aasworld.numportals, 0);
 	return cache;
 } //end of the function AAS_ReadCache
 //===========================================================================
@@ -1394,6 +1450,8 @@ void AAS_UpdateAreaRoutingCache(aas_routingcache_t *areacache)
 			routeheap.pop_back();
 		} while (routelinktimes[linknum] != t);
 		nextclusterareanum = AAS_ClusterAreaNum(areacache->cluster, areanum);
+		areacache->linktimes[clusterlinkoffsets[areacache->cluster][nextclusterareanum] +
+			linknum - aasworld.areasettings[areanum].firstreachablearea] = t;
 		if (!areacache->traveltimes[nextclusterareanum] || areacache->traveltimes[nextclusterareanum] > t)
 		{
 			areacache->traveltimes[nextclusterareanum] = t;
@@ -1427,7 +1485,8 @@ aas_routingcache_t *AAS_GetAreaRoutingCache(int clusternum, int areanum, int tra
 	//if there was no cache
 	if (!cache)
 	{
-		cache = AAS_AllocRoutingCache(aasworld.clusters[clusternum].numreachabilityareas);
+		cache = AAS_AllocRoutingCache(aasworld.clusters[clusternum].numreachabilityareas,
+			clusterlinkoffsets[clusternum][aasworld.clusters[clusternum].numreachabilityareas]);
 		cache->cluster = clusternum;
 		cache->areanum = areanum;
 		VectorCopy(aasworld.areas[areanum].center, cache->origin);
@@ -1565,7 +1624,7 @@ aas_routingcache_t *AAS_GetPortalRoutingCache(int clusternum, int areanum, int t
 	//if the portal routing isn't cached
 	if (!cache)
 	{
-		cache = AAS_AllocRoutingCache(aasworld.numportals);
+		cache = AAS_AllocRoutingCache(aasworld.numportals, 0);
 		cache->cluster = clusternum;
 		cache->areanum = areanum;
 		VectorCopy(aasworld.areas[areanum].center, cache->origin);
@@ -1595,14 +1654,39 @@ aas_routingcache_t *AAS_GetPortalRoutingCache(int clusternum, int areanum, int t
 // Returns:				-
 // Changes Globals:		-
 //===========================================================================
+// The travel time from origin in the area to the area cache's goal over the link that is best
+// from there, and that link; 0 without a route. The area's time in the cache is that of the link
+// best from its own start; adding the walk from origin to that start made a link look worse
+// from some points than another link of the area and from others better: from where a link into
+// the area ends, the area seemed nearer the goal than from inside it, so on br_farm bots went
+// round from 2073 to 2076 to 1916 and back to 2073, each area's best way out leading into the
+// area they came from.
+static int AAS_CacheTravelTimeFromPoint(aas_routingcache_t *areacache, int areanum, int clusterareanum, vec3_t origin, int *reachnum)
+{
+	aas_areasettings_t *settings = &aasworld.areasettings[areanum];
+	unsigned short int *linktimes = areacache->linktimes + clusterlinkoffsets[areacache->cluster][clusterareanum];
+	int i, t, best = 0;
+
+	for (i = 0; i < settings->numreachableareas; i++)
+	{
+		if (!linktimes[i]) continue;
+		t = linktimes[i] + AAS_AreaTravelTime(areanum, origin, aasworld.reachability[settings->firstreachablearea + i].start);
+		if (!best || t < best)
+		{
+			best = t;
+			*reachnum = settings->firstreachablearea + i;
+		} //end if
+	} //end for
+	return best;
+}
+
 int AAS_AreaRouteToGoalArea(int areanum, vec3_t origin, int goalareanum, int travelflags, int *traveltime, int *reachnum)
 {
-	int clusternum, goalclusternum, portalnum, i, clusterareanum, bestreachnum;
-	unsigned short int t, besttime;
+	int clusternum, goalclusternum, portalnum, i, clusterareanum, bestreachnum, reachfrom;
+	int t, besttime;
 	aas_portal_t *portal;
 	aas_cluster_t *cluster;
 	aas_routingcache_t *areacache, *portalcache;
-	aas_reachability_t *reach;
 
 	if (!aasworld.initialized) return qfalse;
 
@@ -1695,14 +1779,12 @@ int AAS_AreaRouteToGoalArea(int areanum, vec3_t origin, int goalareanum, int tra
 		{
 			*reachnum = aasworld.areasettings[areanum].firstreachablearea +
 							areacache->reachabilities[clusterareanum];
-			if (!origin) {
-				*traveltime = areacache->traveltimes[clusterareanum];
-				return qtrue;
-			}
-			reach = &aasworld.reachability[*reachnum];
-			*traveltime = areacache->traveltimes[clusterareanum] +
-							AAS_AreaTravelTime(areanum, origin, reach->start);
-			//
+			*traveltime = areacache->traveltimes[clusterareanum];
+			if (origin && (t = AAS_CacheTravelTimeFromPoint(areacache, areanum, clusterareanum, origin, &reachfrom)))
+			{
+				*traveltime = t;
+				*reachnum = reachfrom;
+			} //end if
 			return qtrue;
 		} //end if
 	} //end if
@@ -1757,12 +1839,17 @@ int AAS_AreaRouteToGoalArea(int areanum, vec3_t origin, int goalareanum, int tra
 		//		into the portal area
 		t += aasworld.portalmaxtraveltimes[portalnum];
 		//
+		*reachnum = aasworld.areasettings[areanum].firstreachablearea +
+						areacache->reachabilities[clusterareanum];
 		if (origin)
 		{
-			*reachnum = aasworld.areasettings[areanum].firstreachablearea +
-							areacache->reachabilities[clusterareanum];
-			reach = aasworld.reachability + *reachnum;
-			t += AAS_AreaTravelTime(areanum, origin, reach->start);
+			int fromorigin = AAS_CacheTravelTimeFromPoint(areacache, areanum, clusterareanum, origin, &reachfrom);
+
+			if (fromorigin)
+			{
+				t += fromorigin - areacache->traveltimes[clusterareanum];
+				*reachnum = reachfrom;
+			} //end if
 		} //end if
 		//if the time is better than the one already found
 		if (!besttime || t < besttime)

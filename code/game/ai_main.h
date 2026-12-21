@@ -377,6 +377,8 @@ typedef struct bot_state_s
 	float brstuck_time;								//bank robbery: since when it hasn't got 32 units away (BotBRStuck)
 	float brstuck_log;								//bank robbery: last BotBRStuck line
 	int brstuck_frames;								//bank robbery: frames still to log after a BotBRStuck line
+	int brprogress_goal, brprogress_best;			//bank robbery: the goal area, and the lowest travel time to it since it changed
+	float brprogress_time;							//bank robbery: when that travel time last went down (BotBRStuck)
 	float brjump_time;								//bank robbery: when the bot set off on the run-up to a jump to an escape (BotBREscapeJump)
 	float onhead_time;								//since when the bot stands on another player's head
 	float teamblock_start, teamblock_last;			//since when / last time a teammate blocks the bot (BotAIBlocked)
