@@ -1139,10 +1139,14 @@ int BotBankRobberyGoal(bot_state_t *bs, int retreat, bot_goal_t *goal) {
 			if (BotBRNearest(bs, qtrue, goal))
 				kind = BRGOAL_GUARDESCAPE;
 		} else {
-			// a lawman's bag by his client number, the nearest if he cannot get to it
+			// a lawman's bag by his client number, the nearest if he cannot get to it. Toward a
+			// bag in a safe, as a robber goes: he stops 400 units from it, short of the safe.
 			n = BotBRBags(bags, 16);
+			bs->tfl |= TFL_BREAKABLE;
 			if ((n && BotBRBagGoal(bs, bags[bs->client % n], goal)) || BotBRNearest(bs, qfalse, goal))
 				kind = BRGOAL_GUARDBAG;
+			else
+				bs->tfl &= ~TFL_BREAKABLE;
 		}
 	}
 
