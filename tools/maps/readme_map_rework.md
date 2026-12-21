@@ -155,23 +155,25 @@ the Python module bpy (`BPY_PYTHON`), 1.1's data (`SG11`, default `/usr/games/sm
 - **Geometry checks.** Holes (1.1 surfaces with nothing drawn in their place), lower ground floors lost, coplanar
   overlap (z-fight), lights inside solid brushes.
 
-Check and calibration scripts written during the work. They are local scratch, not in the repository; the
-recurring ones are candidates for build.py checks:
+The check and calibration scripts written during the work are in [checks/](checks/), with a README of their
+own; the recurring ones are candidates for build.py checks:
 
-| Script (under `~/tmp/sgmaps/`) | What it does |
+| Script (in `tools/maps/checks/`) | What it does |
 |---|---|
-| `review/pairtiles.py` | 1:1 tiles of a 1.1|Daemon pair, the required review |
-| `nonamecity/holes.py ORIG NEW` | 1.1 opaque surfaces with nothing drawn in their place |
-| `comanchecanyon/hole/groundholes.py` | lower ground floors lost under overlapping ground |
-| `newtown/issues1219/coplanar_bsp.py` | overlap of all drawn surfaces in a compiled BSP (z-fight) |
-| `floor/floorstat.py`, `floor/grid.py`, `floor/clcheck.py` | light floor and shade vs 1.1; dark 128-u cells clustered; level difference vs shifted shadow |
-| `floor/halo.py`, `floor/winprobe.py`, `floor/lightpatch.py` | over-lit cells after a change; light round 1.1's emitters; editing a map's own script files |
-| `dry/grid.py` | ray grid over 1.1's lightmaps: bright spots with no source = lost 1.1 light entities |
-| `dry/lampprobe.py`, `steamboat/lampprobe.py` | 200 rays from a light through both BSPs; calibrate strength by two probe runs |
-| `lights_audit/lightaudit.py`, `ringred.py`, `lightsolid.py` | 1.1 light sources missing in a build; red excess round flames; lights inside solid brushes |
-| `alamo_fix/fit.py`, `lights_fix2/st/` (fills) | fit point lights to 1.1's lightmap minus the build's (NNLS) |
-| `durango/lt/relight.py`, `steamboat/setkey.py` | change a worldspawn key in the vis BSP and relight without a rebuild |
-| `elpaso/sg11direct.py` | 1.1 shots without slide compensation (narrow rooms) |
+| `pairtiles.py` | 1:1 tiles of a 1.1\|Daemon pair, the required review |
+| `holes.py ORIG NEW` | 1.1 opaque surfaces with nothing drawn in their place |
+| `groundholes.py` | lower ground floors lost under overlapping ground |
+| `coplanar_bsp.py` | overlap of all drawn surfaces in a compiled BSP (z-fight) |
+| `floorstat.py`, `floor_grid.py`, `clcheck.py` | light floor and shade vs 1.1; dark 128-u cells clustered; level difference vs shifted shadow |
+| `halo.py`, `winprobe.py`, `lightpatch.py` | over-lit cells after a change; light round 1.1's emitters; editing a map's own script files |
+| `lostlight_grid.py` | grid over 1.1's lightmaps: bright spots with no source = lost 1.1 light entities |
+| `lampprobe.py`, `lampprobe_steamboat.py` | 200 rays from a light through both BSPs; calibrate strength by two probe runs |
+| `lightaudit.py`, `ringred.py`, `lightsolid.py` | 1.1 light sources missing in a build; red excess round flames; lights inside solid brushes |
+| `lightfit.py`, `torchfit.py` | fit point lights to 1.1's lightmap minus the build's (NNLS) |
+| `relight.py`, `setkey.py` | change a worldspawn key in the vis BSP and relight without a rebuild |
+| `sg11direct.py` | 1.1 shots without slide compensation (narrow rooms) |
+
+Some of them were written for one map and name it inside; checks/README.md says which.
 
 ## 6. Lighting: the recipes that worked
 
@@ -208,7 +210,8 @@ The maps were done by parallel agents, each owning one map or a variant pair, wi
   map, lighting recipes, engine issues found, and the consolidation pass with its results.
 - `QUEUE.md`: order and log of the work.
 - `reports/<agent>.md`: every agent's final report.
-- `open_issues/`, `<map>/`, `*_fix/`: review pictures (1.1 left, new right) and scratch scripts per map.
+- `open_issues/`, `<map>/`, `*_fix/`: review pictures (1.1 left, new right) and the per-map scratch scripts; the
+  reusable ones were copied to `tools/maps/checks/`.
 
 Each finished, tested step was committed on its own (`git log --oneline -- tools/maps`, 175 commits).
 
