@@ -8,8 +8,13 @@ It also links two ladder faces whose edges lie on one line and overlap, where Qu
 very same edge: a shaft's ladder wall that ends on the long edge of the ground on top of the ladder
 brush (br_lake's bank vault) got no way up, and robbers in the vault no way back.
 
+A ladder area also gets a link sideways onto ground beside it in the same wall, across an upright
+edge (Quake 3 linked ladder faces across level edges only): br_train's ladder goes up through a hole
+in a floor, and the only way off it was up into the space over the floor, where the ceiling left no
+room, and bots hung there.
+
 diff --git a/tools/mbspc/botlib/be_aas_reach.c b/tools/mbspc/botlib/be_aas_reach.c
-index 95d0814..f508d3d 100644
+index 95d0814..f1e0ed3 100644
 --- a/tools/mbspc/botlib/be_aas_reach.c
 +++ b/tools/mbspc/botlib/be_aas_reach.c
 @@ -2380,6 +2380,42 @@ int AAS_Reachability_Jump(int area1num, int area2num)
@@ -105,6 +110,50 @@ index 95d0814..f508d3d 100644
  		VectorAdd(v1, v2, area1point);
  		VectorScale(area1point, 0.5, area1point);
  		VectorCopy(area1point, area2point);
+@@ -2516,6 +2562,43 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
+ 			//
+ 			return true;
+ 		} //end if
++		//Smokin' Guns: off a ladder sideways onto ground beside it, the two ladder faces in one
++		//wall and the shared edge upright: br_train's ladder goes up through a hole in a floor, and
++		//the climber steps off it sideways onto the floor by the hole. Quake 3 linked ladder faces
++		//across level edges only, up into the space over the floor where the ceiling left no room
++		//(the link ended 32 units above where a player's head stopped), and bots hung there.
++		//(at the edge's middle, but not under area 2's ground, and only where the edge gets there)
++		VectorAdd(v1, v2, mid);
++		VectorScale(mid, 0.5, mid);
++		if (mid[2] < area2->mins[2] + 1)
++			mid[2] = area2->mins[2] + 1;
++		if (ladderface1vertical && ladderface2vertical
++					&& DotProduct(plane1->normal, plane2->normal) > 0.7f
++					&& fabs(DotProduct(sharededgevec, up)) >= 0.7f
++					&& !AAS_AreaGrounded(area1num) && AAS_AreaGrounded(area2num)
++					&& (mid[2] <= v1[2] || mid[2] <= v2[2]))
++		{
++			//from area 1 toward area 2
++			VectorSubtract(area2->center, area1->center, sharededgevec);
++			if (DotProduct(sharededgevec, dir) < 0)
++				VectorNegate(dir, dir);
++			lreach = AAS_AllocReachability();
++			if (!lreach) return false;
++			lreach->areanum = area2num;
++			lreach->facenum = ladderface1num;
++			lreach->edgenum = abs(sharededgenum);
++			VectorMA(mid, -16, dir, lreach->start);
++			VectorMA(mid, 16, dir, lreach->end);
++			VectorMA(lreach->end, -3, plane1->normal, lreach->end);
++			lreach->traveltype = TRAVEL_LADDER;
++			lreach->traveltime = 10;
++			lreach->next = areareachability[area1num];
++			areareachability[area1num] = lreach;
++			//
++			reach_ladder++;
++			//
++			return true;
++		} //end if
+ 		//if the second ladder face is also a ground face
+ 		//create ladder end (just ladder) reachability and
+ 		//walk off a ladder (ledge) reachability
 diff --git a/tools/mbspc/mbspc/map_q3.c b/tools/mbspc/mbspc/map_q3.c
 index 9c0c46d..afeeaa6 100644
 --- a/tools/mbspc/mbspc/map_q3.c

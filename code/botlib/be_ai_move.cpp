@@ -1341,27 +1341,28 @@ void BotCheckBlocked(bot_movestate_t *ms, vec3_t dir, int checkbottom, bot_mover
 // under a low ceiling a step of a few units, even the seam between two floor brushes, stops a player
 // who doesn't jump (br_coyotebluff: rails in a mine tunnel); mbspc links it as a walk. A bot on the
 // ground that hardly got anywhere since the last frame, walking into such a step (in the map itself,
-// with a bot's mask), jumps; at most once a second, as a held jump doesn't jump again.
-static void BotJumpLowStep(bot_movestate_t *ms, vec3_t hordir)
+// with a bot's mask), jumps; at most once a second, as a held jump doesn't jump again. Whether
+// it jumped.
+static qboolean BotJumpLowStep(bot_movestate_t *ms, vec3_t hordir)
 {
 	vec3_t mins, maxs, end, up, moved;
 	bsp_trace_t trace, over;
 	const int mask = CONTENTS_SOLID|CONTENTS_PLAYERCLIP|CONTENTS_BOTCLIP;
 
-	if (!(ms->moveflags & MFL_ONGROUND) || ms->lowstepjump_time > AAS_Time() - 1) return;
+	if (!(ms->moveflags & MFL_ONGROUND) || ms->lowstepjump_time > AAS_Time() - 1) return qfalse;
 	VectorSubtract(ms->origin, ms->lastorigin, moved);
 	moved[2] = 0;
-	if (VectorLength(moved) > 2) return;
+	if (VectorLength(moved) > 2) return qfalse;
 	AAS_PresenceTypeBoundingBox(PRESENCE_NORMAL, mins, maxs);
 	VectorMA(ms->origin, 8, hordir, end);
 	trace = AAS_Trace(ms->origin, mins, maxs, end, ms->entitynum, mask);
 	// a box caught a little in the floor (br_coyotebluff's slope by the escape) gets nowhere
 	if (trace.startsolid) trace.fraction = 0;
-	if (trace.fraction >= 1) return;
+	if (trace.fraction >= 1) return qfalse;
 	VectorCopy(ms->origin, up);
 	up[2] += 22;
 	over = AAS_Trace(up, mins, maxs, up, ms->entitynum, mask);
-	if (!over.startsolid) return;	// pmove steps up
+	if (!over.startsolid) return qfalse;	// pmove steps up
 	for (int lift = 2; lift <= 18; lift += 4)
 	{
 		VectorCopy(ms->origin, up);
@@ -1372,9 +1373,10 @@ static void BotJumpLowStep(bot_movestate_t *ms, vec3_t hordir)
 		{
 			EA_Jump(ms->client);
 			ms->lowstepjump_time = AAS_Time();
-			return;
+			return qtrue;
 		} //end if
 	} //end for
+	return qfalse;
 } //end of the function BotJumpLowStep
 
 bot_moveresult_t BotTravel_Walk(bot_movestate_t *ms, aas_reachability_t *reach)
@@ -3035,6 +3037,15 @@ bot_moveresult_t BotMoveInGoalArea(bot_movestate_t *ms, bot_goal_t *goal)
 	if (speed < 10) speed = 0;
 	//
 	BotCheckBlocked(ms, dir, qtrue, &result);
+	// in the goal area too: br_train's bag lies in a safe behind a 4 unit lip, its opening 62
+	// units high, and robbers stood at the lip for minutes, 37 units from the bag. Over the lip at
+	// full speed: in the air a bot gains little speed (pm_airaccelerate 1), and jumping with the
+	// goal area's slow walk (move commands of 45) they came down where they had jumped.
+	if (!(ms->moveflags & MFL_SWIMMING))
+	{
+		BotJumpLowStep(ms, dir);
+		if (ms->lowstepjump_time > AAS_Time() - 0.5) speed = 400;
+	} //end if
 	//elemantary action move in direction
 	EA_Move(ms->client, dir, speed);
 	VectorCopy(dir, result.movedir);

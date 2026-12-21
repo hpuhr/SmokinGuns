@@ -51,6 +51,7 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include "../botlib/be_ai_move.h"
 #include "../botlib/be_ai_weap.h"
 //
+#include "bg_local.h"			//JUMP_VELOCITY, for jumps to an escape
 #include "ai_main.h"
 #include "ai_dmq3.h"
 #include "ai_chat.h"
@@ -425,6 +426,197 @@ static qboolean BotBRBagGoal(bot_state_t *bs, gentity_t *bag, bot_goal_t *goal) 
 	return BotBRTravelTime(bs, goal) >= 0;
 }
 
+// An escape a player touches in the air, off a ledge: br_train's is a wall of trigger 100 units out
+// from the train's side, over ground that kills (a trigger_hurt). The AAS has no area by it a bot
+// can get to, only the air and the killing ground. The bot goes to a spot on an edge from which a
+// running jump goes through the trigger (BotBREscapeJumps), and runs and jumps from there
+// (BotBREscapeJump). A goal at such a spot has GFL_BRJUMP; botlib doesn't look at the flag.
+#define GFL_BRJUMP		0x100
+// A run-up from standing got a bot (br_train, BotBRJump lines) to 144 units/s in 24 units, 186 in 41;
+// bots think 10 times a second, 20 units at a run, and jumping on the spot they were over the edge
+// (br_train's walkways outside the cars are 48 units deep: a run-up at an angle to the edge. With 40
+// units straight at it, a bot that came along the walkway turned there and jumped at 87, and fell.)
+#define BR_JUMPSPEED	150		// the speed a jump is tried with
+#define BR_JUMPAT		16		// where the jump starts, before the spot
+#define BR_RUNUP		64		// the run-up's length, from where the bot sets off
+
+typedef struct { int time, entnum, n; int area[256]; vec3_t point[256], dir[256]; } brjumps_t;
+static brjumps_t brJumps[4];
+
+// A trace through the world alone: the spots are found once, and movers (br_train's rocks, which
+// pass by, stood where the run-ups are when they were looked for) are taken as being elsewhere.
+static void BotBRWorldTrace(trace_t *tr, const vec3_t start, const vec3_t mins, const vec3_t maxs, const vec3_t end) {
+	trap_CM_BoxTrace(tr, start, end, mins, maxs, 0, MASK_PLAYERSOLID);
+}
+
+// the horizontal direction from a point to the nearest point of a box, and how far that is
+static float BotBRDirToBox(const vec3_t p, const vec3_t mins, const vec3_t maxs, vec3_t dir) {
+	dir[0] = BotBRClamp(mins[0], maxs[0], p[0]) - p[0];
+	dir[1] = BotBRClamp(mins[1], maxs[1], p[1]) - p[1];
+	dir[2] = 0;
+	return VectorNormalize(dir);
+}
+
+// whether a running jump from a point toward the escape touches it before it lands or hits a wall
+static qboolean BotBRJumpTouches(gentity_t *ent, const vec3_t point, const vec3_t dir) {
+	const vec3_t mins = {-15, -15, -24}, maxs = {15, 15, MAXS_Z};
+	const float dt = 0.02f;
+	vec3_t pos, next, vel;
+	trace_t tr;
+	int i, k;
+
+	VectorCopy(point, pos);
+	VectorScale(dir, BR_JUMPSPEED, vel);
+	vel[2] = JUMP_VELOCITY;
+	for (i = 0; i < 75; i++) {
+		for (k = 0; k < 3; k++)
+			next[k] = pos[k] + vel[k] * dt;
+		next[2] -= 0.5f * g_gravity.value * dt * dt;
+		vel[2] -= g_gravity.value * dt;
+		BotBRWorldTrace(&tr, pos, mins, maxs, next);
+		if (tr.fraction < 1.0f || tr.startsolid)
+			return qfalse;
+		VectorCopy(next, pos);
+		for (k = 0; k < 3; k++)
+			if (pos[k] + mins[k] > ent->r.absmax[k] || pos[k] + maxs[k] < ent->r.absmin[k])
+				break;
+		if (k == 3)
+			return qtrue;
+	}
+	return qfalse;
+}
+
+// The spots a running jump from which goes through an escape: the point of each area with ground
+// within 160 units of it nearest it, with room for the run-up behind, and the way to run: straight
+// at the trigger or up to 60 degrees off it (br_train: at an angle across a walkway outside the
+// cars, where the wall leaves no room straight behind). Kept per escape.
+static brjumps_t *BotBREscapeJumps(gentity_t *ent) {
+	const vec3_t pmins = {-15, -15, -24}, pmaxs = {15, 15, MAXS_Z};
+	brjumps_t *j = &brJumps[ent->s.number % ARRAY_LEN(brJumps)];
+	int areas[4096], n, i, k;
+	vec3_t mins, maxs, p, dir, q, down, at;
+	aas_areainfo_t info;
+	trace_t tr;
+
+	if (j->time == level.startTime && j->entnum == ent->s.number)
+		return j;
+	j->time = level.startTime;
+	j->entnum = ent->s.number;
+	j->n = 0;
+	VectorSet(mins, -160, -160, -64);
+	VectorSet(maxs, 160, 160, 128);
+	VectorAdd(ent->r.absmin, mins, mins);
+	VectorAdd(ent->r.absmax, maxs, maxs);
+	n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, ARRAY_LEN(areas));
+	for (i = 0; i < n && j->n < (int)ARRAY_LEN(j->area); i++) {
+		if (!bx.aas.AAS_AreaReachability(areas[i]) || !bx.aas.AAS_AreaInfo(areas[i], &info))
+			continue;
+		if (!(info.flags & AREA_GROUNDED) ||
+			(info.contents & (AREACONTENTS_LAVA | AREACONTENTS_SLIME | AREACONTENTS_DONOTENTER)))
+			continue;
+		// a grounded area's bottom is where a player's origin is on the ground
+		for (k = 0; k < 2; k++)
+			p[k] = BotBRClamp(info.mins[k], info.maxs[k], BotBRClamp(ent->r.absmin[k], ent->r.absmax[k], info.center[k]));
+		p[2] = info.mins[2] + 1;
+		if (bx.aas.AAS_PointAreaNum(p) != areas[i])
+			continue;
+		const float d = BotBRDirToBox(p, ent->r.absmin, ent->r.absmax, at);
+		if (d < 1 || d > 200)
+			continue;
+		static const float turns[] = {0, 30, -30, 45, -45, 60, -60};
+		char why[ARRAY_LEN(turns) + 1] = "";
+		int t;
+		for (t = 0; t < (int)ARRAY_LEN(turns); t++) {
+			const float c = cos(DEG2RAD(turns[t])), sn = sin(DEG2RAD(turns[t]));
+			VectorSet(dir, at[0] * c - at[1] * sn, at[0] * sn + at[1] * c, 0);
+			// the run-up: room for the player, and ground under its start and where he jumps
+			VectorMA(p, -BR_RUNUP, dir, q);
+			BotBRWorldTrace(&tr, p, pmins, pmaxs, q);
+			why[t] = 'r';	// no room for the run-up
+			if (tr.fraction < 1.0f || tr.startsolid)
+				continue;
+			why[t] = 'g';	// no ground under it
+			for (k = 0; k < 2; k++) {
+				VectorMA(p, k ? -BR_RUNUP : -BR_JUMPAT, dir, q);
+				VectorCopy(q, down);
+				down[2] -= 32;
+				BotBRWorldTrace(&tr, q, pmins, pmaxs, down);
+				if (tr.fraction >= 1.0f)
+					break;
+			}
+			VectorMA(p, -BR_JUMPAT, dir, q);
+			if (k < 2)
+				continue;
+			why[t] = 'j';	// the jump doesn't touch the trigger
+			if (BotBRJumpTouches(ent, q, dir))
+				break;
+		}
+		// bot_decisionlog: each area tried, and why each way to run didn't do
+		if (bot_decisionlog.integer)
+			G_LogPrintf("BotBRJumpSpot: %i area %i at %s %.0f away: %s\n", ent->s.number, areas[i], vtos(p), d,
+				t < (int)ARRAY_LEN(turns) ? va("turn %.0f", turns[t]) : why);
+		if (t == (int)ARRAY_LEN(turns))
+			continue;
+		j->area[j->n] = areas[i];
+		VectorCopy(p, j->point[j->n]);
+		VectorCopy(dir, j->dir[j->n]);
+		j->n++;
+	}
+	return j;
+}
+
+// The run-up and the jump to an escape off a ledge: within 160 units of the spot, with room for
+// him on the way, the bot goes to the start of the run-up, then runs toward the trigger and jumps
+// BR_JUMPAT before the spot, and keeps running in the air. Farther off, or with something in the
+// way (br_train: a door between the bot and the run-up, which a line passed), botlib takes him to
+// the spot. Straight at the spot from wherever he was, he jumped with hardly any speed, and fell.
+static qboolean BotBREscapeJump(bot_state_t *bs, bot_goal_t *goal) {
+	const vec3_t pmins = {-15, -15, -24}, pmaxs = {15, 15, MAXS_Z};
+	gentity_t *ent = &g_entities[goal->entitynum];
+	vec3_t dir, rel, side, q, move;
+	trace_t tr;
+
+	if (!(goal->flags & GFL_BRJUMP))
+		return qfalse;
+	// the way to run, kept with the spot (BotBREscapeGoal: the goal's number)
+	VectorCopy(BotBREscapeJumps(ent)->dir[goal->number], dir);
+	VectorSubtract(bs->origin, goal->origin, rel);
+	if (bs->cur_ps.groundEntityNum == ENTITYNUM_NONE) {
+		// in the air after the jump
+		if (DotProduct(rel, dir) < -8 || Square(rel[0]) + Square(rel[1]) > Square(200))
+			return qfalse;
+		VectorCopy(dir, move);
+	} else {
+		if (fabs(rel[2]) > 32 || Square(rel[0]) + Square(rel[1]) > Square(160))
+			return qfalse;
+		const float s = DotProduct(rel, dir);
+		VectorMA(rel, -s, dir, side);
+		side[2] = 0;
+		VectorMA(goal->origin, -BR_RUNUP, dir, q);
+		if (Square(q[0] - bs->origin[0]) + Square(q[1] - bs->origin[1]) < Square(16))
+			bs->brjump_time = FloatTime();
+		if (FloatTime() < bs->brjump_time + 2 && VectorLength(side) < 24 && s < 16) {
+			// on the run-up: along it, back onto the line, and the jump
+			VectorMA(dir, -1.0f / 16, side, move);
+			if (s > -BR_JUMPAT - 4)
+				bx.ea.EA_Jump(bs->client);
+		} else {
+			trap_Trace(&tr, bs->origin, pmins, pmaxs, q, bs->entitynum, MASK_PLAYERSOLID);
+			if (tr.fraction < 1.0f)
+				return qfalse;
+			VectorSubtract(q, bs->origin, move);
+			move[2] = 0;
+		}
+	}
+	VectorNormalize(move);
+	vectoangles(move, bs->ideal_viewangles);
+	bx.ea.EA_Move(bs->client, move, 400);
+	if (bot_decisionlog.integer)
+		G_LogPrintf("BotBRJump: %i at %s spot %s %s speed %.0f\n", bs->client, vtos(bs->origin), vtos(goal->origin),
+			bs->cur_ps.groundEntityNum == ENTITYNUM_NONE ? "air" : "ground", VectorLength(bs->cur_ps.velocity));
+	return qtrue;
+}
+
 // A goal at an escape: the reachable area in it the bot gets to first. A player touches the
 // trigger with his box, so the areas of the trigger grown by the player's box count; some are thin
 // plates on the floor, or long thin walls. One with no area in it: the nearest one by it. The
@@ -464,6 +656,25 @@ static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goa
 		g.entitynum = ent->s.number;
 		VectorSubtract(ent->r.absmin, g.origin, g.mins);
 		VectorSubtract(ent->r.absmax, g.origin, g.maxs);
+		t = BotBRTravelTime(bs, &g);
+		if (t >= 0 && (best < 0 || t < best)) {
+			best = t;
+			*goal = g;
+		}
+	}
+	if (best >= 0)
+		return qtrue;
+	// one off a ledge: the jumping spot the bot gets to first
+	brjumps_t *j = BotBREscapeJumps(ent);
+	for (i = 0; i < j->n; i++) {
+		memset(&g, 0, sizeof(g));
+		VectorCopy(j->point[i], g.origin);
+		g.areanum = j->area[i];
+		g.entitynum = ent->s.number;
+		g.flags = GFL_BRJUMP;
+		g.number = i;
+		VectorSet(g.mins, -8, -8, -8);
+		VectorSet(g.maxs, 8, 8, 8);
 		t = BotBRTravelTime(bs, &g);
 		if (t >= 0 && (best < 0 || t < best)) {
 			best = t;
@@ -721,8 +932,9 @@ static void BotBRLogMap(void) {
 		VectorAdd(ent->r.absmin, ent->r.absmax, p);
 		VectorScale(p, 0.5f, p);
 		area = reachable ? 0 : BotBRTarget(i, p, 512, point);
-		G_LogPrintf("BotBRMap: escape %i %s-%s: %i areas, %i reachable%s\n", i, vtos(ent->r.absmin),
-			vtos(ent->r.absmax), na, reachable, reachable ? "" : va(", else area %i at %s", area, vtos(point)));
+		G_LogPrintf("BotBRMap: escape %i %s-%s: %i areas, %i reachable%s, %i jumping spots\n", i, vtos(ent->r.absmin),
+			vtos(ent->r.absmax), na, reachable, reachable ? "" : va(", else area %i at %s", area, vtos(point)),
+			BotBREscapeJumps(ent)->n);
 	}
 }
 
@@ -781,6 +993,8 @@ int BotBankRobberyGoal(bot_state_t *bs, int retreat, bot_goal_t *goal) {
 	if (kind == BRGOAL_BAG && BotBRBreak(bs, goal))
 		return -1;
 	// not in a retreat: there "no goal" means no way out (Battle_Retreat)
+	if (!retreat && kind == BRGOAL_ESCAPE && BotBREscapeJump(bs, goal))
+		return -1;
 	if (!retreat && (kind == BRGOAL_BAG || kind == BRGOAL_ESCAPE) && BotBRFinalApproach(bs, goal))
 		return -1;
 	if (kind == BRGOAL_GUARDBAG || kind == BRGOAL_GUARDESCAPE) {
