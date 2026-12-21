@@ -263,6 +263,17 @@ def models(work):
     blender(work, "bspmodels", dict(BSPMODELS, bsp=str(work / f"orig/{NAME}.bsp"), map=str(src), out=str(out)))
 
 
+# the torches (sg_sfx/sgfire on 1.1's baked models, bspmodels.py): today's q3map2 takes no surface light from a
+# model's faces, so they lit nothing, where 1.1 lit the wall round each (red 32-64 units from the flame 32-61 in
+# 1.1's lightmaps, floor 13; relit 13). A point light in each flame, 1.1's orange (its excess there: green 0.61 of
+# red, blue 0.07); 35 gave a median 1.3 of 1.1's excess at 32-64 units, 110 3.5
+# (~/tmp/sgmaps/lights_audit/nt, ringred.py)
+TORCHES = [(364, -1762, 76), (324, -1954, 76), (298, -1980, 292), (212, -1802, 76), (52, -2498, 12),
+           (-84, -2186, 36), (-364, -1802, 68), (-572, -1690, 68), (-1236, -2138, 172), (-1460, -1620, 106),
+           (-1908, -998, 156), (-1996, -1682, 76)]
+TORCH = {"light": "30", "_color": "1 0.6 0.05"}
+
+
 def edit(text, work):
     import mapfile
     text = base_edit(text, work)
@@ -290,6 +301,8 @@ def edit(text, work):
     for m in bld["models"] + wheels + json.loads((out / "bspmodels.json").read_text())["models"]:
         shader = m["shader"].removeprefix("textures/")  # (bspmodels.py gives the BSP's full names)
         ents.append(dict(lit, model=f"models/sgmaps/{NAME}/{m['model']}", _remap=f"*;textures/{shader}"))
+    for x, y, z in TORCHES:
+        ents.append(dict({"classname": "light", "origin": f"{x} {y} {z}"}, **TORCH))
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return glass.swap(text, NAME)
