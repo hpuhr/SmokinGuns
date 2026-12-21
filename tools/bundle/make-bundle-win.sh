@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build a Smokin' Guns bundle for Windows (x86-64), the counterpart of make-bundle.sh:
 #   tools/bundle/make-bundle-win.sh [version]     (default 0.1)
-# NO_HD=1 leaves out the HD packages. ENGINE_ONLY=1 stops after the engine build.
+# ENGINE_ONLY=1 stops after the engine build.
 #
 # The engine is cross-compiled with mingw-w64 in a Debian 12 container (tools/bundle/Dockerfile.win,
 # needs docker), against Daemon's prebuilt windows-amd64-mingw libraries, which the build downloads
@@ -41,22 +41,21 @@ mkdir -p "$OUT/pkg/smokinguns"
 if [ -d "$LINUX/pkg/smokinguns" ]; then
 	# hard links where possible: the same 2 GB need not be on the disk twice
 	cp -l "$LINUX"/pkg/smokinguns/* "$OUT/pkg/smokinguns/" 2>/dev/null || cp "$LINUX"/pkg/smokinguns/* "$OUT/pkg/smokinguns/"
-	if [ "${NO_HD:-0}" != 1 ] && [ -d "$LINUX/hd/smokinguns" ]; then
-		mkdir -p "$OUT/hd/smokinguns"
-		cp -l "$LINUX"/hd/smokinguns/* "$OUT/hd/smokinguns/" 2>/dev/null || cp "$LINUX"/hd/smokinguns/* "$OUT/hd/smokinguns/"
-	fi
+	[ -d "$LINUX/hd/smokinguns" ] || { echo "error: $LINUX has no HD packages; build it again" >&2; exit 1; }
+	mkdir -p "$OUT/hd/smokinguns"
+	cp -l "$LINUX"/hd/smokinguns/* "$OUT/hd/smokinguns/" 2>/dev/null || cp "$LINUX"/hd/smokinguns/* "$OUT/hd/smokinguns/"
 else
+	ls -d "$REPO"/build/hdpkg/smokinguns/*_src.dpkdir > /dev/null 2>&1 ||
+		{ echo "error: no HD packages in $REPO/build/hdpkg/smokinguns (*_src.dpkdir): the game needs them" >&2; exit 1; }
 	"$REPO/package-sgpx.sh" "$VERSION" > /dev/null
 	cp "$REPO/build/release/pkg/smokinguns/sgpx_$VERSION.dpk" "$OUT/pkg/smokinguns/"
 	for f in sg-pak0.pk3 included-fanpak0.pk3 baseq3.pak0.pk3; do
 		cp -L "$REPO/build/sgpx/pkg/smokinguns/$f" "$OUT/pkg/smokinguns/"
 	done
-	if [ "${NO_HD:-0}" != 1 ] && [ -d "$REPO/build/hdpkg/smokinguns" ]; then
-		mkdir -p "$OUT/hd/smokinguns"
-		for d in "$REPO"/build/hdpkg/smokinguns/*_src.dpkdir; do
-			(cd "$d" && zip -q -r -0 -X "$OUT/hd/smokinguns/$(basename "$d" _src.dpkdir)_$VERSION.dpk" .)
-		done
-	fi
+	mkdir -p "$OUT/hd/smokinguns"
+	for d in "$REPO"/build/hdpkg/smokinguns/*_src.dpkdir; do
+		(cd "$d" && zip -q -r -0 -X "$OUT/hd/smokinguns/$(basename "$d" _src.dpkdir)_$VERSION.dpk" .)
+	done
 fi
 
 # 3. the engine: the programs, the NaCl loader and runtime, and the DLLs of the prebuilt libraries
@@ -86,10 +85,8 @@ MISSING=$(for f in "$OUT"/*.exe "$OUT"/*.dll; do objdump -p "$f" | sed -n 's/^\t
 	done)
 [ -z "$MISSING" ] || { echo "DLLs neither in the bundle nor part of Windows: $MISSING" >&2; exit 1; }
 # the list of HD packages for fs_extrapaks, in the order that smokinguns.sh gives them
-if [ -d "$OUT/hd/smokinguns" ]; then
-	(cd "$OUT/hd/smokinguns" && LC_ALL=C; for d in *.dpk; do printf 'smokinguns/%s ' "${d%_*}"; done) |
-		sed 's/ $/\r\n/' > "$OUT/hd/extrapaks.txt"
-fi
+(cd "$OUT/hd/smokinguns" && LC_ALL=C; for d in *.dpk; do printf 'smokinguns/%s ' "${d%_*}"; done) |
+	sed 's/ $/\r\n/' > "$OUT/hd/extrapaks.txt"
 cp "$REPO/tools/bundle/smokinguns.bat" "$REPO/tools/bundle/server.bat" "$OUT/"
 cp "$REPO/tools/bundle/README-win.txt" "$OUT/README.txt"
 # Windows line ends for the batch files and the README

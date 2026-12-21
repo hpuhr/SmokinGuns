@@ -1,8 +1,8 @@
 #!/bin/sh
 # Build a Smokin' Guns bundle that runs on other Linux PCs without installing anything:
 #   tools/bundle/make-bundle.sh [version]     (default 0.1)
-# NO_HD=1 leaves out the HD packages of build/hdpkg (about 1.7 GB). Every player needs the same
-# bundle: the server checks that its players have its packages.
+# The HD packages of build/hdpkg (about 1.7 GB) are part of every bundle: the game needs them, and
+# the server checks that its players have its packages.
 #
 # The engine is built in a Debian 11 container (tools/bundle/Dockerfile, needs docker), so that it
 # needs only glibc 2.30; the libraries it uses that a desktop may lack go along in lib/. The game
@@ -14,6 +14,8 @@ REPO=$(cd "$(dirname "$0")/../.." && pwd)
 VERSION=${1:-0.1}
 NAME=smokinguns-sgpx-$VERSION
 OUT=$REPO/build/bundle/$NAME
+ls -d "$REPO"/build/hdpkg/smokinguns/*_src.dpkdir > /dev/null 2>&1 ||
+	{ echo "error: no HD packages in $REPO/build/hdpkg/smokinguns (*_src.dpkdir): the game needs them" >&2; exit 1; }
 PORTABLE=$REPO/build/portable
 IMAGE=sgpx-bundle-build
 DAEMON_DIR=$(sed -n 's/^DAEMON_DIR:[A-Z]*=//p' "$REPO/build/sgpx/CMakeCache.txt")
@@ -50,13 +52,11 @@ cp "$REPO/build/release/pkg/smokinguns/sgpx_$VERSION.dpk" "$OUT/pkg/smokinguns/"
 for f in sg-pak0.pk3 included-fanpak0.pk3 baseq3.pak0.pk3; do
 	cp -L "$REPO/build/sgpx/pkg/smokinguns/$f" "$OUT/pkg/smokinguns/"
 done
-if [ "${NO_HD:-0}" != 1 ] && [ -d "$REPO/build/hdpkg/smokinguns" ]; then
-	# as package files: a server with game data from a folder turns remote players away
-	mkdir -p "$OUT/hd/smokinguns"
-	for d in "$REPO"/build/hdpkg/smokinguns/*_src.dpkdir; do
-		(cd "$d" && zip -q -r -0 -X "$OUT/hd/smokinguns/$(basename "$d" _src.dpkdir)_$VERSION.dpk" .)
-	done
-fi
+# as package files: a server with game data from a folder turns remote players away
+mkdir -p "$OUT/hd/smokinguns"
+for d in "$REPO"/build/hdpkg/smokinguns/*_src.dpkdir; do
+	(cd "$d" && zip -q -r -0 -X "$OUT/hd/smokinguns/$(basename "$d" _src.dpkdir)_$VERSION.dpk" .)
+done
 cp "$REPO/tools/bundle/smokinguns.sh" "$REPO/tools/bundle/server.sh" "$REPO/tools/bundle/README.txt" "$OUT/"
 chmod +x "$OUT/smokinguns.sh" "$OUT/server.sh"
 

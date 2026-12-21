@@ -33,7 +33,17 @@ WIDTH, HEIGHT = 1024, 768
 # The type of the game modules: 3 loads the native DLLs, 1 the NaCl nexes from the build directory
 VM_TYPE = os.environ.get("SGUI_VM_TYPE", "3")
 
-ENGINE_ARGS = [
+# The HD packages of build/hdpkg (textures, menu art, fonts, rebuilt maps), as the game always loads
+# them: before the base pak, so their files replace those of 1.1. Client and server need the same ones.
+HDPKG = os.path.join(REPO, "build", "hdpkg")
+HD_PAKS = sorted("smokinguns/" + d[:-len("_src.dpkdir")]
+	for d in (os.listdir(os.path.join(HDPKG, "smokinguns")) if os.path.isdir(os.path.join(HDPKG, "smokinguns")) else [])
+	if d.endswith("_src.dpkdir"))
+if not HD_PAKS:
+	raise SystemExit(f"no HD packages in {HDPKG}/smokinguns (*_src.dpkdir): the game needs them")
+HD_ARGS = ["-pakpath", HDPKG, "-set", "fs_extrapaks", " ".join(HD_PAKS)]
+
+ENGINE_ARGS = HD_ARGS + [
 	"-set", "server.private", "1",
 	"-set", "fs_legacypaks", "1",
 	"-set", "fs_basepak", "smokinguns/sgpx",
@@ -130,7 +140,7 @@ class Server:
 		self.port = free_lan_port()
 		self.log = open(self.log_path, "w")
 		self.proc = subprocess.Popen(
-			[os.path.join(BUILD, "daemonded"), "-homepath", self.home,
+			[os.path.join(BUILD, "daemonded"), "-homepath", self.home, *HD_ARGS,
 				"-set", "server.private", "1", "-set", "net_port", str(self.port),
 				"-set", "fs_legacypaks", "1", "-set", "fs_basepak", "smokinguns/sgpx",
 				"-set", "vm.sgame.type", VM_TYPE, "-set", "bot_minplayers", "0",
@@ -273,8 +283,10 @@ class Client:
 		"""Return the UI state that the ui_menus command prints."""
 		start = len(self.log_text())
 		self.cmd("ui_menus")
+		# a client that loads a map answers between the loading steps: with the HD packages under
+		# software rendering (Xvfb), a map takes 16 s alone and 23 s beside another client
 		m = self.wait_log(r"ui_menus: connstate=(\d+) catcher=(\d+) focus=(\S+) visible=(\S+)"
-			r" source=(\S+) servers=(\d+) bindwait=(\d) status=(\d+) found=(\d+)", start=start)
+			r" source=(\S+) servers=(\d+) bindwait=(\d) status=(\d+) found=(\d+)", timeout=60, start=start)
 		visible = [] if m.group(4) == "-" else m.group(4).split(",")
 		return {"connstate": int(m.group(1)), "catcher": int(m.group(2)),
 			"focus": m.group(3), "visible": visible, "source": m.group(5), "servers": int(m.group(6)),

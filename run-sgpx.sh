@@ -46,7 +46,10 @@ if [ "$mode" = server ]; then map=${1:-br_cobber}; [ $# -gt 0 ] && shift; fi
 # 1.1. The server needs them too: it runs the map's BSP, and its clients must have the same one.
 HD=$REPO/build/hdpkg
 EXTRA=$(for d in "$HD"/smokinguns/*_src.dpkdir; do [ -d "$d" ] && printf 'smokinguns/%s ' "$(basename "$d" _src.dpkdir)"; done; true)
-[ -n "$EXTRA" ] && [ "$mode" != links ] && set -- -pakpath "$HD" -set fs_extrapaks "${EXTRA% }" "$@"
+if [ "$mode" != links ]; then
+  [ -n "$EXTRA" ] || { echo "error: no HD packages in $HD/smokinguns (*_src.dpkdir): the game needs them" >&2; exit 1; }
+  set -- -pakpath "$HD" -set fs_extrapaks "${EXTRA% }" "$@"
+fi
 # A game started from the menus runs on a server without cheats, where the client loads the NaCl
 # cgame of build/nacl and not cgame-native-dll: warn when that one is older
 NEXE=$REPO/build/nacl/cgame-amd64.nexe

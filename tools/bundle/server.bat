@@ -10,10 +10,12 @@ if "%MAP%"=="" set "MAP=dm_fort"
 if not defined BOTS set "BOTS=0"
 rem The HD packages, as for the game: the server runs the rebuilt maps' BSP files from them
 rem hd\extrapaks.txt lists them in the order of the Linux bundle's launcher
-set "HD="
-if exist "%DIR%\hd\extrapaks.txt" set /p HD=<"%DIR%\hd\extrapaks.txt"
-set "HDARGS="
-if defined HD set HDARGS=-pakpath "%DIR%\hd" -set fs_extrapaks "!HD!"
+if not exist "%DIR%\hd\extrapaks.txt" (
+	echo The HD packages are missing (hd folder^). Unpack the whole Smokin' Guns archive again.
+	exit /b 1
+)
+set /p HD=<"%DIR%\hd\extrapaks.txt"
+set HDARGS=-pakpath "%DIR%\hd" -set fs_extrapaks "!HD!"
 endlocal & set "DIR=%DIR%" & set "MAP=%MAP%" & set "BOTS=%BOTS%" & set "HDARGS=%HDARGS%"
 rem the engine arguments after the map
 set "REST="
