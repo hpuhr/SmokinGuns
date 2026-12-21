@@ -9,6 +9,10 @@ option(USE_NACL_SAIGO "Use the Saigo toolchain to build NaCl executables" ON)
 
 set(DAEMON_DIR "" CACHE STRING "Daemon engine source dir")
 
+# The window title, and the app id by which Linux desktops find the window's name and icon
+# (else they show an installed Unvanquished); the homepath and the rest keep Daemon's names
+add_compile_definitions(CLIENT_WINDOW_TITLE="Smokin' Guns" PRODUCT_APPID="org.smokin_guns.SmokinGuns")
+
 set(Daemon_OUT ${CMAKE_CURRENT_BINARY_DIR})
 add_subdirectory("${DAEMON_DIR}" daemon_build)
 include(DaemonGame)
