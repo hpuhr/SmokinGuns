@@ -6236,6 +6236,26 @@ public:
 };
 static UiMenusCmd uiMenusRegistration;
 
+// Opens a menu over the open ones, as its button would; for tests on displays without
+// synthetic clicks (Wayland)
+class UiOpenCmd : public Cmd::StaticCmd {
+public:
+	UiOpenCmd() : StaticCmd("ui_open", "open a menu by name over the open ones, as its button would") {}
+
+	void Run(const Cmd::Args& args) const override {
+		if ( args.Argc() != 2 ) {
+			PrintUsage( args, "<menu>" );
+			return;
+		}
+		if ( !Menus_FindByName( args.Argv( 1 ).c_str() ) ) {
+			Print( "ui_open: no menu %s", args.Argv( 1 ) );
+			return;
+		}
+		Menus_OpenByName( args.Argv( 1 ).c_str() );
+	}
+};
+static UiOpenCmd uiOpenRegistration;
+
 static qboolean insertMode;
 void trap_Key_SetOverstrikeMode(qboolean m) { insertMode = m; }
 int trap_Key_GetOverstrikeMode() { return insertMode; }
