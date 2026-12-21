@@ -349,7 +349,9 @@ static qboolean BotBRLineOpen(const vec3_t from, const vec3_t to) {
 static struct { int time; vec3_t target; int area; vec3_t point; } brTargets[MAX_GENTITIES];
 
 static int BotBRTarget(int entnum, const vec3_t target, float range, vec3_t point) {
-	int areas[128], n, i, area = 0;
+	// AAS_BBoxAreas stops at the size of the list: with 128, br_hangemhigh's areas in front of a
+	// safe weren't in it, and robbers went to one 305 units away that saw the bag past two walls
+	int areas[2048], n, i, area = 0;
 	float d, bestdist = 0;
 	vec3_t mins, maxs, p, eye;
 	aas_areainfo_t info;
@@ -371,7 +373,7 @@ static int BotBRTarget(int entnum, const vec3_t target, float range, vec3_t poin
 		VectorSet(maxs, range, range, range * 0.5f);
 		VectorAdd(target, mins, mins);
 		VectorAdd(target, maxs, maxs);
-		n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, 128);
+		n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, ARRAY_LEN(areas));
 		for (i = 0; i < n; i++) {
 			if (!bx.aas.AAS_AreaReachability(areas[i]) || !bx.aas.AAS_AreaInfo(areas[i], &info))
 				continue;
@@ -383,8 +385,18 @@ static int BotBRTarget(int entnum, const vec3_t target, float range, vec3_t poin
 				continue;
 			VectorCopy(p, eye);
 			eye[2] += 16;
-			if (!BotBRLineOpen(eye, target))
+			if (!BotBRLineOpen(eye, target)) {
+				// bot_decisionlog: the areas within 128 units passed over, and what is in the line
+				if (bot_decisionlog.integer && d < 128) {
+					trace_t tr;
+					trap_Trace(&tr, eye, NULL, NULL, target, ENTITYNUM_NONE, MASK_SOLID);
+					G_LogPrintf("BotBRTargetSkip: %i area %i at %s %.0f away: hit %i %s at %s solid %i\n", entnum,
+						areas[i], vtos(eye), d, tr.entityNum, tr.entityNum < ENTITYNUM_MAX_NORMAL &&
+						g_entities[tr.entityNum].classname ? g_entities[tr.entityNum].classname : "-",
+						vtos(tr.endpos), tr.startsolid + 2 * tr.allsolid);
+				}
 				continue;
+			}
 			area = areas[i];
 			bestdist = d;
 			VectorCopy(p, point);
@@ -419,7 +431,7 @@ static qboolean BotBRBagGoal(bot_state_t *bs, gentity_t *bag, bot_goal_t *goal) 
 // goal's box is the trigger's: botlib grows it by the player's box itself (BotTouchingGoal), and
 // with the grown one the bot stopped up to 15 units short of the trigger (br_comanchecanyon).
 static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goal) {
-	int areas[64], n, i, t, best = -1;
+	int areas[512], n, i, t, best = -1;
 	vec3_t mins, maxs, p;
 	aas_areainfo_t info;
 	bot_goal_t g;
@@ -428,7 +440,7 @@ static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goa
 	VectorSet(maxs, 15, 15, 24);
 	VectorAdd(ent->r.absmin, mins, mins);
 	VectorAdd(ent->r.absmax, maxs, maxs);
-	n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, 64);
+	n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, ARRAY_LEN(areas));
 	for (i = 0; i < n; i++) {
 		if (!bx.aas.AAS_AreaReachability(areas[i]) || !bx.aas.AAS_AreaInfo(areas[i], &info))
 			continue;
@@ -560,7 +572,7 @@ qboolean BotFleeGoal(bot_state_t *bs, const vec3_t from, bot_goal_t *goal) {
 	VectorSet(maxs, 640, 640, 128);
 	VectorAdd(bs->origin, mins, mins);
 	VectorAdd(bs->origin, maxs, maxs);
-	n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, 256);
+	n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, ARRAY_LEN(areas));
 	for (i = 0; i < n; i++) {
 		if (!bx.aas.AAS_AreaReachability(areas[i]) || !bx.aas.AAS_AreaInfo(areas[i], &info))
 			continue;
@@ -656,7 +668,9 @@ static qboolean BotBRBreak(bot_state_t *bs, bot_goal_t *goal) {
 // The last bit to a bag or an escape where the AAS ends short of it (a bag in a safe, an escape off
 // a ledge): botlib, in the goal's area, walks straight at its origin, but not out of the AAS, so
 // bots stood in front of the open safe. Within 200 units, with nothing in the line, the bot walks
-// straight there itself (BotMoveInDir: as far as a player's box gets).
+// straight there itself (BotMoveInDir: as far as a player's box gets). Not to a goal in its area,
+// wherever the bot is: botlib's way gets there, and the straight line may not (br_hangemhigh: the
+// line into a safe 44 units wide ran past its opening, and robbers walked into its side wall).
 int BotMoveInDir(bot_moveresult_t *moveresult, bot_state_t *bs, vec3_t direction, int distance, int movetype, int tfl);
 
 static qboolean BotBRFinalApproach(bot_state_t *bs, bot_goal_t *goal) {
@@ -665,8 +679,7 @@ static qboolean BotBRFinalApproach(bot_state_t *bs, bot_goal_t *goal) {
 	vec3_t dir;
 
 	VectorSubtract(goal->origin, bs->origin, dir);
-	if (VectorLengthSquared(dir) > Square(200) || fabs(dir[2]) > 64 || bs->areanum == goal->areanum &&
-		BotPointAreaNum(goal->origin) == goal->areanum)
+	if (VectorLengthSquared(dir) > Square(200) || fabs(dir[2]) > 64 || BotPointAreaNum(goal->origin) == goal->areanum)
 		return qfalse;	// botlib gets there
 	trap_Trace(&tr, bs->eye, NULL, NULL, goal->origin, bs->entitynum, MASK_SHOT);
 	if (tr.fraction < 1.0f)
@@ -682,7 +695,7 @@ static void BotBRLogMap(void) {
 	static int logged = -1;
 	gentity_t *bags[16];
 	vec3_t point, p;
-	int i, n, area, areas[64], na, k, reachable;
+	int i, n, area, areas[512], na, k, reachable;
 
 	if (logged == level.startTime)
 		return;
@@ -702,7 +715,7 @@ static void BotBRLogMap(void) {
 		VectorSet(maxs, 15, 15, 24);
 		VectorAdd(ent->r.absmin, mins, mins);
 		VectorAdd(ent->r.absmax, maxs, maxs);
-		na = bx.aas.AAS_BBoxAreas(mins, maxs, areas, 64);
+		na = bx.aas.AAS_BBoxAreas(mins, maxs, areas, ARRAY_LEN(areas));
 		for (k = reachable = 0; k < na; k++)
 			reachable += bx.aas.AAS_AreaReachability(areas[k]) ? 1 : 0;
 		VectorAdd(ent->r.absmin, ent->r.absmax, p);
