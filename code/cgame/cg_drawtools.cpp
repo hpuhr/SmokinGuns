@@ -40,10 +40,43 @@ void CG_AdjustFrom640( float *x, float *y, float *w, float *h ) {
 	}
 #endif
 	// scale for screen sizes
-	*x *= cgs.screenXScale;
-	*y *= cgs.screenYScale;
+	*x = *x * cgs.screenXScale + cgs.screenXBias;
+	*y = *y * cgs.screenYScale + cgs.screenYBias;
 	*w *= cgs.screenXScale;
 	*h *= cgs.screenYScale;
+}
+
+/*
+================
+CG_Begin640Picture
+
+The 640x480 screen as one picture, such as the loading screen: one scale for both axes, centred
+like the menus, and the rest of a wider or taller screen filled with the darkened backdrop.
+The HUD keeps the stretched 640x480 screen. CG_End640Picture goes back to it.
+================
+*/
+void CG_Begin640Picture( qhandle_t backdrop ) {
+	static const vec4_t dark = { 0.35f, 0.35f, 0.35f, 1.0f };
+	float width = cgs.glconfig.vidWidth, height = cgs.glconfig.vidHeight;
+	float scale = std::min( width / 640.0f, height / 480.0f );
+	cgs.screenXScale = cgs.screenYScale = scale;
+	cgs.screenXBias = 0.5f * ( width - 640.0f * scale );
+	cgs.screenYBias = 0.5f * ( height - 480.0f * scale );
+	if ( backdrop && ( cgs.screenXBias > 0.5f || cgs.screenYBias > 0.5f ) ) {
+		// the middle of the picture, scaled to cover the screen
+		float cover = std::max( width / 640.0f, height / 480.0f );
+		float s = 0.5f * ( 1.0f - width / ( 640.0f * cover ) );
+		float t = 0.5f * ( 1.0f - height / ( 480.0f * cover ) );
+		trap_R_SetColor( dark );
+		trap_R_DrawStretchPic( 0, 0, width, height, s, t, 1.0f - s, 1.0f - t, backdrop );
+		trap_R_SetColor( nullptr );
+	}
+}
+
+void CG_End640Picture() {
+	cgs.screenXScale = cgs.glconfig.vidWidth / 640.0;
+	cgs.screenYScale = cgs.glconfig.vidHeight / 480.0;
+	cgs.screenXBias = cgs.screenYBias = 0.0f;
 }
 
 /*
@@ -611,7 +644,7 @@ static void UI_DrawBannerString2( int x, int y, const char* str, vec4_t color )
 	trap_R_SetColor( color );
 
 	ax = x * cgs.screenXScale + cgs.screenXBias;
-	ay = y * cgs.screenYScale;
+	ay = y * cgs.screenYScale + cgs.screenYBias;
 
 	s = str;
 	while ( *s )
@@ -725,7 +758,7 @@ void UI_DrawProportionalString2( int x, int y, const char* str, vec4_t color, fl
 	trap_R_SetColor( color );
 
 	ax = x * cgs.screenXScale + cgs.screenXBias;
-	ay = y * cgs.screenYScale;
+	ay = y * cgs.screenYScale + cgs.screenYBias;
 
 	s = str;
 	while ( *s )

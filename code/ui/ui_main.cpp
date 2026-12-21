@@ -829,7 +829,9 @@ static void UI_UpdateScreen( connstate_t state ) {
 		// the in-game menus close when a map starts; the main menu opens when the game ends
 		_UI_SetActiveMenu( next == uiScreen_t::MAIN ? UIMENU_MAIN : UIMENU_NONE );
 	}
-	if ( current == uiScreen_t::CONNECT ) {
+	// While the map loads, the cgame's loading screen shows: the map's picture and the progress.
+	// As in ioquake3, the connect screen covers it only until the server sent the game state.
+	if ( current == uiScreen_t::CONNECT && state < connstate_t::CA_LOADING ) {
 		UI_DrawConnectScreen( qfalse );
 	}
 }
@@ -5670,6 +5672,10 @@ void UI_DrawConnectScreen( qboolean overlay ) {
 
 
 	if ( !overlay && menu ) {
+		// the sides of a wider screen, as behind the fullscreen menus
+		if ( uiInfo.uiDC.bias > 0.5f || uiInfo.uiDC.ybias > 0.5f ) {
+			UI_DrawBackdrop( menu->window.background );
+		}
 		Menu_Paint(menu, qtrue);
 	}
 

@@ -228,6 +228,7 @@ void CG_DrawInformation( void ) {
 	background = trap_R_RegisterShaderNoMip( "ui/bg/main.tga");
 
 	trap_R_SetColor( NULL );
+	CG_Begin640Picture( background );
 	CG_DrawPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, background );
 
 	levelshot = trap_R_RegisterShaderNoMip( va( "levelshots/%s.tga", s ) );
@@ -373,6 +374,7 @@ void CG_DrawInformation( void ) {
 			y += PROP_HEIGHT;
 		}
 	}
+	CG_End640Picture();
 }
 
 
