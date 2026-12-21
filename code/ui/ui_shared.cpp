@@ -2046,6 +2046,20 @@ qboolean Item_Multi_HandleKey(itemDef_t *item, int key) {
 	return qfalse;
 }
 
+// With NumLock on, a keypad key types a digit or the point. The engine sends both the keypad
+// key (K_KP_LEFTARROW for 4) and the character, so a text field must take only the character.
+static bool UI_KeypadTypesText(int key) {
+	switch (key) {
+	case K_KP_INS: case K_KP_END: case K_KP_DOWNARROW: case K_KP_PGDN: case K_KP_LEFTARROW:
+	case K_KP_5: case K_KP_RIGHTARROW: case K_KP_HOME: case K_KP_UPARROW: case K_KP_PGUP:
+	case K_KP_DEL:
+		// the engine answers for K_KP_NUMLOCK whether NumLock is on
+		return trap_Key_KeysDown({ Keyboard::Key(K_KP_NUMLOCK) })[0];
+	default:
+		return false;
+	}
+}
+
 qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 	char buff[1024];
 	int len;
@@ -2062,6 +2076,10 @@ qboolean Item_TextField_HandleKey(itemDef_t *item, int key) {
 		}
 
 		if (key == K_BACKSPACE) goto backspace;
+
+		if (UI_KeypadTypesText(key)) {
+			return qtrue;
+		}
 
 		if ( key & K_CHAR_FLAG ) {
 			key &= ~K_CHAR_FLAG;

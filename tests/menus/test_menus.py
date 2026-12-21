@@ -1194,6 +1194,25 @@ def test_ingame_display_tab_applies_fullscreen(client):
 	client.wait_state(lambda s: s["connstate"] == CA_ACTIVE, "back in the game", timeout=60)
 
 
+def test_numpad_types_digits_in_text_fields(client):
+	# With NumLock on, a keypad key in a text field types its digit and nothing else. The
+	# engine sends it as a keypad key (KP_LEFTARROW for 4) and as the character, and the text
+	# field also moved the cursor for the keypad key, so "1245" became "1452".
+	client.wait_menu("main")
+	client.click("main.menu", "settings_button")
+	client.wait_menu("setup_menu")
+	client.click("settings.menu", "player")
+	client.wait_menu("player_menu")
+	client.cmd("set name x")
+	client.click("settings_player.menu", "namefield")
+	client.key("End", "BackSpace", "BackSpace")
+	client.key("Num_Lock")
+	client.key("KP_1", "KP_2", "KP_4", "KP_5")
+	client.key("Num_Lock")
+	time.sleep(0.5)
+	expect(cvar(client, "name") == "1245", f"numpad 1 2 4 5 typed {cvar(client, 'name')!r}")
+
+
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
 
 
