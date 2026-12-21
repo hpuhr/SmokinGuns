@@ -12,6 +12,7 @@ against 3,457):
   leafy one (plant_tree1b on wood_tree1), only pines and bare trunks; some more window glass;
 - a crate stack by the bank that is a func_breakable here and world brushes in dm_nonamecity, and the
   bank's vault trigger; money and team spawns instead of dm_nonamecity's weapons.
+The saloon doorway's trigger fires the wrong name in 1.1, so its doors never opened; fixed here (edit).
 The houses, the wagon and the coach are the same, so they come out the same in both maps (the trim boards'
 and wheels' random turns are seeded by their positions). 1.1 lit it brighter and bluer than its sky gives a
 relight, hence a stronger, bluer ambient (dm_nonamecity's VARIANTS).
@@ -26,5 +27,16 @@ spec.loader.exec_module(recipe)
 recipe.NAME = "br_nonamecity"
 recipe.V = recipe.VARIANTS["br"]
 
-models, edit, package = recipe.models, recipe.edit, recipe.package
+models, package = recipe.models, recipe.package
+
+
+def edit(text, work):
+    """1.1's trigger in the doorway of the saloon at (390 -1478) fires "saloon6", but its two swing doors are
+    "saloon5" (dm_nonamecity's doors and trigger are all "saloon2"), and nothing else fires them: they never
+    opened, for players or for bots, whose file leads through the doorway. The trigger fires "saloon5"."""
+    old = '"target" "saloon6"'
+    assert text.count(old) == 1, text.count(old)
+    return recipe.edit(text.replace(old, '"target" "saloon5"'), work)
+
+
 TEX_ALIASES = recipe.tex_aliases()
