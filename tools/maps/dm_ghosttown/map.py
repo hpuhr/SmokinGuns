@@ -193,8 +193,13 @@ LIGHTS = {(-413, 535, 210): 30.6, (-293, 514, 225): 45.1, (-238, 626, 73): 30.1,
           (1080, 645, 50): 3.2, (1080, 773, 50): 4.5, (1080, 901, 50): 3.9, (1117, 1085, 50): 5,
           (1129, 575, 50): 3.4, (1225, 575, 50): 3.3, (1229, 1085, 50): 4.2, (1274, 645, 50): 3.3,
           (1274, 773, 50): 4.7, (1274, 1015, 50): 4.3, (1308, 287, 55): 13.3, (1308, 413, 55): 12,
-          (1669, 306, -84): 11.5, (1669, 401, -84): 11.7, (1868, 232, -84): 21.2, (1868, 475, -84): 22.8,
-          (2005, 142, -88): 21.6, (2049, 448, -84): 20.4, (2050, 259, -84): 19.5}
+          (1669, 306, -84): 11.5, (1669, 401, -84): 11.7, (1868, 232, -84): 15.9, (1868, 475, -84): 17.1,
+          (2005, 142, -88): 21.6, (2049, 448, -84): 15.3, (2050, 259, -84): 14.6}
+# the crypt's four torches stand 2 units deep in the wall: their wall side's light (fitted with the others above,
+# inside the wall) lit nothing and is left out (light_points), the other three at 3/4 of their fitted strength,
+# the light as before: the wall round the flame 0.75-0.84 of 1.1 within 16 units, 1.2-1.4 at 32-64 units
+# (~/tmp/sgmaps/lights_audit/ring.py). A light 2 units in front of the wall instead, with the sides weaker, lit the
+# flame's surroundings less (0.45-0.6 within 16 units): point lights fall off slower than 1.1's flames
 # 1.1's church and its tower are lit inside by a grey light over all of them (the church's lightmaps: 16.6 on the
 # mean, 7.7 above the floor in the view down the nave, where its candles give 1; the tower's 12..17 above the floor
 # up to its belfry) from no source in its map or shaders (cause unknown): white point lights {origin: strength}
@@ -212,16 +217,16 @@ TOWER_FILL = {(860, 970, 36): 4.4, (884, 970, 36): 3.2, (884, 946, 180): 1.9, (8
 TOWER_COLOUR = "0.84 0.81 1"
 NORTH_WALL_FILL = {(1048, 1008, 112): 11.4, (1048, 1040, 112): 7.7, (1112, 1040, 112): 5.1, (1080, 1040, 112): 3.3,
                    (1080, 1040, 144): 2.6, (1240, 1040, 112): 1.6, (1176, 1072, 80): 0.7}
-# the rooms behind the windows (glass_glass and window_1 panes, most in func_breakables): 1.1's lightmaps 13-32
-# within 64 units of the panes inside and 14-16 at 64-160, the relight's at the floor (10) there
-# (~/tmp/sgmaps/bright/srcprobe.py). A white point light 16 units in from each such pane, strength by the
-# shortfall at 64-160 units, shared among neighbours within 200 units: 0.93-1.07 of 1.1 by the panes, 0.8-0.86 in
-# the rooms. (The porch by the pane at (292 -1744 78) none: a light there left its floor 1.3-1.7 of 1.1)
-PANE_FILL = {(1456, -50, 57): 9.3, (1300, -50, 57): 8.5, (1074, -50, 57): 12.2,
-             (-470, -1386, 66): 3, (-498, -1528, 66): 2.7, (-590, -1528, 64): 2.9, (-591, -1042, 128): 3.1,
-             (-591, -1010, 128): 3.1, (-591, -1042, 66): 1.8, (-682, -1528, 65): 2.9, (-695, -1042, 66): 2.2,
-             (-771, -1528, 66): 3, (-863, -1528, 64): 2.8, (-955, -1528, 65): 2.7, (-1044, -1528, 66): 3.1,
-             (-1136, -1528, 64): 2.3}
+# by the windows (glass_glass and window_1 panes): white point lights {origin: strength}. Most window_1 panes are
+# painted on solid houses (caulk blocks with plank walls, no room behind them), and 1.1's walls round them show no
+# light from them (the south row at y -1544: 71-75, the panes as the planks; ~/tmp/sgmaps/lights_fix2/facade.py).
+# Lights fitted 16 units in from those panes sat inside the solid and lit nothing; the walls outside are lit instead
+# where they were darker than 1.1 (~/tmp/sgmaps/bright/fill.py; the north wall at y -34 0.86, at the fit 0.93, so
+# x2; the east one at x -454 0.76). The three at y -1042 light the yard by the shed at y -1026 (0.93-1.07 of 1.1 by
+# its panes). (The porch by the pane at (292 -1744 78) none: a light there left its floor 1.3-1.7 of 1.1)
+PANE_FILL = {(-591, -1042, 128): 3.1, (-591, -1042, 66): 1.8, (-695, -1042, 66): 2.2,
+             (1048, -4, 90): 1.2, (1208, -4, 90): 1.4, (1336, -4, 90): 1.4, (-434, -1564, 22): 0.8,
+             (-434, -1348, 46): 1.1}
 # br_ghosttown's vault door (func_breakable bars of metal_mat2 at x 97..104, y 642..699, z 156..226): 1.1 lit its
 # front 29-38 where the walls round it are 9-13, the relight at the floor (10). A spotlight on it from the room
 # (origin, target, the cone's radius there, strength): front 34-37, the shelves behind 26-32 (1.1: 19-28)
@@ -297,16 +302,32 @@ def light_sources(text):
     return {(s, tuple(int(round(q)) for q in (a + z) / 2)): (a, z) for s, a, z in boxes}
 
 
+def solid_brushes(bsp):
+    """the planes (n, 4) of each solid world brush of a bsp, but the light brushes'"""
+    d = Path(bsp).read_bytes()
+    L = np.frombuffer(d, np.int32, 34, 8).reshape(17, 2)
+    get = lambda i, dt, w: np.frombuffer(d, dt, L[i, 1] // 4, L[i, 0]).reshape(-1, w)  # noqa: E731
+    shaders = get(1, np.int32, 18)
+    names = [shaders[i, :16].tobytes().split(b"\0")[0].decode() for i in range(len(shaders))]
+    planes, sides = get(2, np.float32, 4), get(9, np.int32, 2)
+    first, count = get(7, np.int32, 10)[0, 8:10]
+    return [planes[sides[f:f + n, 0]] for f, n, s in get(8, np.int32, 3)[first:first + count]
+            if shaders[s, 17] & 1 and names[s][len("textures/"):] not in LIGHT_BRUSHES]
+
+
 def light_points(text, bsp):
     """{source: its lights}: LIGHT_SIDE units out from each of the source's four sides at its middle's height,
-    those in 1.1's map (a vis cluster) and outside every light box"""
+    those in 1.1's map (a vis cluster), outside every light box and outside 1.1's solid world brushes (the crypt's
+    torches stand 2 units deep in the wall)"""
     from cliffs import clusters
     src = light_sources(text)
+    solids = solid_brushes(bsp)
+    inside = lambda p: any((s[:, :3] @ p - s[:, 3] < -0.1).all() for s in solids)  # noqa: E731
     out = {}
     for k, (lo, hi) in src.items():
         c, h = (lo + hi) / 2, (hi - lo) / 2 + LIGHT_SIDE
         cands = [c + o for o in ([h[0], 0, 0], [-h[0], 0, 0], [0, h[1], 0], [0, -h[1], 0])]
-        ok = [p for p, n in zip(cands, clusters(bsp, np.array(cands))) if n >= 0 and
+        ok = [p for p, n in zip(cands, clusters(bsp, np.array(cands))) if n >= 0 and not inside(p) and
               not any((p >= a - 1).all() and (p <= z + 1).all() for a, z in src.values())]
         assert ok, k
         out[k] = [np.round(p, 1) for p in ok]
