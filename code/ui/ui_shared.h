@@ -371,9 +371,14 @@ typedef struct {
 	void (*drawCinematic)(int handle, float x, float y, float w, float h);
 	void (*runCinematicFrame)(int handle);
 
+	// The 640x480 virtual screen keeps its proportions: one scale for x and y, and offsets
+	// that center it, with bars at the sides of a wider screen (or above and below a taller one).
 	float		yscale;
 	float		xscale;
 	float		bias;
+	float		ybias;
+	// draws a fullscreen menu's background over the whole screen, bars included; may be NULL
+	void (*drawBackdrop)( qhandle_t shader );
 	int			realTime;
 	int			frameTime;
 	int			cursorx;

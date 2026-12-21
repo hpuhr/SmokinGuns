@@ -5201,16 +5201,12 @@ void _UI_Init(const WindowConfig & wc) {
 	uiInfo.uiDC.glconfig = wc;
 
 	// for 640x480 virtualized screen
-	uiInfo.uiDC.yscale = uiInfo.uiDC.glconfig.vidHeight * (1.0/480.0);
-	uiInfo.uiDC.xscale = uiInfo.uiDC.glconfig.vidWidth * (1.0/640.0);
-	if ( uiInfo.uiDC.glconfig.vidWidth * 480 > uiInfo.uiDC.glconfig.vidHeight * 640 ) {
-		// wide screen
-		uiInfo.uiDC.bias = 0.5 * ( uiInfo.uiDC.glconfig.vidWidth - ( uiInfo.uiDC.glconfig.vidHeight * (640.0/480.0) ) );
-	}
-	else {
-		// no wide screen
-		uiInfo.uiDC.bias = 0;
-	}
+	// 1.1 stretched it to the screen, so that on a wide screen the menus looked wide
+	float scale = std::min( uiInfo.uiDC.glconfig.vidWidth / 640.0f, uiInfo.uiDC.glconfig.vidHeight / 480.0f );
+	uiInfo.uiDC.xscale = uiInfo.uiDC.yscale = scale;
+	uiInfo.uiDC.bias = 0.5f * ( uiInfo.uiDC.glconfig.vidWidth - 640 * scale );
+	uiInfo.uiDC.ybias = 0.5f * ( uiInfo.uiDC.glconfig.vidHeight - 480 * scale );
+	uiInfo.uiDC.drawBackdrop = &UI_DrawBackdrop;
 
 
 	//UI_Load();
@@ -5378,8 +5374,8 @@ UI_MouseEvent
 void _UI_MouseEvent( int pixelx, int pixely )
 {
 	// update mouse screen position
-	uiInfo.uiDC.cursorx = pixelx / uiInfo.uiDC.xscale;
-	uiInfo.uiDC.cursory = pixely / uiInfo.uiDC.yscale;
+	uiInfo.uiDC.cursorx = ( pixelx - uiInfo.uiDC.bias ) / uiInfo.uiDC.xscale;
+	uiInfo.uiDC.cursory = ( pixely - uiInfo.uiDC.ybias ) / uiInfo.uiDC.yscale;
 
 	if (Menu_Count() > 0) {
 		//menuDef_t *menu = Menu_GetFocused();

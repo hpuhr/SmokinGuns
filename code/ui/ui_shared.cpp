@@ -3518,9 +3518,8 @@ qboolean Item_Bind_HandleKey(itemDef_t *item, int key, qboolean down) {
 
 
 void AdjustFrom640(float *x, float *y, float *w, float *h) {
-	//*x = *x * DC->scale + DC->bias;
-	*x *= DC->xscale;
-	*y *= DC->yscale;
+	*x = *x * DC->xscale + DC->bias;
+	*y = *y * DC->yscale + DC->ybias;
 	*w *= DC->xscale;
 	*h *= DC->yscale;
 }
@@ -4239,6 +4238,9 @@ void Menu_Paint(menuDef_t *menu, qboolean forcePaint) {
 	if (menu->fullScreen) {
 		// implies a background shader
 		// FIXME: make sure we have a default shader if fullscreen is set with no background
+		if ( DC->drawBackdrop && ( DC->bias > 0.5f || DC->ybias > 0.5f ) ) {
+			DC->drawBackdrop( menu->window.background );
+		}
 		DC->drawHandlePic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, menu->window.background );
 	} else if (menu->window.background) {
 		// this allows a background shader without being full screen

@@ -297,8 +297,9 @@ class Client:
 	# --- input ---
 
 	def click_at(self, x, y):
-		"""Click at a point in 640x480 UI units."""
-		sx, sy = int(x * WIDTH / 640), int(y * HEIGHT / 480)
+		"""Click at a point in 640x480 UI units. The UI keeps its proportions, centered on the screen."""
+		scale = min(WIDTH / 640, HEIGHT / 480)
+		sx, sy = int(x * scale + (WIDTH - 640 * scale) / 2), int(y * scale + (HEIGHT - 480 * scale) / 2)
 		subprocess.run(["xdotool", "mousemove", str(sx), str(sy)], env=self.env, check=True)
 		time.sleep(0.3)
 		subprocess.run(["xdotool", "click", "1"], env=self.env, check=True)
