@@ -24,6 +24,7 @@ REPO = HERE.parent.parent
 sys.path.insert(0, str(HERE))
 import sgbsp  # noqa: E402
 import ladder_aas  # noqa: E402
+import br_aas  # noqa: E402
 import lightcheck  # noqa: E402
 import deluxefix  # noqa: E402
 
@@ -185,23 +186,33 @@ def main():
         aas = work / "aas"
         shutil.rmtree(aas, ignore_errors=True)
         aas.mkdir()
-        if name.startswith("br_"):
-            # in the map itself: botclip stops bots' movement too (g_active.cpp), not only their routes
-            data, opened = ladder_aas.open_br_botclips((maps / f"{name}.bsp").read_bytes(), getattr(mod, "BOT_OPEN", ()))
-            for b, lo, hi, shader in opened:
-                print(f"{shader} brush {b} {lo}-{hi} taken out: by money, an escape or BOT_OPEN")
-            (maps / f"{name}.bsp").write_bytes(data)
-        # mbspc reads the real surface flags (ladders) from a copy, see ladder_aas.py
-        (aas / f"{name}.bsp").write_bytes(ladder_aas.real_flags((maps / f"{name}.bsp").read_bytes(),
-                                                                 maps / f"{name}.tex"))
         mbspc = ladder_aas.MBSPC if ladder_aas.MBSPC.exists() else MBSPC
         if mbspc == MBSPC:
             print(f"no patched mbspc at {ladder_aas.MBSPC}: the bot file gets no ladders")
-        # relative paths: mbspc overflows a path buffer on long absolute ones ("buffer overflow detected",
-        # br_comanchecanyon)
-        run([mbspc, "-optimize", "-forcesidesvisible", "-threads", "16", "-output", ".",
-             "-bsp2aas", f"{name}.bsp"], work / "aas.log", cwd=aas)
-        (aas / f"{name}.bsp").unlink()
+
+        def bot_file(bsp_data, folder, log):
+            # mbspc reads the real surface flags (ladders) from a copy, see ladder_aas.py. Relative paths:
+            # mbspc overflows a path buffer on long absolute ones ("buffer overflow detected", br_comanchecanyon)
+            folder.mkdir(exist_ok=True)
+            (folder / f"{name}.bsp").write_bytes(ladder_aas.real_flags(bsp_data, maps / f"{name}.tex"))
+            run([mbspc, "-optimize", "-forcesidesvisible", "-threads", "16", "-output", ".",
+                 "-bsp2aas", f"{name}.bsp"], log, cwd=folder)
+            (folder / f"{name}.bsp").unlink()
+            return (folder / f"{name}.aas").read_bytes()
+
+        if name.startswith("br_"):
+            # bots to the money and the escapes past 1.1's botclip, in the map itself (br_aas.py): the way
+            # from a bot file without any botclip
+            bsp_data = (maps / f"{name}.bsp").read_bytes()
+            noclip = bot_file(br_aas.open_all(bsp_data), aas / "noclip", work / "aas_noclip.log")
+            route, log = br_aas.route_points(noclip, bsp_data)
+            print("\n".join(log))
+            shutil.rmtree(aas / "noclip")
+            bsp_data, opened = br_aas.open_br_botclips(bsp_data, getattr(mod, "BOT_OPEN", ()), route)
+            for b, lo, hi, shader in opened:
+                print(f"{shader} brush {b} {lo}-{hi} taken out: by the money, an escape or the way between")
+            (maps / f"{name}.bsp").write_bytes(bsp_data)
+        bot_file((maps / f"{name}.bsp").read_bytes(), aas, work / "aas.log")
 
     if "package" in todo:
         # a br_ and a dm_ variant share the package: replace only this map's files. ALIASES in map.py: 1.1
