@@ -153,6 +153,29 @@ GLASS_COMPILE = """textures/sg_glass/glass_lamp
 	}
 }
 """
+# the fireplace's flames (sfx/flame1, two crossed brushes at 522..554 2374..2406 32..86 in the house north-east of
+# the mine): 1.1 drew them and they blocked players (a brush took flame1's contents), but they lit nothing (1.1's
+# compiler gave their faces a lightmap, so it never read sfx.shader's q3map_surfacelight 7500: the fireplace and
+# the room are at 1.1's floor, 21). Relit, the brushes took the contents of a common/nodraw side (players walked
+# through the fire) and the full 7500 lit the fireplace so bright (logs 110, the floor before it 60-110) that the
+# additive flames were lost in it. The nodraw sides become unseen flame1 (solid, as in 1.1), and a compile-only
+# copy of flame1 emits FLAME_LIGHT: a glow in the fireplace that the flames still show against (300: the
+# fireplace 33 within 32 units, 26 at 32-64, the flames showing; 500 and up hid them; dm_backwater's fireplace at
+# 250 still washed its flames out)
+FLAME = "sfx/flame1"
+FLAME_LIGHT = 100
+
+
+def flame_compile():
+    """1.1's flame1 (sfx.shader) with FLAME_LIGHT, read only by q3map2"""
+    import zipfile
+    text = zipfile.ZipFile(PAKS[0]).read("scripts/sfx.shader").decode("latin1").replace("\r", "")
+    m = re.search(r"(?m)^textures/sfx/flame1[ \t]*\n\{.*?\n\}", text, re.S)
+    body, n = re.subn(r"q3map_surfacelight\s+7500", f"q3map_surfacelight {FLAME_LIGHT:g}", m.group(0))
+    assert n == 1
+    return body + "\n"
+
+
 # the windows: 17 func_breakable brushes of glass with a q3map_surfacelight in 1.1's sg.shader, which today's
 # q3map2 ignores (it lights nothing from a brush entity's faces). Measured around each glass (~/tmp/sgmaps/mine/
 # s2/winprobe.py: 1.1's lightmaps within 96 units, the glass itself not counted), a build without them already has
@@ -163,18 +186,31 @@ GLASS_COMPILE = """textures/sg_glass/glass_lamp
 WINDOW_GLASS = {"sg_glass/glass_factory": (300, "glass_factory")}
 WINDOW_SCALE = 0.15
 WINDOW_LIGHT = "sgmaps_mine_light/"
+# ... but the jail's window (488..576 1626..1630 56..120, the only window of the dark room north of the cell)
+# lit the room in 1.1 (the bars' north side 55-73, the ceiling by the window 26-37, the floor 30-43) and the copy at
+# WINDOW_SCALE left it at the floor, 21 (~/tmp/sgmaps/lights_audit/lmgrid.py). Its inner face (looking south into
+# the room) gets a shader of its own, emitting JAIL_WINDOW_LIGHT without a backsplash (q3map2's default, a point
+# light 23 units out, lit the lintel and the ceiling by the window to 73-99). Relights (~/tmp/sgmaps/lights_audit/
+# mine): 300 gave the bars 30-37; 1000 37-74, as 1.1, with the floor at 1.0-1.3 of 1.1 and the ceiling over the
+# room's middle 50-100 (1.1 21-39: the floor's bounce, which 1.1 had not); 1600 the bars 52-106. A point or linear
+# light in the room matched the bars only with the ceiling and floor at 2-3 times 1.1's
+JAIL_WINDOW = ((488, 1626, 56), (576, 1630, 120), (0, -1, 0), "glass_factory_jail")
+JAIL_WINDOW_LIGHT = 1000
 
 
 def window_shaders(compile):
     """the window light copies' shaders: for the compile (emitting, drawn so that q3map2 keeps the faces) or for
     the game (drawing nothing)"""
     out = ""
-    for old, (light, image) in WINDOW_GLASS.items():
-        name = "textures/" + WINDOW_LIGHT + old.split("/")[1]
+    copies = [(old.split("/")[1], light * WINDOW_SCALE, image) for old, (light, image) in WINDOW_GLASS.items()]
+    copies.append((JAIL_WINDOW[3], JAIL_WINDOW_LIGHT, "glass_factory"))
+    for short, light, image in copies:
+        name = "textures/" + WINDOW_LIGHT + short
         if compile:
+            back = "\tq3map_backsplash 0 0\n" if short == JAIL_WINDOW[3] else ""
             out += (f"{name}\n{{\n\tqer_editorimage textures/sg_glass/{image}.tga\n"
                     f"\tq3map_lightImage textures/sg_glass/{image}.tga\n"
-                    f"\tq3map_surfacelight {light * WINDOW_SCALE:g}\n\tsurfaceparm nolightmap\n"
+                    f"\tq3map_surfacelight {light:g}\n{back}\tsurfaceparm nolightmap\n"
                     "\tsurfaceparm trans\n\tsurfaceparm nonsolid\n\tsurfaceparm nomarks\n"
                     f"\t{{\n\t\tmap textures/sg_glass/{image}.tga\n\t\tblendFunc GL_ONE GL_ONE\n\t}}\n}}\n")
         else:
@@ -195,8 +231,11 @@ def window_lights(text):
             glass = [s for s in set(b.shaders) if s in WINDOW_GLASS]
             if not glass:
                 continue
-            new = WINDOW_LIGHT + glass[0].split("/")[1]
-            out.append(mapfile.FACE.sub(lambda f: f.group(0)[:f.start(10) - f.start()] + new +
+            v = b.verts()
+            jail = np.allclose(v.min(0), JAIL_WINDOW[0]) and np.allclose(v.max(0), JAIL_WINDOW[1])
+            names = iter([WINDOW_LIGHT + (JAIL_WINDOW[3] if jail and np.allclose(n, JAIL_WINDOW[2]) else
+                                          glass[0].split("/")[1]) for n, _, _ in b.faces])
+            out.append(mapfile.FACE.sub(lambda f: f.group(0)[:f.start(10) - f.start()] + next(names) +
                                         f.group(0)[f.end(10) - f.start():], m.group(0)))
     return out
 
@@ -1051,6 +1090,10 @@ def edit(text, work):
     hidden = {s: C.hide(brushes[s].text, {x for x in brushes[s].shaders if not x.startswith("common/")})
               for s in spans}
     text = C.replace_brushes(text, [], hidden)
+    flames = [b for b in mapfile.world_brushes(text) if FLAME in b.shaders]
+    assert len(flames) == 2, len(flames)
+    text = C.replace_brushes(text, [], {b.span: b.text.replace(" common/nodraw ", f" {HIDDEN}{FLAME} ")
+                                        for b in flames})
     windows = window_lights(text)
     assert len(windows) == COUNTS["windows"], len(windows)
     at = text.rindex("}", 0, text.index("// entity 1"))
@@ -1069,7 +1112,7 @@ def edit(text, work):
     # q3map2 keeps a shader's first definition in readdir order, not by name: the window copies' game
     # definitions (drawing nothing) stay out of the compile's scripts, so only the emitting ones are there
     (scripts / f"sgmaps_{NAME}.shader").write_text(GAME_SHADERS.replace(window_shaders(False), ""))
-    (scripts / f"aa_{NAME}_glass.shader").write_text(GLASS_COMPILE + window_shaders(True))
+    (scripts / f"aa_{NAME}_glass.shader").write_text(GLASS_COMPILE + window_shaders(True) + flame_compile())
     (scripts / f"aa_{NAME}_sky.shader").write_text(SKY_COMPILE)
     (scripts / "zz_sgmaps_hidden.shader").write_text("".join(
         f"textures/{s}\n{{\n\tsurfaceparm nodraw\n" + ("" if s in opaque else "\tsurfaceparm trans\n") + "}\n"
