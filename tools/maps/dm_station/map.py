@@ -241,6 +241,33 @@ ENTITY_LIGHTS = {"sg_sfx/lightyellow_darker": (6500, "textures/sg_sfx/lightyello
                  "sg_glass/glass_clear": (1200, "textures/sg_glass/glass_glasstex.tga", 0, None),
                  "sg_glass/clear_glass_darker": (100, "textures/sg_glass/glass_glasstex.tga", 0, None),
                  "sg_glass/glass_nolight2": (100, "textures/sg_glass/glass_glasstex.tga", 0, None)}
+# fill lights in rooms that today's light leaves at the _minLight floor (8.0 on every face) where 1.1 lit them 15 to
+# 40: the three freight wagons (slatted walls), the passenger car, the gun room, the rooms upstairs and east of it
+# and the one over the middle building. Their openings are 1.1's (rays from inside hit the same faces, a few the
+# sky), and no source of 1.1 lies in them: a relight without -dirty, bounce 0, left them at 8.0 too, so 1.1's
+# light there came through its coarse luxels and bounces that today's compile (-fast) does not give. Lights from
+# fill.py (~/tmp/sgmaps/lights_fix2/st/fill, NNLS against 1.1's lightmap in each room, 1.1's colour there), their
+# strength from a relight's measured lift ({room: [(x, y, z, light, colour)]})
+ROOM_FILLS = {
+    "wagon_west": [(988, -1673, 80, 17.6, "0.92 0.95 1"), (748, -1577, 80, 15.1, "0.92 0.95 1"),
+                   (892, -1649, 80, 13.3, "0.92 0.95 1"), (748, -1649, 80, 12.9, "0.92 0.95 1"),
+                   (940, -1601, 80, 10.9, "0.92 0.95 1"), (844, -1577, 80, 12.7, "0.92 0.95 1")],
+    "wagon_mid": [(1969, -1577, 80, 20, "0.89 0.93 1"), (1825, -1673, 80, 15.9, "0.89 0.93 1"),
+                  (1705, -1673, 80, 12.9, "0.89 0.93 1"), (1777, -1601, 80, 17.7, "0.89 0.93 1"),
+                  (1921, -1649, 80, 12.7, "0.89 0.93 1"), (1681, -1649, 80, 7, "0.89 0.93 1")],
+    "wagon_east": [(2433, -1577, 80, 15.1, "0.93 0.95 1"), (2241, -1601, 80, 14.4, "0.93 0.95 1"),
+                   (2409, -1649, 56, 10, "0.93 0.95 1"), (2385, -1649, 80, 7.5, "0.93 0.95 1"),
+                   (2337, -1577, 80, 13.4, "0.93 0.95 1"), (2145, -1649, 80, 12.5, "0.93 0.95 1")],
+    "car": [(541, -3479, 56, 22.8, "0.89 0.93 1"), (541, -3335, 80, 18.2, "0.89 0.93 1"),
+            (541, -3359, 80, 11.7, "0.89 0.93 1")],
+    "gun_room": [(2742, -2588, 86, 22.4, "0.99 0.99 1"), (2958, -2636, 110, 25.4, "0.99 0.99 1"),
+                 (2958, -2804, 86, 22, "0.99 0.99 1"), (2862, -2756, 86, 11.7, "0.99 0.99 1"),
+                 (2958, -2660, 86, 7.3, "0.99 0.99 1"), (2982, -2540, 134, 52, "0.99 0.99 1")],
+    "upstairs": [(3258, -2443, 317, 16, "0.95 0.97 1"), (3210, -2467, 317, 26.6, "0.95 0.97 1"),
+                 (3258, -2443, 341, 6.6, "0.95 0.97 1")],
+    "east_room": [(3541, -2848, 107, 17.2, "0.87 0.93 1"), (3541, -2824, 131, 11.3, "0.87 0.93 1"),
+                  (3517, -2800, 107, 11.6, "0.87 0.93 1")],
+    "mid_upper": [(1599, -2532, 213, 39, "0.86 0.94 1"), (1647, -2532, 213, 35.7, "0.86 0.94 1")]}
 
 
 def light_shader(old):
@@ -725,6 +752,8 @@ def edit(text, work):
                          origin=m["origin"], _castshadows="0"))
     ents += [{"classname": "light", "origin": "%d %d %d" % tuple(o), "light": f"{v:g}", "_color": LAMP_RGB,
               **({"spawnflags": "1", "fade": f"{fade:g}"} if fade else {})} for o, (v, fade), _, _ in points]
+    ents += [{"classname": "light", "origin": f"{x} {y} {z}", "light": f"{v:g}", "_color": c}
+             for fills in ROOM_FILLS.values() for x, y, z, v, c in fills]
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     old = '"_ambient" "8"'
