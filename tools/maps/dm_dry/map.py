@@ -124,7 +124,11 @@ DOORWAYS = {(885, 371, 45): 74, (224, 0, 45): 66, (192, -704, 45): 68, (990, -69
              (768, -1012, 45): 72, (1450, -696, 149): 72, (840, 0, 45): 62, (2056, 188, 45): 69,
              (2056, -290, 45): 70, (2048, 194, 149): 75, (200, -1024, 145): 75, (1411, 131, 53): 70,
              (1411, 131, 149): 72, (1208, 847, 145): 83, (1528, 855, 45): 70, (497, 760, 49): 90,
-             (-60, 266, 145): 72}
+             (-60, 266, 145): 72,
+             # doorways without a leaf, where 1.1 shows the same glow (its lightmaps 104-112 at 32-64 units, the
+             # build 13 without them; 70 gives 0.9-1.0; ~/tmp/sgmaps/lights_audit/dry): the back room's door at
+             # 526..572 -700, the double door at 1642..1750 -700, the nook in the west wall at -64 444..548
+             (549, -698, 45): 70, (1696, -700, 45): 70, (-70, 525, 46): 70}
 
 # the windows (func_breakable panes of sg_glass/glass_glass, q3map_surfacelight 600): 1.1's compile lit the rooms
 # and the porches on both sides of each pane from them, today's q3map2 lights nothing from brush entities'
