@@ -838,9 +838,11 @@ static void UI_UpdateScreen( connstate_t state ) {
 // to the challenge or connect packets. Daemon's client keeps sending them for ever.
 static const int UI_CONNECT_TIMEOUT = 30000;
 
+// Daemon names the server of a local game "loopback", which always answers; Escape while it
+// loads a map must not end the game.
 static bool UI_AwaitingServer( const cgClientState_t &cs ) {
 	return cs.connState >= connstate_t::CA_CONNECTING && cs.connState <= connstate_t::CA_CONNECTED
-		&& Q_stricmp( cs.servername, "localhost" );
+		&& Q_stricmp( cs.servername, "loopback" ) && Q_stricmp( cs.servername, "localhost" );
 }
 
 // Escape on the connect screen, true when it gave up on the server

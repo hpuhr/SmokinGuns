@@ -1213,6 +1213,33 @@ def test_numpad_types_digits_in_text_fields(client):
 	expect(cvar(client, "name") == "1245", f"numpad 1 2 4 5 typed {cvar(client, 'name')!r}")
 
 
+def test_escape_while_a_local_map_loads_keeps_the_game(client):
+	# Escape on the connect screen gives up on a server that does not answer, but Daemon names
+	# the server of a local game "loopback", not "localhost": Escape during a map change ended
+	# the game, and the next Escape opened the quit menu.
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	client.cmd("devmap br_cobber")
+	for _ in range(10):
+		client.key("Escape")
+		time.sleep(0.3)
+	state = client.wait_state(lambda s: s["connstate"] == CA_ACTIVE or "main" in s["visible"],
+		"the map loaded or the game ended", timeout=60)
+	expect(state["connstate"] == CA_ACTIVE, f"Escape during the map change ended the game: {state}")
+
+
+def test_escape_gives_up_on_a_silent_server(client):
+	# A server that does not answer keeps the client on the connect screen; Escape gives up.
+	client.wait_menu("main")
+	client.cmd("connect 127.0.0.1:27999")
+	client.wait_state(lambda s: s["connstate"] > CA_DISCONNECTED, "connecting", timeout=20)
+	time.sleep(2)
+	client.key("Escape")
+	state = client.wait_state(lambda s: s["connstate"] == CA_DISCONNECTED and "main" in s["visible"],
+		"back in the main menu", timeout=20)
+
+
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
 
 
