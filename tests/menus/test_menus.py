@@ -1219,10 +1219,10 @@ def test_numpad_types_digits_in_text_fields(client):
 	client.click("settings_player.menu", "namefield")
 	client.key("End", "BackSpace", "BackSpace")
 	client.key("Num_Lock")
-	client.key("KP_1", "KP_2", "KP_4", "KP_5")
+	client.key("KP_1", "KP_2", "KP_4", "KP_5", "KP_0", "KP_3", "KP_6", "KP_7", "KP_8", "KP_9", "KP_Decimal")
 	client.key("Num_Lock")
 	time.sleep(0.5)
-	expect(cvar(client, "name") == "1245", f"numpad 1 2 4 5 typed {cvar(client, 'name')!r}")
+	expect(cvar(client, "name") == "1245036789.", f"numpad 1 2 4 5 0 3 6 7 8 9 . typed {cvar(client, 'name')!r}")
 
 
 def test_escape_while_a_local_map_loads_keeps_the_game(client):
