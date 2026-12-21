@@ -294,6 +294,447 @@ int BotBRCarryingMoneyBag(bot_state_t *bs) {
 
 /*
 ==================
+BotBankRobberyGoal
+
+Bank robbery goals, which 1.1 commented out (with the waypoints they used):
+- a robber without a bag goes for the nearest bag he can reach. A bag in a safe has no AAS area of
+  its own: he goes to the nearest reachable area with a line to it, past breakables only
+  (BotBRTarget), and from there straight at the bag, out of the AAS if need be
+  (BotBRFinalApproach). What stands in that line he breaks (BotBRBreak): a safe's door with the
+  dynamite every robber gets at spawn and keeps for it (BotInThrowingRange), boards with his gun.
+  A bag stays where it lies when taken (Pickup_Powerup), so every robber can take one.
+- a robber with a bag goes to the nearest escape, also when he retreats from a fight; he fights
+  on the way there (AINode_Battle_Fight sends him to Battle_Retreat) and doesn't stop for items
+  or chat.
+- a lawman guards a bag (with two, by client number), and once a robber has one, the escape. Near
+  his post he stands and looks around.
+- anyone near a lit dynamite first runs out of its blast.
+Everyone else, and a robber without a bag who retreats, keeps the normal goals. With
+bot_decisionlog: "BotBR: <client> <goal> <distance> <what is in the line> ..." at each change and
+every 5 s, and once a map "BotBRMap: ..." where bots go for each bag and escape.
+==================
+*/
+int BotFuncBreakableGoal(bot_state_t *bs, int entitynum, bot_activategoal_t *activategoal);
+int BotGoForActivateGoal(bot_state_t *bs, bot_activategoal_t *activategoal);
+
+enum { BRGOAL_NONE, BRGOAL_BAG, BRGOAL_ESCAPE, BRGOAL_GUARDBAG, BRGOAL_GUARDESCAPE, BRGOAL_FLEE };
+static const char *brGoalNames[] = { "none", "bag", "escape", "guard-bag", "guard-escape", "flee" };
+
+static float BotBRClamp(float lo, float hi, float v) { return v < lo ? lo : v > hi ? hi : v; }
+
+// travel time from the bot to a goal, -1 if it cannot get there
+static int BotBRTravelTime(bot_state_t *bs, bot_goal_t *goal) {
+	int t = bx.aas.AAS_AreaTravelTimeToGoalArea(bs->areanum, bs->origin, goal->areanum, bs->tfl);
+	if (!t && bs->areanum != goal->areanum)
+		return -1;
+	return t;
+}
+
+// whether nothing but a breakable stands between two points
+static qboolean BotBRLineOpen(const vec3_t from, const vec3_t to) {
+	trace_t tr;
+	trap_Trace(&tr, from, NULL, NULL, to, ENTITYNUM_NONE, MASK_SOLID);
+	if (tr.fraction >= 1.0f)
+		return qtrue;
+	if (tr.startsolid || tr.entityNum < MAX_CLIENTS || tr.entityNum >= ENTITYNUM_MAX_NORMAL)
+		return qfalse;
+	return !Q_stricmp(g_entities[tr.entityNum].classname, "func_breakable") &&
+		g_entities[tr.entityNum].takedamage ? qtrue : qfalse;
+}
+
+// The area a bot goes to for a target, and the point of it nearest the target: the target's own
+// area if it has a reachable one, else the nearest reachable area within range with a line to it
+// past breakables only. A bag in a safe has none (the AAS is sealed around it), and the nearest
+// area may lie behind the safe's wall. Kept per entity while the target stays where it is.
+static struct { int time; vec3_t target; int area; vec3_t point; } brTargets[MAX_GENTITIES];
+
+static int BotBRTarget(int entnum, const vec3_t target, float range, vec3_t point) {
+	int areas[128], n, i, area = 0;
+	float d, bestdist = 0;
+	vec3_t mins, maxs, p, eye;
+	aas_areainfo_t info;
+
+	if (brTargets[entnum].time == level.startTime && VectorCompare(brTargets[entnum].target, target)) {
+		VectorCopy(brTargets[entnum].point, point);
+		return brTargets[entnum].area;
+	}
+	// items and triggers sit on the ground, areas start a bit above it
+	VectorCopy(target, p);
+	for (i = 0; i < 4 && !area; i++, p[2] += 16) {
+		area = BotPointAreaNum(p);
+		if (area && !bx.aas.AAS_AreaReachability(area))
+			area = 0;
+	}
+	VectorCopy(target, point);
+	if (!area) {
+		VectorSet(mins, -range, -range, -range * 0.5f);
+		VectorSet(maxs, range, range, range * 0.5f);
+		VectorAdd(target, mins, mins);
+		VectorAdd(target, maxs, maxs);
+		n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, 128);
+		for (i = 0; i < n; i++) {
+			if (!bx.aas.AAS_AreaReachability(areas[i]) || !bx.aas.AAS_AreaInfo(areas[i], &info))
+				continue;
+			p[0] = BotBRClamp(info.mins[0], info.maxs[0], target[0]);
+			p[1] = BotBRClamp(info.mins[1], info.maxs[1], target[1]);
+			p[2] = BotBRClamp(info.mins[2], info.maxs[2], target[2]);
+			d = Distance(p, target);
+			if (area && d >= bestdist)
+				continue;
+			VectorCopy(p, eye);
+			eye[2] += 16;
+			if (!BotBRLineOpen(eye, target))
+				continue;
+			area = areas[i];
+			bestdist = d;
+			VectorCopy(p, point);
+		}
+	}
+	brTargets[entnum].time = level.startTime;
+	VectorCopy(target, brTargets[entnum].target);
+	brTargets[entnum].area = area;
+	VectorCopy(point, brTargets[entnum].point);
+	return area;
+}
+
+// A goal at a bag: in its area, at the bag itself. Botlib routes the bot into the area and, once
+// there, walks straight at the goal's origin.
+static qboolean BotBRBagGoal(bot_state_t *bs, gentity_t *bag, bot_goal_t *goal) {
+	vec3_t point;
+	const int area = BotBRTarget(bag->s.number, bag->r.currentOrigin, 256, point);
+	if (!area)
+		return qfalse;
+	memset(goal, 0, sizeof(*goal));
+	VectorCopy(bag->r.currentOrigin, goal->origin);
+	goal->areanum = area;
+	goal->entitynum = bag->s.number;
+	VectorSet(goal->mins, -16, -16, -16);
+	VectorSet(goal->maxs, 16, 16, 16);
+	return BotBRTravelTime(bs, goal) >= 0;
+}
+
+// A goal at an escape: the reachable area in it the bot gets to first. A player touches the
+// trigger with his box, so the areas of the trigger grown by the player's box count; some are thin
+// plates on the floor, or long thin walls. One with no area in it: the nearest one by it.
+static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goal) {
+	int areas[64], n, i, t, best = -1;
+	vec3_t mins, maxs, p;
+	aas_areainfo_t info;
+	bot_goal_t g;
+
+	VectorSet(mins, -15, -15, -32);
+	VectorSet(maxs, 15, 15, 24);
+	VectorAdd(ent->r.absmin, mins, mins);
+	VectorAdd(ent->r.absmax, maxs, maxs);
+	n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, 64);
+	for (i = 0; i < n; i++) {
+		if (!bx.aas.AAS_AreaReachability(areas[i]) || !bx.aas.AAS_AreaInfo(areas[i], &info))
+			continue;
+		memset(&g, 0, sizeof(g));
+		g.origin[0] = BotBRClamp(mins[0], maxs[0], info.center[0]);
+		g.origin[1] = BotBRClamp(mins[1], maxs[1], info.center[1]);
+		g.origin[2] = BotBRClamp(mins[2], maxs[2], info.center[2]);
+		g.areanum = areas[i];
+		g.entitynum = ent->s.number;
+		VectorSubtract(mins, g.origin, g.mins);
+		VectorSubtract(maxs, g.origin, g.maxs);
+		t = BotBRTravelTime(bs, &g);
+		if (t >= 0 && (best < 0 || t < best)) {
+			best = t;
+			*goal = g;
+		}
+	}
+	if (best >= 0)
+		return qtrue;
+	VectorAdd(ent->r.absmin, ent->r.absmax, p);
+	VectorScale(p, 0.5f, p);
+	memset(goal, 0, sizeof(*goal));
+	goal->areanum = BotBRTarget(ent->s.number, p, 512, goal->origin);
+	if (!goal->areanum)
+		return qfalse;
+	VectorCopy(p, goal->origin);
+	goal->entitynum = ent->s.number;
+	VectorSubtract(ent->r.absmin, p, goal->mins);
+	VectorSubtract(ent->r.absmax, p, goal->maxs);
+	return BotBRTravelTime(bs, goal) >= 0;
+}
+
+// the bags lying in the map (in the safes and dropped ones), at most max
+static int BotBRBags(gentity_t **bags, int max) {
+	int i, n = 0;
+	for (i = MAX_CLIENTS; i < level.num_entities && n < max; i++) {
+		gentity_t *ent = &g_entities[i];
+		if (!ent->inuse || !ent->item || ent->item->giType != IT_POWERUP || ent->item->giTag != PW_GOLD)
+			continue;
+		if ((ent->r.svFlags & SVF_NOCLIENT) || !ent->r.linked)
+			continue;
+		bags[n++] = ent;
+	}
+	return n;
+}
+
+// the goal the bot gets to first among the bags or the escapes
+static qboolean BotBRNearest(bot_state_t *bs, qboolean escapes, bot_goal_t *goal) {
+	gentity_t *ents[64];
+	bot_goal_t g;
+	int i, n = 0, t, best = -1;
+
+	if (escapes) {
+		for (i = MAX_CLIENTS; i < level.num_entities && n < 64; i++)
+			if (g_entities[i].inuse && g_entities[i].s.eType == ET_ESCAPE)
+				ents[n++] = &g_entities[i];
+	} else {
+		n = BotBRBags(ents, 64);
+	}
+	for (i = 0; i < n; i++) {
+		if (!(escapes ? BotBREscapeGoal(bs, ents[i], &g) : BotBRBagGoal(bs, ents[i], &g)))
+			continue;
+		t = BotBRTravelTime(bs, &g);
+		if (best < 0 || t < best) {
+			best = t;
+			*goal = g;
+		}
+	}
+	return best >= 0;
+}
+
+// whether a robber carries a bag
+static qboolean BotBRBagTaken(void) {
+	int i;
+	for (i = 0; i < level.maxclients; i++) {
+		gclient_t *cl = &level.clients[i];
+		if (cl->pers.connected == CON_CONNECTED && cl->ps.powerups[PW_GOLD] &&
+			cl->ps.stats[STAT_HEALTH] > 0 && cl->ps.persistant[PERS_ROBBER])
+			return qtrue;
+	}
+	return qfalse;
+}
+
+// the nearest lit dynamite within range of a point, NULL if none
+static gentity_t *BotBRLitDynamite(const vec3_t point, float range) {
+	gentity_t *best = NULL;
+	float bestdist = range;
+	int i;
+	for (i = MAX_CLIENTS; i < level.num_entities; i++) {
+		gentity_t *ent = &g_entities[i];
+		if (!ent->inuse || ent->s.eType != ET_MISSILE || ent->s.weapon != WP_DYNAMITE || !ent->s.apos.trDelta[0])
+			continue;
+		const float d = Distance(ent->r.currentOrigin, point);
+		if (d < bestdist) {
+			bestdist = d;
+			best = ent;
+		}
+	}
+	return best;
+}
+
+/*
+==================
+BotFleeGoal
+
+A goal out of the blast of a dynamite at from (up to 250 units): the reachable area at least 380
+units from it that the bot gets to first. Also BotClearPath's escape point in bank robbery.
+==================
+*/
+qboolean BotFleeGoal(bot_state_t *bs, const vec3_t from, bot_goal_t *goal) {
+	int areas[256], n, i, t, best = -1;
+	vec3_t mins, maxs;
+	aas_areainfo_t info;
+	bot_goal_t g;
+
+	VectorSet(mins, -640, -640, -128);
+	VectorSet(maxs, 640, 640, 128);
+	VectorAdd(bs->origin, mins, mins);
+	VectorAdd(bs->origin, maxs, maxs);
+	n = bx.aas.AAS_BBoxAreas(mins, maxs, areas, 256);
+	for (i = 0; i < n; i++) {
+		if (!bx.aas.AAS_AreaReachability(areas[i]) || !bx.aas.AAS_AreaInfo(areas[i], &info))
+			continue;
+		if (Distance(info.center, from) < 380)
+			continue;
+		memset(&g, 0, sizeof(g));
+		VectorCopy(info.center, g.origin);
+		g.areanum = areas[i];
+		g.entitynum = -1;
+		VectorSet(g.mins, -16, -16, -16);
+		VectorSet(g.maxs, 16, 16, 16);
+		t = BotBRTravelTime(bs, &g);
+		if (t >= 0 && (best < 0 || t < best)) {
+			best = t;
+			*goal = g;
+		}
+	}
+	return best >= 0;
+}
+
+// A robber near his bag: break what stands in the line to it. Seek_ActivateEntity throws the
+// dynamite at a door only dynamite breaks, and shoots at others; everyone then runs from the
+// dynamite. qtrue when the bot goes for it.
+static qboolean BotBRBreak(bot_state_t *bs, bot_goal_t *goal) {
+	trace_t tr;
+	bot_activategoal_t activategoal;
+	gentity_t *ent;
+
+	if (bs->activatestack || DistanceSquared(bs->origin, goal->origin) > Square(300))
+		return qfalse;
+	trap_Trace(&tr, bs->eye, NULL, NULL, goal->origin, bs->entitynum, MASK_SHOT);
+	if (tr.fraction >= 1.0f || tr.entityNum < MAX_CLIENTS || tr.entityNum >= ENTITYNUM_MAX_NORMAL)
+		return qfalse;
+	ent = &g_entities[tr.entityNum];
+	if (Q_stricmp(ent->classname, "func_breakable") || !ent->takedamage)
+		return qfalse;
+	if (ent->s.weapon == WP_DYNAMITE && BotBRLitDynamite(tr.endpos, 400))
+		return qfalse;	// already lit, it only has to go off
+	memset(&activategoal, 0, sizeof(activategoal));
+	if (!BotFuncBreakableGoal(bs, tr.entityNum, &activategoal))
+		return qfalse;	// no dynamite left
+	// any gun breaks the others: Seek_ActivateEntity takes the best (BotSelectActivateWeapon)
+	if (!ent->s.weapon)
+		activategoal.weapon = 0;
+	if (bot_decisionlog.integer)
+		G_LogPrintf("BotBR: %i break %i\n", bs->client, tr.entityNum);
+	activategoal.time = FloatTime() + 10;
+	return BotGoForActivateGoal(bs, &activategoal);
+}
+
+// The last bit to a bag or an escape where the AAS ends short of it (a bag in a safe, an escape off
+// a ledge): botlib, in the goal's area, walks straight at its origin, but not out of the AAS, so
+// bots stood in front of the open safe. Within 200 units, with nothing in the line, the bot walks
+// straight there itself (BotMoveInDir: as far as a player's box gets).
+int BotMoveInDir(bot_moveresult_t *moveresult, bot_state_t *bs, vec3_t direction, int distance, int movetype, int tfl);
+
+static qboolean BotBRFinalApproach(bot_state_t *bs, bot_goal_t *goal) {
+	bot_moveresult_t moveresult;
+	trace_t tr;
+	vec3_t dir;
+
+	VectorSubtract(goal->origin, bs->origin, dir);
+	if (VectorLengthSquared(dir) > Square(200) || fabs(dir[2]) > 64 || bs->areanum == goal->areanum &&
+		BotPointAreaNum(goal->origin) == goal->areanum)
+		return qfalse;	// botlib gets there
+	trap_Trace(&tr, bs->eye, NULL, NULL, goal->origin, bs->entitynum, MASK_SHOT);
+	if (tr.fraction < 1.0f)
+		return qfalse;
+	vectoangles(dir, bs->ideal_viewangles);
+	bs->ideal_viewangles[PITCH] = 0;
+	return BotMoveInDir(&moveresult, bs, dir, (int)VectorLength(dir), MOVE_WALK, bs->tfl);
+}
+
+// bot_decisionlog, once a map: where bots go for each bag and escape ("BotBRMap: ..."), for maps
+// whose bags or escapes bots don't get to
+static void BotBRLogMap(void) {
+	static int logged = -1;
+	gentity_t *bags[16];
+	vec3_t point, p;
+	int i, n, area, areas[64], na, k, reachable;
+
+	if (logged == level.startTime)
+		return;
+	logged = level.startTime;
+	n = BotBRBags(bags, 16);
+	for (i = 0; i < n; i++) {
+		area = BotBRTarget(bags[i]->s.number, bags[i]->r.currentOrigin, 256, point);
+		G_LogPrintf("BotBRMap: bag %i at %s area %i at %s, %.0f away\n", bags[i]->s.number,
+			vtos(bags[i]->r.currentOrigin), area, vtos(point), Distance(point, bags[i]->r.currentOrigin));
+	}
+	for (i = MAX_CLIENTS; i < level.num_entities; i++) {
+		gentity_t *ent = &g_entities[i];
+		vec3_t mins, maxs;
+		if (!ent->inuse || ent->s.eType != ET_ESCAPE)
+			continue;
+		VectorSet(mins, -15, -15, -32);
+		VectorSet(maxs, 15, 15, 24);
+		VectorAdd(ent->r.absmin, mins, mins);
+		VectorAdd(ent->r.absmax, maxs, maxs);
+		na = bx.aas.AAS_BBoxAreas(mins, maxs, areas, 64);
+		for (k = reachable = 0; k < na; k++)
+			reachable += bx.aas.AAS_AreaReachability(areas[k]) ? 1 : 0;
+		VectorAdd(ent->r.absmin, ent->r.absmax, p);
+		VectorScale(p, 0.5f, p);
+		area = reachable ? 0 : BotBRTarget(i, p, 512, point);
+		G_LogPrintf("BotBRMap: escape %i %s-%s: %i areas, %i reachable%s\n", i, vtos(ent->r.absmin),
+			vtos(ent->r.absmax), na, reachable, reachable ? "" : va(", else area %i at %s", area, vtos(point)));
+	}
+}
+
+int BotBankRobberyGoal(bot_state_t *bs, int retreat, bot_goal_t *goal) {
+	gentity_t *bags[16], *dynamite;
+	int kind = BRGOAL_NONE, n;
+	vec3_t dir;
+
+	if (gametype != GT_BR || bs->cur_ps.pm_type != PM_NORMAL) {
+		bs->brgoal = BRGOAL_NONE;
+		return qfalse;
+	}
+	dynamite = BotBRLitDynamite(bs->origin, 320);
+	if (dynamite && BotFleeGoal(bs, dynamite->r.currentOrigin, goal)) {
+		kind = BRGOAL_FLEE;
+	} else if (bs->cur_ps.persistant[PERS_ROBBER]) {
+		if (bs->cur_ps.powerups[PW_GOLD]) {
+			if (BotBRNearest(bs, qtrue, goal))
+				kind = BRGOAL_ESCAPE;
+		} else if (!retreat && BotBRNearest(bs, qfalse, goal)) {
+			kind = BRGOAL_BAG;
+		}
+	} else if (!retreat) {
+		if (BotBRBagTaken()) {
+			if (BotBRNearest(bs, qtrue, goal))
+				kind = BRGOAL_GUARDESCAPE;
+		} else {
+			// a lawman's bag by his client number, the nearest if he cannot get to it
+			n = BotBRBags(bags, 16);
+			if ((n && BotBRBagGoal(bs, bags[bs->client % n], goal)) || BotBRNearest(bs, qfalse, goal))
+				kind = BRGOAL_GUARDBAG;
+		}
+	}
+
+	if (bot_decisionlog.integer) {
+		BotBRLogMap();
+		// the goal at each change, and every 5 s how far it is
+		if (kind != bs->brgoal || (kind && FloatTime() > bs->brlog_time)) {
+			// and what stands in the line to it: "open", "world" or an entity
+			const char *line = "";
+			if (kind) {
+				trace_t tr;
+				trap_Trace(&tr, bs->eye, NULL, NULL, goal->origin, bs->entitynum, MASK_SHOT);
+				line = va(" %.0f %s area %i/%i at %s", Distance(bs->origin, goal->origin),
+					tr.fraction >= 1.0f ? "open" : tr.entityNum == ENTITYNUM_WORLD ? "world" :
+					va("%s %i", g_entities[tr.entityNum].classname, tr.entityNum),
+					bs->areanum, goal->areanum, vtos(bs->origin));
+			}
+			G_LogPrintf("BotBR: %i %s%s\n", bs->client, brGoalNames[kind], line);
+			bs->brlog_time = FloatTime() + 5;
+		}
+	}
+	bs->brgoal = kind;
+	if (kind == BRGOAL_NONE)
+		return qfalse;
+	if (kind == BRGOAL_BAG && BotBRBreak(bs, goal))
+		return -1;
+	// not in a retreat: there "no goal" means no way out (Battle_Retreat)
+	if (!retreat && (kind == BRGOAL_BAG || kind == BRGOAL_ESCAPE) && BotBRFinalApproach(bs, goal))
+		return -1;
+	if (kind == BRGOAL_GUARDBAG || kind == BRGOAL_GUARDESCAPE) {
+		// near the post: stand and look around, as a camping bot does. A lawman can't open a
+		// safe, so he stays out of its way and doesn't walk up to the bag itself.
+		VectorSubtract(goal->origin, bs->origin, dir);
+		if (VectorLengthSquared(dir) < Square(kind == BRGOAL_GUARDBAG ? 400 : 250)) {
+			if (random() < bs->thinktime * 0.8) {
+				vec3_t target;
+				BotRoamGoal(bs, target);
+				VectorSubtract(target, bs->origin, dir);
+				vectoangles(dir, bs->ideal_viewangles);
+				bs->ideal_viewangles[2] *= 0.5;
+			}
+			bx.ai.BotResetAvoidReach(bs->ms);
+			return -1;
+		}
+	}
+	return qtrue;
+}
+
+/*
+==================
 BotRememberLastOrderedTask
 ==================
 */
@@ -598,6 +1039,10 @@ static qboolean BotInThrowingRange(bot_state_t *bs) {
 		bs->cur_ps.stats[STAT_WEAPONS] & (1 << WP_DYNAMITE) && bs->cur_ps.ammo[WP_DYNAMITE] ? WP_DYNAMITE : WP_MOLOTOV;
 
 	if (bs->enemy < 0)
+		return qfalse;
+	// bank robbery: a robber without the bag keeps his dynamite for the safe
+	if (throwable == WP_DYNAMITE && held != WP_DYNAMITE && gametype == GT_BR &&
+		bs->cur_ps.persistant[PERS_ROBBER] && !bs->cur_ps.powerups[PW_GOLD])
 		return qfalse;
 	BotEntityInfo(bs->enemy, &entinfo);
 	if (!entinfo.valid)

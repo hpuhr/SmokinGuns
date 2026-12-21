@@ -904,6 +904,12 @@ int BotGetLongTermGoal(bot_state_t *bs, int tfl, int retreat, bot_goal_t *goal) 
 	aas_entityinfo_t entinfo, botinfo;
 	bot_waypoint_t *wp;
 
+	// bank robbery: the bag, the safe, the escape or the post
+	if (gametype == GT_BR) {
+		const int br = BotBankRobberyGoal(bs, retreat, goal);
+		if (br)
+			return br > 0;
+	}
 	if (bs->ltgtype == LTG_TEAMHELP && !retreat) {
 		//check for bot typing status message
 		if (bs->teammessage_time && bs->teammessage_time < FloatTime()) {
@@ -1668,8 +1674,14 @@ void BotClearPath(bot_state_t *bs, bot_moveresult_t *moveresult) {
 					break;
 				}
 			}
+			bot_goal_t flee;
 			BotAI_GetEntityState(mark, &state);
-			if(bs->flags & BFL_ACTIVATE)
+			// bank robbery: out of the blast by the AAS. The nodes are few, and the nearest one
+			// 1000 units from the dynamite often lay past it, so robbers ran from the safe's
+			// dynamite into it.
+			if (gametype == GT_BR && BotFleeGoal(bs, state.pos.trBase, &flee))
+				VectorCopy(flee.origin, bs->escape_point);
+			else if(bs->flags & BFL_ACTIVATE)
 				BotAI_FindNearestNode(qtrue, bs, state.pos.trBase, bs->escape_point, 1000, bs->avoid_point);
 			else
 				BotAI_FindNearestNode(qtrue, bs, state.pos.trBase, bs->escape_point, 1000, NULL);
@@ -2161,7 +2173,8 @@ int AINode_Seek_LTG(bot_state_t *bs)
 		return qfalse;
 	}
 	//
-	if (BotChat_Random(bs)) {
+	// no stopping to chat with the bag
+	if (!BotBRCarryingMoneyBag(bs) && BotChat_Random(bs)) {
 		bs->stand_time = FloatTime() + BotChatTime(bs);
 		AIEnter_Stand(bs, "seek ltg: random chat");
 		return qfalse;
@@ -2206,7 +2219,8 @@ int AINode_Seek_LTG(bot_state_t *bs)
 	Com_Printf("goal: %d. nearbygoal.\n", goal.number);
 #endif
 	//check for nearby goals periodicly
-	if (bs->check_time < FloatTime() && !override) {
+	// the bag's carrier doesn't stop for items
+	if (bs->check_time < FloatTime() && !override && !BotBRCarryingMoneyBag(bs)) {
 		bs->check_time = FloatTime() + 0.5;
 		//check if the bot wants to camp
 		BotWantsToCamp(bs);
@@ -2448,6 +2462,15 @@ int AINode_Battle_Fight(bot_state_t *bs) {
 			AIEnter_Seek_LTG(bs, "battle fight: enemy out of sight");
 			return qfalse;
 		}
+	}
+	// bank robbery: the bag's carrier fights on the way to the escape (Battle_Retreat goes to the
+	// long term goal, BotBankRobberyGoal's escape, and shoots on the way); he used to stand and
+	// fight it out where he met the lawmen. Only with a way there, or Battle_Retreat sends him
+	// straight back ("no way out").
+	bot_goal_t retreatgoal;
+	if (BotBRCarryingMoneyBag(bs) && BotLongTermGoal(bs, bs->tfl, qtrue, &retreatgoal)) {
+		AIEnter_Battle_Retreat(bs, "battle fight: carrying the bag");
+		return qfalse;
 	}
 	//use holdable items
 	BotBattleUseItems(bs);
@@ -2815,7 +2838,7 @@ int AINode_Battle_Retreat(bot_state_t *bs) {
 		return qfalse;
 	}
 	//check for nearby goals periodicly
-	if (bs->check_time < FloatTime() && !override) {
+	if (bs->check_time < FloatTime() && !override && !BotBRCarryingMoneyBag(bs)) {
 		bs->check_time = FloatTime() + 1;
 		range = 150;
 		//

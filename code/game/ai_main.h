@@ -371,6 +371,8 @@ typedef struct bot_state_s
 	int patrolflags;								//patrol flags
 
 	bot_orient_t orientation;
+	int brgoal;										//bank robbery: what the bot goes for (BotBankRobberyGoal)
+	float brlog_time;								//bank robbery: next bot_decisionlog line about it
 	bot_goal_t	save_goal;
 	vec3_t myorigin;									//origin of the bot
 } bot_state_t;

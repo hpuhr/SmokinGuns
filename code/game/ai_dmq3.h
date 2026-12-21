@@ -86,6 +86,10 @@ void BotTeamGoals(bot_state_t *bs, int retreat);
 float BotAggression(bot_state_t *bs);
 //returns how bad the bot feels
 float BotFeelingBad(bot_state_t *bs);
+//bank robbery: the bot's goal by its role (bag, safe, escape, post); qfalse: no such goal
+int BotBankRobberyGoal(bot_state_t *bs, int retreat, bot_goal_t *goal);
+//a goal out of the blast of a dynamite at from
+qboolean BotFleeGoal(bot_state_t *bs, const vec3_t from, bot_goal_t *goal);
 //returns true if the bot wants to retreat
 int BotWantsToRetreat(bot_state_t *bs);
 //returns true if the bot wants to chase
