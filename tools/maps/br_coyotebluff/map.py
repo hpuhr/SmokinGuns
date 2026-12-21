@@ -23,7 +23,22 @@ spec = importlib.util.spec_from_file_location("map_dm_coyotebluff_recipe", Path(
 recipe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(recipe)
 recipe.NAME = "br_coyotebluff"
-recipe.COUNTS = {"rock": 2357, "boulders": 262, "volumes": 388, "wheels": 3, "lost_tris": 12000}
+recipe.COUNTS = {"rock": 2357, "boulders": 262, "volumes": 388, "wheels": 3, "lost_tris": 12000,
+                 "flames": 39, "patches": 129}
+
+# the mine's lights and torches (dm_coyotebluff/map.py's LIGHTS, TORCH) with br's own strengths, by the mean
+# lightmap light of each part of the mine against 1.1's at the same spots
+# (/home/sk/tmp/sgmaps/coyote_fix/regions.py): dm's left br's mine under the camp and its west end at 0.9-0.94;
+# br's 1.1 torches were brighter than dm's
+BR_LIGHTS = {("0.8 1 0.3", 24): 26, ("1 0.54 0.68", 33): 35}
+recipe.LIGHTS = {(c, BR_LIGHTS.get((c, s), s)): p for (c, s), p in recipe.LIGHTS.items()}
+assert len(recipe.LIGHTS) == 8
+# br's 12 torches in the cave north-east (lit only by them): 26 left it at 0.85 of 1.1, 30 at 1.12
+recipe.TORCH = dict(recipe.TORCH, light=30)
+# three torches of br's own lit the walls round them at about twice the other torches' light in 1.1 (red
+# within 32-64 units 43-46, the torch light 15-25): a point light of 8 brings that to 0.5-0.8 of 1.1's, within
+# 32 units 1.0-1.45 (20 overlit the wall next to the flame 2.2-2.4x)
+recipe.FLAME_POINTS = {**recipe.FLAME_POINTS, (960, 429, 1191): 8, (512, 283, 1215): 8, (1384, 541, 1039): 8}
 
 models, edit, package = recipe.models, recipe.edit, recipe.package
 TEX_ALIASES = recipe.TEX_ALIASES

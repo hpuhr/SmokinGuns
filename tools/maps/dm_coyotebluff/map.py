@@ -33,7 +33,8 @@ HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/s
 OLD_MESSAGE = "Coyote Bluff - by ReD NeCKersoN"
 MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
 # the counts edit() expects (br_coyotebluff/map.py has its own)
-COUNTS = {"rock": 2213, "boulders": 274, "volumes": 388, "wheels": 3, "lost_tris": 12000}
+COUNTS = {"rock": 2213, "boulders": 274, "volumes": 388, "wheels": 3, "lost_tris": 12000, "flames": 13,
+          "patches": 101}
 
 BLUFF = "sg_stone/stone_mc1"
 BOULDER = "sg_stone/stone_mc2"
@@ -88,8 +89,8 @@ SKY_COMPILE = """textures/sg_sky/dasky1
 """
 
 # 1.1's baked models. The pine branches are vertex-lit (black on a misc_model) with a darker copy as their
-# back side: one lightmapped two-sided copy instead. (The torches' and the camp fire's flames, sg_sfx/sgfire,
-# light by their shader's q3map_surfacelight, on the models too, as in 1.1.)
+# back side: one lightmapped two-sided copy instead. (The torches' and the camp fires' flames, sg_sfx/sgfire,
+# come back as models, but today's q3map2 takes no surface light from a misc_model: TORCH below.)
 PINE = "sg_plant/sgmaps_cb_pinebranch"
 LOST = {
     "full_names": True,
@@ -107,24 +108,44 @@ LOST = {
 # of each group is set so that the surfaces around them come out about as bright as in 1.1 (mean lightmap
 # colour in a box around each group, and pictures at the same cameras).
 LIGHTS = {
-    # the mine under the camp: teal
-    ("0.18 0.77 1", 36): [(784, 896, 1136), (288, 864, 1104), (576, 896, 1104), (1008, 960, 1152),
+    # the mine under the camp: teal; the 3rd row's first at 1.1's light (its grid cells round it point at it)
+    ("0.18 0.77 1", 34): [(784, 896, 1136), (288, 864, 1104), (576, 896, 1104), (1008, 960, 1152),
                           (1264, 832, 1040), (752, 976, 1088), (896, 912, 1120), (384, 1104, 1152),
-                          (576, 1296, 1088), (704, 1168, 1120), (272, 736, 1088), (1232, 1152, 1072),
+                          (567, 1246, 1099), (704, 1168, 1120), (272, 736, 1088), (1232, 1152, 1072),
                           (300, 1340, 1140)],
-    # the mine's west end, where the tunnel from the camp comes in: yellow-green; and the pool beside it
+    # and the passage north of the camp's torches (c6), black in the relight: at 1.1's light, whose grid cells
+    # have about two thirds of the light of those round the camp's
+    ("0.18 0.77 1", 24): [(545, 1455, 1100)],
+    # the mine's west end, where the tunnel from the camp comes in: yellow-green (br_coyotebluff: 26); and the
+    # pool beside it
     ("0.8 1 0.3", 24): [(96, 500, 1060), (192, 576, 1060)],
     ("0.68 1 0.6", 13): [(280, 1460, 1050)],
-    # the tunnel under the south bluff: yellow
-    ("1 0.81 0.33", 31): [(768, -384, 1168), (928, -416, 1120), (1024, -208, 1088), (1136, -368, 1072),
+    # the tunnel under the south bluff: yellow; the third at 1.1's light
+    ("1 0.81 0.33", 33): [(768, -384, 1168), (928, -416, 1120), (1025, -303, 1083), (1136, -368, 1072),
                            (1264, -304, 1056), (1408, -128, 1000), (1536, 80, 1008)],
-    # the shaft in the east, down to the pit: pink
+    # the shaft in the east, down to the pit: pink (br_coyotebluff: 35); the last two light the pit's floor
+    # (z 750-850), which 1.1 lit at 9-15 and the relight left black (1.1's grid cells round them point at them)
     ("1 0.54 0.68", 33): [(1744, 1456, 1296), (1472, 1344, 1136), (1344, 1376, 1296), (1616, 1344, 1280),
-                           (1408, 1616, 816), (1552, 1728, 1280), (1552, 1616, 576), (1200, 1472, 832)],
-    # the mine in the west and the cellar under the camp: orange
-    ("1 0.72 0.2", 38): [(-768, 1520, 1312), (-272, 1760, 1470)],
+                           (1408, 1616, 816), (1552, 1728, 1280), (1552, 1616, 576), (1200, 1472, 832),
+                           (1458, 1348, 860), (1580, 1515, 820)],
+    # the mine in the west and the cellar under the camp: orange; the second lights the middle of the west mine,
+    # dark in the relight (1.1's grid cells round it point at it)
+    ("1 0.72 0.2", 38): [(-768, 1520, 1312), (-390, 1695, 1340), (-272, 1760, 1470)],
     ("1 0.72 0.2", 41): [(1048, 1328, 1336)],
 }
+# 1.1's flames (sg_sfx/sgfire on its baked torches and camp fires: 13 in dm, 39 in br, with br's cave) lit by
+# their shader's surface light; the models that bring them back don't emit today (README), so the mine and
+# br's cave rendered at about 0.7 of 1.1 (br's cave 0.34). A light at each flame, linear like LIGHTS: 1.1's
+# torch light is flat round the torches and reaches 200-300 units (point lights matched near a torch left the
+# rooms dark), at 1.1's torch colour (its luxels round the torches); flames larger than a torch's (camp fires)
+# get at most twice its light. dm's 1.1 torches lit their walls at about half of br's (luxels within 160 units:
+# 8-9 against 17-24), so dm's are weaker (br_coyotebluff: 30)
+TORCH = {"light": 24, "fade": 0.14, "_color": "1 0.75 0.25", "spawnflags": "1"}
+TORCH_AREA = 362  # a torch's two crossed flame quads, both sides
+# and a point light in the flames whose near light the linear one leaves short: the camp fire on top lit the
+# ground within 32 units of its flames at 103 (red, 1.1), the torch light 64; 20 here gives 100
+# (/home/sk/tmp/sgmaps/lights_audit/ringred.py)
+FLAME_POINTS = {(1768, 1128, 1487): 20}
 
 # joekari's painted wheel (12 spokes) as in dm_fort; layout measured on wood_wheel1_trans
 WHEELS = {
@@ -427,6 +448,46 @@ def bsp_shaders(bsp):
     return [d[o + i * 72:o + i * 72 + 64].split(b"\0")[0].decode() for i in range(n // 72)]
 
 
+def unshadowed_patches(text):
+    """the worldspawn's patches (barrels, carts, rails, beams) moved into a func_group that casts no shadow (q3map2
+    merges it into the world), as br_santacruz's: 1.1 was lit without -patchshadows, build.py lights with it, and
+    the barrels came out black on the sides away from a light (their lightmaps 0-8 where 1.1's are 15-47, by the
+    torch in the south tunnel) and shaded the walls behind them"""
+    import re
+    end = text.rindex("}", 0, text.index("// entity 1"))
+    pat = re.compile(r"[ \t]*(?://[^\n]*\n[ \t]*)?\{\s*patchDef2\s*\{[^{}]*\}\s*\}\n?")
+    found = list(pat.finditer(text, 0, end))
+    assert len(found) == COUNTS["patches"], len(found)
+    group = "".join(m.group(0) for m in found)
+    for m in reversed(found):
+        text = text[:m.start()] + text[m.end():]
+    return text + '{\n"classname" "func_group"\n"_castshadows" "0"\n' + group + "}\n"
+
+
+def flames(bsp, shader="textures/sg_sfx/sgfire"):
+    """centres and areas of the flame surfaces in 1.1's BSP (those within 16 units of each other merged)"""
+    import struct
+    d = Path(bsp).read_bytes()
+    L = [struct.unpack_from("<ii", d, 8 + 8 * i) for i in range(17)]
+    names = [d[L[1][0] + i * 72:L[1][0] + i * 72 + 64].split(b"\0")[0].decode() for i in range(L[1][1] // 72)]
+    V = np.frombuffer(d, np.float32, L[10][1] // 4, L[10][0]).reshape(-1, 11)[:, :3]
+    I = np.frombuffer(d, np.int32, L[11][1] // 4, L[11][0])
+    out = []
+    for k in range(L[13][1] // 104):
+        si, _, _, fv, nv, fi, ni, _ = struct.unpack_from("<8i", d, L[13][0] + k * 104)
+        if names[si] != shader or not ni:
+            continue
+        t = V[I[fi:fi + ni].reshape(-1, 3) + fv]
+        area = 0.5 * np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).sum()
+        c = V[fv:fv + nv].mean(0)
+        near = [o for o in out if np.linalg.norm(o[0] - c) < 16]
+        if near:
+            near[0][1] += area
+        else:
+            out.append([c, area])
+    return out
+
+
 def clusters(bsp, P):
     """1.1's vis cluster of each point (-1: solid or outside the map, where q3map2 drew no face)"""
     import struct
@@ -593,11 +654,19 @@ def edit(text, work):
         for x, y, z in points:
             ents.append({"classname": "light", "origin": f"{x} {y} {z}", "light": str(strength), "_color": colour,
                          "spawnflags": "1", "fade": "0.12"})
+    fl = flames(work / f"orig/{NAME}.bsp")
+    assert len(fl) == COUNTS["flames"], len(fl)
+    for c, area in fl:
+        e = dict({"classname": "light", "origin": "%.0f %.0f %.0f" % tuple(c)}, **TORCH)
+        e["light"] = f"{TORCH['light'] * min(area / TORCH_AREA, 2):g}"
+        ents.append(e)
+    for p, s in FLAME_POINTS.items():
+        ents.append({"classname": "light", "origin": "%d %d %d" % p, "light": str(s), "_color": TORCH["_color"]})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     # (after buildings.py, which takes 1.1's glass shader as see-through)
     text = text.replace(f" {WATER} ", f" {NEW_WATER} ")
-    return glass.swap(text, NAME)
+    return unshadowed_patches(glass.swap(text, NAME))
 
 
 def package(work, out):
