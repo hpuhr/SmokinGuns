@@ -375,6 +375,10 @@ typedef struct bot_state_s
 	float brlog_time;								//bank robbery: next bot_decisionlog line about it
 	vec3_t brstuck_origin;							//bank robbery: where the bot was brstuck_time
 	float brstuck_time;								//bank robbery: since when it hasn't got 32 units away (BotBRStuck)
+	float onhead_time;								//since when the bot stands on another player's head
+	float teamblock_start, teamblock_last;			//since when / last time a teammate blocks the bot (BotAIBlocked)
+	float giveway_time;								//till when the bot gives way to that teammate
+	vec3_t giveway_dir;								//the way it gives way: away from the teammate
 	bot_goal_t	save_goal;
 	vec3_t myorigin;									//origin of the bot
 } bot_state_t;

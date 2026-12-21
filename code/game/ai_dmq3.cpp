@@ -415,7 +415,9 @@ static qboolean BotBRBagGoal(bot_state_t *bs, gentity_t *bag, bot_goal_t *goal) 
 
 // A goal at an escape: the reachable area in it the bot gets to first. A player touches the
 // trigger with his box, so the areas of the trigger grown by the player's box count; some are thin
-// plates on the floor, or long thin walls. One with no area in it: the nearest one by it.
+// plates on the floor, or long thin walls. One with no area in it: the nearest one by it. The
+// goal's box is the trigger's: botlib grows it by the player's box itself (BotTouchingGoal), and
+// with the grown one the bot stopped up to 15 units short of the trigger (br_comanchecanyon).
 static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goal) {
 	int areas[64], n, i, t, best = -1;
 	vec3_t mins, maxs, p;
@@ -436,8 +438,8 @@ static qboolean BotBREscapeGoal(bot_state_t *bs, gentity_t *ent, bot_goal_t *goa
 		g.origin[2] = BotBRClamp(mins[2], maxs[2], info.center[2]);
 		g.areanum = areas[i];
 		g.entitynum = ent->s.number;
-		VectorSubtract(mins, g.origin, g.mins);
-		VectorSubtract(maxs, g.origin, g.maxs);
+		VectorSubtract(ent->r.absmin, g.origin, g.mins);
+		VectorSubtract(ent->r.absmax, g.origin, g.maxs);
 		t = BotBRTravelTime(bs, &g);
 		if (t >= 0 && (best < 0 || t < best)) {
 			best = t;
@@ -5450,6 +5452,26 @@ void BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult, int activate) {
 		bs->last_blocked_time = FloatTime();
 	}
 
+	// Two of one team pressing into each other where only one fits (br_cobber's door by the
+	// ladder: two robbers for minutes, each blocked by the other): after a second the one with
+	// the higher client number gives way, walking away from the other for a second
+	// (BotDeathmatchAI).
+	if (moveresult->blocked && BotSameTeam(bs, moveresult->blockentity) && bs->client > moveresult->blockentity) {
+		if (bs->teamblock_last < FloatTime() - 0.5)
+			bs->teamblock_start = FloatTime();
+		bs->teamblock_last = FloatTime();
+		if (FloatTime() > bs->teamblock_start + 1) {
+			VectorSubtract(bs->origin, g_entities[moveresult->blockentity].r.currentOrigin, bs->giveway_dir);
+			bs->giveway_dir[2] = 0;
+			if (VectorNormalize(bs->giveway_dir) < 1) {
+				const float yaw = random() * 2 * M_PI;
+				VectorSet(bs->giveway_dir, cos(yaw), sin(yaw), 0);
+			}
+			bs->giveway_time = FloatTime() + 1;
+			bs->teamblock_start = bs->giveway_time;
+		}
+	}
+
 	// climbing ladders (and possibly walls)
 //	if bot is climbing
 //     if there's a reachable ledge
@@ -6115,6 +6137,31 @@ void BotDeathmatchAI(bot_state_t *bs, float thinktime) {
 		ClientName(bs->client, name, sizeof(name));
 		BotAI_Print(PRT_ERROR, "%s at %1.1f switched more than %d AI nodes\n", name, FloatTime(), MAX_NODESWITCHES);
 	}
+	// A bot that has stood on another player's head for a second steps off, away from the
+	// other's middle. On a ladder the one below can't climb on; and in the air above, a head is
+	// in an area without reachabilities, so the bot had no route and stood there for good
+	// (br_cobber: robbers on each other's heads on the ladder for minutes).
+	if (bs->cur_ps.pm_type == PM_NORMAL && bs->cur_ps.groundEntityNum >= 0 && bs->cur_ps.groundEntityNum < MAX_CLIENTS) {
+		if (!bs->onhead_time) {
+			bs->onhead_time = FloatTime();
+		} else if (FloatTime() > bs->onhead_time + 1) {
+			vec3_t dir;
+			VectorSubtract(bs->origin, g_entities[bs->cur_ps.groundEntityNum].r.currentOrigin, dir);
+			dir[2] = 0;
+			if (VectorNormalize(dir) < 1) {
+				const float yaw = random() * 2 * M_PI;
+				VectorSet(dir, cos(yaw), sin(yaw), 0);
+			}
+			// not BotMoveInDirection: botlib's ground is the bot file's, and in there the bot
+			// is in the air, which it lets fall without a move
+			bx.ea.EA_Move(bs->client, dir, 400);
+		}
+	} else {
+		bs->onhead_time = 0;
+	}
+	// giving way to a teammate (BotAIBlocked)
+	if (bs->cur_ps.pm_type == PM_NORMAL && FloatTime() < bs->giveway_time)
+		bx.ea.EA_Move(bs->client, bs->giveway_dir, 400);
 	BotLogDecisions(bs);
 	//
 	bs->lastframe_health = bs->inventory[INVENTORY_HEALTH];

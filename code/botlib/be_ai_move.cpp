@@ -3160,6 +3160,18 @@ void BotMoveToGoal(bot_moveresult_t *result, int movestate, bot_goal_t *goal, in
 		//reachability area the bot is in
 		//ms->areanum = BotReachabilityArea(ms->origin, ((lastreach.traveltype & TRAVELTYPE_MASK) != TRAVEL_ELEVATOR));
 		ms->areanum = BotFuzzyPointReachabilityArea(ms->origin);
+		// A bot climbing a ladder is pressed into the ladder's solid, so in no area, and the
+		// fuzzy search looks 12 units up first: it found the area at the top while the bot was
+		// still 12 units below it (br_cobber), the climb counted as done, the bot walked on, slid
+		// down onto the next climber and the two stood on each other's heads for minutes. Below
+		// the floor of the area an upward ladder leads to, the bot is still climbing.
+		if ((lastreach.traveltype & TRAVELTYPE_MASK) == TRAVEL_LADDER && lastreach.end[2] > lastreach.start[2]
+			&& ms->areanum == lastreach.areanum && ms->lastareanum && ms->lastareanum != ms->areanum)
+		{
+			aas_areainfo_t info;
+			if (AAS_AreaInfo(ms->areanum, &info) && ms->origin[2] < info.mins[2])
+				ms->areanum = ms->lastareanum;
+		} //end if
 		//
 		if ( !ms->areanum )
 		{
