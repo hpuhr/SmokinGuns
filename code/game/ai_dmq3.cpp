@@ -693,7 +693,7 @@ int BotBankRobberyGoal(bot_state_t *bs, int retreat, bot_goal_t *goal) {
 		// the goal at each change, and every 5 s how far it is
 		if (kind != bs->brgoal || (kind && FloatTime() > bs->brlog_time)) {
 			// and what stands in the line to it: "open", "world" or an entity
-			const char *line = "";
+			const char *line = va(" in area %i at %s", bs->areanum, vtos(bs->origin));
 			if (kind) {
 				trace_t tr;
 				trap_Trace(&tr, bs->eye, NULL, NULL, goal->origin, bs->entitynum, MASK_SHOT);
@@ -820,11 +820,19 @@ void BotTeamGoals(bot_state_t *bs, int retreat) {
 /*
 ==================
 BotPointAreaNum
+
+The area of a point, or of the point 10 units up. A bot pressed to a wall can stand in a seam
+between areas (br_cobber: a strip 4 units wide by a wall, mbspc's area ends a unit short): then
+the nearest area with reachabilities that a player's box there touches, as botlib's movement
+finds one (BotFuzzyPointReachabilityArea). Without, the bot had no area, so no route to any goal,
+and stood there for good.
 ==================
 */
 int BotPointAreaNum(vec3_t origin) {
-	int areanum, numareas, areas[10];
-	vec3_t end;
+	int areanum, numareas, areas[16], i;
+	vec3_t end, mins, maxs, center;
+	float d, bestdist = 0;
+	aas_areainfo_t info;
 
 	areanum = bx.aas.AAS_PointAreaNum(origin);
 	if (areanum) return areanum;
@@ -832,7 +840,25 @@ int BotPointAreaNum(vec3_t origin) {
 	end[2] += 10;
 	numareas = bx.aas.AAS_TraceAreas(origin, end, areas, NULL, 10);
 	if (numareas > 0) return areas[0];
-	return 0;
+	VectorSet(mins, -16, -16, -24);
+	VectorSet(maxs, 16, 16, 32);
+	VectorAdd(origin, mins, mins);
+	VectorAdd(origin, maxs, maxs);
+	numareas = bx.aas.AAS_BBoxAreas(mins, maxs, areas, 16);
+	for (i = 0; i < numareas; i++) {
+		if (!bx.aas.AAS_AreaReachability(areas[i]) || !bx.aas.AAS_AreaInfo(areas[i], &info))
+			continue;
+		// the nearest point of the area's box
+		center[0] = origin[0] < info.mins[0] ? info.mins[0] : origin[0] > info.maxs[0] ? info.maxs[0] : origin[0];
+		center[1] = origin[1] < info.mins[1] ? info.mins[1] : origin[1] > info.maxs[1] ? info.maxs[1] : origin[1];
+		center[2] = origin[2] < info.mins[2] ? info.mins[2] : origin[2] > info.maxs[2] ? info.maxs[2] : origin[2];
+		d = DistanceSquared(center, origin);
+		if (!areanum || d < bestdist) {
+			areanum = areas[i];
+			bestdist = d;
+		}
+	}
+	return areanum;
 }
 
 /*
