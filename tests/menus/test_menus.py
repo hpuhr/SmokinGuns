@@ -1256,6 +1256,19 @@ def test_buy_menu_closes_when_the_player_dies(client):
 	client.wait_menu("ingame")
 
 
+def test_display_mode_keeps_the_resolution_over_borderless(client):
+	# Borderless Window shows the desktop's size; the resolution chosen before comes back with
+	# the next mode. It was lost: Fullscreen at 1280x720, over Borderless to Window, made a
+	# window as large as the desktop (seen on a real 1920x1200 screen).
+	open_system_tab(client, "ctr_display")
+	steps = []
+	for _ in range(3):
+		client.click("settings_system.menu", "cvar:ui_windowMode")
+		steps.append((cvar(client, "ui_windowMode"), cvar(client, "ui_resolution")))
+	expect(steps == [("0", "1024x768"), ("1", "desktop"), ("2", "1024x768")],
+		f"display mode and resolution at each click: {steps}")
+
+
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
 
 

@@ -3438,9 +3438,19 @@ static void UI_Update(const char *name) {
 			}
 		}
 	} else if (Q_stricmp(name, "ui_windowMode") == 0) {
-		// a borderless window covers the desktop
+		// A borderless window covers the desktop. The resolution chosen before comes back with
+		// the next mode, as the item steps from Fullscreen over Borderless Window to Window.
+		static std::string chosen;
+		char resolution[64];
+		trap_Cvar_VariableStringBuffer("ui_resolution", resolution, sizeof(resolution));
 		if (val == 1) {
+			if (Q_stricmp(resolution, "desktop")) {
+				chosen = resolution;
+			}
 			trap_Cvar_Set("ui_resolution", "desktop");
+		} else if (!chosen.empty()) {
+			trap_Cvar_Set("ui_resolution", chosen.c_str());
+			chosen.clear();
 		}
 	} else if (Q_stricmp(name, "ui_mousePitch") == 0) {
 		if (val == 0) {
