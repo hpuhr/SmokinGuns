@@ -1132,8 +1132,8 @@ void BotUpdateInventory(bot_state_t *bs) {
 	//powerups
 	bs->inventory[INVENTORY_HEALTH] = bs->cur_ps.stats[STAT_HEALTH];
 	bs->inventory[INVENTORY_BELT] = bs->cur_ps.powerups[PW_BELT];
-	bs->inventory[INVENTORY_MONEY] = bs->cur_ps.stats[PW_GOLD];
-	bs->inventory[INVENTORY_SCOPE] = bs->cur_ps.stats[PW_SCOPE];
+	bs->inventory[INVENTORY_MONEY] = bs->cur_ps.powerups[PW_GOLD];
+	bs->inventory[INVENTORY_SCOPE] = bs->cur_ps.powerups[PW_SCOPE];
 	BotCheckItemPickup(bs, oldinventory);
 }
 
