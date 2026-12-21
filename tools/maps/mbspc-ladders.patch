@@ -12,9 +12,12 @@ A ladder area also gets a link sideways onto ground beside it in the same wall, 
 edge (Quake 3 linked ladder faces across level edges only): br_train's ladder goes up through a hole
 in a floor, and the only way off it was up into the space over the floor, where the ceiling left no
 room, and bots hung there.
+Ladder links to or from an area where only a crouching player fits are left out: bots don't crouch
+on ladders, and those links (br_train: up under the ceiling over the floor, and onto the top of the
+4 units thick ladder plank) ended where they couldn't get.
 
 diff --git a/tools/mbspc/botlib/be_aas_reach.c b/tools/mbspc/botlib/be_aas_reach.c
-index 95d0814..f1e0ed3 100644
+index 95d0814..0f60177 100644
 --- a/tools/mbspc/botlib/be_aas_reach.c
 +++ b/tools/mbspc/botlib/be_aas_reach.c
 @@ -2380,6 +2380,42 @@ int AAS_Reachability_Jump(int area1num, int area2num)
@@ -69,7 +72,19 @@ index 95d0814..f1e0ed3 100644
  	aas_area_t *area1, *area2;
  	aas_face_t *face1, *face2, *ladderface1 = NULL, *ladderface2 = NULL;
  	aas_plane_t *plane1, *plane2;
-@@ -2425,7 +2461,7 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
+@@ -2397,6 +2433,11 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
+ 	aas_trace_t trace;
+ 
+ 	if (!AAS_AreaLadder(area1num) || !AAS_AreaLadder(area2num)) return false;
++	//Smokin' Guns: no ladder links to or from where only a crouching player fits: bots don't crouch
++	//on ladders, and the links ended where they couldn't get (br_train: a ladder under a ceiling,
++	//up into the space left over the floor, and onto the top of the ladder's 4 units thick plank),
++	//where they hung for minutes
++	if (AAS_AreaCrouch(area1num) || AAS_AreaCrouch(area2num)) return false;
+ 	//
+ 	phys_jumpvel = aassettings.phys_jumpvel;
+ 	//maximum height a player can jump with the given initial z velocity
+@@ -2425,7 +2466,7 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
  				for (l = 0; l < face2->numedges; l++)
  				{
  					edge2num = aasworld.edgeindex[face2->firstedge + l];
@@ -78,7 +93,7 @@ index 95d0814..f1e0ed3 100644
  					{
  						//get the face with the largest area
  						face1area = AAS_FaceArea(face1);
-@@ -2439,6 +2475,17 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
+@@ -2439,6 +2480,17 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
  							ladderface1num = face1num;
  							ladderface2num = face2num;
  							sharededgenum = edge1num;
@@ -96,7 +111,7 @@ index 95d0814..f1e0ed3 100644
  						} //end if
  						break;
  					} //end if
-@@ -2452,10 +2499,9 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
+@@ -2452,10 +2504,9 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
  	{
  		//get the middle of the shared edge
  		sharededge = &aasworld.edges[abs(sharededgenum)];
@@ -110,7 +125,7 @@ index 95d0814..f1e0ed3 100644
  		VectorAdd(v1, v2, area1point);
  		VectorScale(area1point, 0.5, area1point);
  		VectorCopy(area1point, area2point);
-@@ -2516,6 +2562,43 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
+@@ -2516,6 +2567,43 @@ int AAS_Reachability_Ladder(int area1num, int area2num)
  			//
  			return true;
  		} //end if
