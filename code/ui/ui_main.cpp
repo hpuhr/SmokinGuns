@@ -201,6 +201,7 @@ vmCvar_t  ui_farclip;
 vmCvar_t  ui_glCustom;
 vmCvar_t  ui_windowMode;
 vmCvar_t  ui_resolution;
+vmCvar_t  ui_displayRevert;
 
 qboolean _UI_IsFullscreen( void );
 void Send_KeyBindings(void);
@@ -869,6 +870,8 @@ static void UI_ConnectTimeout( const cgClientState_t &cs, int realtime ) {
 	}
 }
 
+static void UI_DisplayRevertFrame(int realtime);
+
 void _UI_Refresh( int realtime, cgClientState_t cstate )
 {
 	VMCvar_WriteArchive(SETTINGS_FILE);
@@ -916,6 +919,8 @@ void _UI_Refresh( int realtime, cgClientState_t cstate )
 	UI_UpdateCvars();
 	void CG_UpdateCvars();
 	CG_UpdateCvars();
+
+	UI_DisplayRevertFrame( realtime );
 
 	if (Menu_Count() > 0) {
 		// paint all the menus
@@ -3513,10 +3518,45 @@ static void UI_InitDisplay(void) {
 	}
 }
 
+/*
+A new display mode can leave the screen black or out of range. After Apply and the restart of
+the video, a popup asks to keep the new settings, and without an answer they go back to the old
+ones after 15 seconds (UI_DisplayRevertFrame). ui_displayRevert holds the old ones until then:
+"<r_fullscreen> <r_noBorder> <r_mode> <width> <height> <r_displayIndex>". It is archived, so
+that a game killed with a black screen starts with the old settings again. ui_displayApplied,
+not archived, tells a restart of the video in this run from a new start of the game.
+*/
+static int ui_runningDisplay = -1;
+
+static std::string UI_DisplaySettings(void) {
+	return va("%d %d %d %d %d %d", (int)trap_Cvar_VariableValue("r_fullscreen"),
+		(int)trap_Cvar_VariableValue("r_noBorder"), (int)trap_Cvar_VariableValue("r_mode"),
+		(int)trap_Cvar_VariableValue("r_customwidth"), (int)trap_Cvar_VariableValue("r_customheight"),
+		(int)trap_Cvar_VariableValue("r_displayIndex"));
+}
+
+// The settings without the size of a desktop-sized mode (r_mode -2), which does not use it
+static std::string UI_DisplayCompared(const std::string &settings) {
+	int fullscreen, noBorder, mode, width, height, display;
+	sscanf(settings.c_str(), "%d %d %d %d %d %d", &fullscreen, &noBorder, &mode, &width, &height, &display);
+	if (mode == -2) {
+		width = height = 0;
+	}
+	return va("%d %d %d %d %d %d", fullscreen, noBorder, mode, width, height, display);
+}
+
 static void UI_ApplyDisplay(void) {
 	char resolution[64];
 	int windowMode = (int)trap_Cvar_VariableValue("ui_windowMode");
 	int width, height;
+	// the Screen item sets r_displayIndex at once: the old one is the one at the start of the menus
+	int display = (int)trap_Cvar_VariableValue("r_displayIndex");
+	if (ui_runningDisplay >= 0) {
+		trap_Cvar_Set("r_displayIndex", va("%d", ui_runningDisplay));
+	}
+	std::string old = UI_DisplaySettings();
+	trap_Cvar_Set("r_displayIndex", va("%d", display));
+
 	trap_Cvar_VariableStringBuffer("ui_resolution", resolution, sizeof(resolution));
 	trap_Cvar_Set("r_fullscreen", windowMode == 2 ? "0" : "1");
 	trap_Cvar_Set("r_noBorder", windowMode == 1 ? "1" : "0");
@@ -3526,6 +3566,85 @@ static void UI_ApplyDisplay(void) {
 		trap_Cvar_Set("r_mode", "-1");
 		trap_Cvar_Set("r_customwidth", va("%d", width));
 		trap_Cvar_Set("r_customheight", va("%d", height));
+	}
+
+	if (UI_DisplayCompared(old) != UI_DisplayCompared(UI_DisplaySettings())) {
+		trap_Cvar_Set("ui_displayRevert", old.c_str());
+		trap_Cvar_Set("ui_displayApplied", "1");
+	}
+}
+
+static void UI_KeepDisplay(void) {
+	trap_Cvar_Set("ui_displayRevert", "");
+	trap_Cvar_Set("ui_displayApplied", "");
+	Menus_CloseByName("display_keep_popmenu");
+	if (uiInfo.cstate.connState == connstate_t::CA_ACTIVE) {
+		_UI_SetActiveMenu(UIMENU_NONE);
+	} else {
+		// the restart of the video opened the main menu: without the focus, keys would not reach it
+		Menus_ActivateByName("main");
+	}
+}
+
+static void UI_RevertDisplay(void) {
+	static bool reverted = false;  // once per load: the restart loads the menus again
+	char old[64];
+	int fullscreen, noBorder, mode, width, height, display;
+	trap_Cvar_VariableStringBuffer("ui_displayRevert", old, sizeof(old));
+	trap_Cvar_Set("ui_displayRevert", "");
+	trap_Cvar_Set("ui_displayApplied", "");
+	Menus_CloseByName("display_keep_popmenu");
+	if (reverted || sscanf(old, "%d %d %d %d %d %d", &fullscreen, &noBorder, &mode, &width, &height, &display) != 6) {
+		return;
+	}
+	reverted = true;
+	Log::Notice("display settings not kept: back to %s", old);
+	trap_Cvar_Set("r_fullscreen", va("%d", fullscreen));
+	trap_Cvar_Set("r_noBorder", va("%d", noBorder));
+	trap_Cvar_Set("r_mode", va("%d", mode));
+	trap_Cvar_Set("r_customwidth", va("%d", width));
+	trap_Cvar_Set("r_customheight", va("%d", height));
+	trap_Cvar_Set("r_displayIndex", va("%d", display));
+	trap_Cmd_ExecuteText(EXEC_APPEND, "vid_restart\n");
+}
+
+// Each frame: the popup after an Apply, with its countdown
+static void UI_DisplayRevertFrame(int realtime) {
+	static int deadline = 0;
+	static int shown = -1;
+	char revert[64], applied[8];
+	trap_Cvar_VariableStringBuffer("ui_displayRevert", revert, sizeof(revert));
+	if (!revert[0]) {
+		deadline = 0;
+		return;
+	}
+	trap_Cvar_VariableStringBuffer("ui_displayApplied", applied, sizeof(applied));
+	if (!applied[0]) {
+		// the last run ended before the new settings were kept
+		UI_RevertDisplay();
+		return;
+	}
+	connstate_t state = uiInfo.cstate.connState;
+	menuDef_t *popup = Menus_FindByName("display_keep_popmenu");
+	if ((state != connstate_t::CA_DISCONNECTED && state != connstate_t::CA_ACTIVE) || !popup) {
+		return;
+	}
+	if (!deadline) {
+		deadline = realtime + 15000;
+	}
+	int seconds = (deadline - realtime + 999) / 1000;
+	if (seconds <= 0) {
+		UI_RevertDisplay();
+		return;
+	}
+	if (!(popup->window.flags & WINDOW_VISIBLE)) {
+		// also when the main menu opened over it
+		CG_Key_SetCatcher(CG_Key_GetCatcher() | KEYCATCH_UI);
+		Menus_ActivateByName("display_keep_popmenu");
+	}
+	if (seconds != shown) {
+		shown = seconds;
+		trap_Cvar_Set("ui_displayRevertText", va("Reverting in %d second%s", seconds, seconds == 1 ? "" : "s"));
 	}
 }
 
@@ -3968,6 +4087,10 @@ static void UI_RunMenuScript(const char **args) {
 			UI_InitDisplay();
 		} else if (Q_stricmp(name, "applyDisplay") == 0) {
 			UI_ApplyDisplay();
+		} else if (Q_stricmp(name, "keepDisplay") == 0) {
+			UI_KeepDisplay();
+		} else if (Q_stricmp(name, "revertDisplay") == 0) {
+			UI_RevertDisplay();
 		} else if (Q_stricmp(name, "update") == 0) {
 			if (String_Parse(args, &name2)) {
 				UI_Update(name2);
@@ -5206,6 +5329,7 @@ void _UI_Init(const WindowConfig & wc) {
 	void CG_RegisterCvars();
 	CG_RegisterCvars();
 	VMCvar_ReadArchive(SETTINGS_FILE);
+	ui_runningDisplay = (int)trap_Cvar_VariableValue("r_displayIndex");
 	// the vmCvars still hold the defaults of their registration, and the code below reads some of
 	// them, such as ui_netGameType for ui_actualNetGameType, which shows or hides the team slots
 	UI_UpdateCvars();
@@ -6004,6 +6128,8 @@ static cvarTable_t		cvarTable[] = {
 	// the Display settings until Apply, see UI_InitDisplay
 	{ &ui_windowMode, "ui_windowMode", "0", 0 },
 	{ &ui_resolution, "ui_resolution", "desktop", 0 },
+	// the display settings before an Apply that was not kept yet, see UI_ApplyDisplay
+	{ &ui_displayRevert, "ui_displayRevert", "", CVAR_ARCHIVE },
 	{ &ui_realWarmUp, "g_warmup", "20", CVAR_ARCHIVE | GAMELOGIC_CVAR_SHARED },
 	// the limits of the skirmish and createserver menus, which 1.1's default.cfg set: the game
 	// registers them only when a map starts, and the fields stayed empty before

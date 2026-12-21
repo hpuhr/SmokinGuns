@@ -2810,9 +2810,10 @@ void Item_SetTextExtents(itemDef_t *item, int *width, int *height, const char *t
 	*width = item->textRect.w;
 	*height = item->textRect.h;
 
-	// keeps us from computing the widths and heights more than once
-	if (*width == 0 || (item->type == ITEM_TYPE_OWNERDRAW && item->textalignment == ITEM_ALIGN_CENTER)) {
-		int originalWidth = DC->textWidth(item->text, item->textscale, 0);
+	// keeps us from computing the widths and heights more than once; an item that shows only
+	// its cvar measures the value each time, as it can change
+	if (*width == 0 || !item->text || (item->type == ITEM_TYPE_OWNERDRAW && item->textalignment == ITEM_ALIGN_CENTER)) {
+		int originalWidth = DC->textWidth(item->text ? item->text : textPtr, item->textscale, 0);
 
 		if (item->type == ITEM_TYPE_OWNERDRAW && (item->textalignment == ITEM_ALIGN_CENTER || item->textalignment == ITEM_ALIGN_RIGHT)) {
 			originalWidth += DC->ownerDrawWidth(item->window.ownerDraw, item->textscale);

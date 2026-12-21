@@ -1137,6 +1137,27 @@ def click_apply(client, menu_file):
 	client.click_at(x + w / 2, y + h / 2)
 
 
+def keep_display(client):
+	"""Answer the question after Apply: keep the new display settings."""
+	client.wait_menu("display_keep_popmenu", timeout=30)
+	client.click("pop_display_keep.menu", "keep")
+	client.wait_state(lambda s: "display_keep_popmenu" not in s["visible"], "the keep question closed")
+	expect(cvar(client, "ui_displayRevert") == "", "Keep left the old settings to revert to")
+
+
+def apply_fullscreen(client):
+	"""From the main menu: Fullscreen at the desktop's size, YES. Return the log offset."""
+	open_system_tab(client, "ctr_display")
+	client.click("settings_system.menu", "cvar:ui_windowMode")
+	client.click("settings_system.menu", "cvar:ui_resolution")
+	click_apply(client, "settings_system.menu")
+	client.wait_menu("vid_restart_popmenu")
+	start = len(client.log_text())
+	client.click("pop_vid_restart.menu", "yes")
+	client.wait_log(r"MODE: -2, 1024 x 768 fullscreen", timeout=60, start=start)
+	return start
+
+
 def test_display_tab_applies_the_window_mode_and_resolution(client):
 	# The Display tab lists the screens and resolutions that the engine reads from the display
 	# (r_availableDisplays, r_availableModes), not the fixed r_mode table of 1.1, whose numbers
@@ -1167,6 +1188,7 @@ def test_display_tab_applies_the_window_mode_and_resolution(client):
 	start = len(client.log_text())
 	client.click("pop_vid_restart.menu", "yes")
 	client.wait_log(r"MODE: -2, 1024 x 768 fullscreen", timeout=60, start=start)
+	keep_display(client)
 	expect(cvar(client, "r_noBorder") == "0", "Fullscreen set r_noBorder")
 	# the menus load again after vid_restart, and read the new state
 	open_system_tab(client, "ctr_display")
@@ -1179,6 +1201,7 @@ def test_display_tab_applies_the_window_mode_and_resolution(client):
 	start = len(client.log_text())
 	client.click("pop_vid_restart.menu", "yes")
 	client.wait_log(r"MODE: -2, 1024 x 768 fullscreen", timeout=60, start=start)
+	keep_display(client)
 	expect(cvar(client, "r_noBorder") == "1", "Borderless Window did not set r_noBorder")
 	open_system_tab(client, "ctr_display")
 	expect(cvar(client, "ui_windowMode") == "1", "after Apply the menu does not show Borderless Window")
@@ -1204,6 +1227,59 @@ def test_ingame_display_tab_applies_fullscreen(client):
 	click_apply(client, "ingame_system.menu")
 	client.wait_log(r"MODE: -1, 1024 x 768 fullscreen", timeout=60, start=start)
 	client.wait_state(lambda s: s["connstate"] == CA_ACTIVE, "back in the game", timeout=60)
+	# the question comes over the game, and Keep goes back to playing
+	keep_display(client)
+	in_game(client)
+
+
+def test_display_change_reverts_without_an_answer(client):
+	# A new display mode can show nothing. After Apply a question asks to keep it, and without
+	# an answer the old settings come back after 15 seconds.
+	client.wait_menu("main")
+	start = apply_fullscreen(client)
+	client.wait_menu("display_keep_popmenu", timeout=30)
+	expect(cvar(client, "ui_displayRevert") == "0 0 -1 1024 768 0",
+		f"the old settings to revert to are {cvar(client, 'ui_displayRevert')!r}")
+	client.screenshot(os.path.join(SHOTS, "display_keep.png"))
+	text = cvar(client, "ui_displayRevertText")
+	asked = time.time()
+	shown = re.fullmatch(r"Reverting in (\d+) seconds", text)
+	expect(shown and 8 <= int(shown[1]) <= 15, f"the countdown shows {text!r}")
+	client.wait_log(r"display settings not kept: back to 0 0 -1 1024 768 0", timeout=30, start=start)
+	waited = time.time() - asked
+	expect(int(shown[1]) - 2 <= waited <= int(shown[1]) + 2,
+		f"the old settings came back {waited:.0f} s after the countdown showed {shown[1]}")
+	client.wait_log(r"MODE: -1, 1024 x 768 windowed", timeout=60, start=start)
+	client.wait_menu("main", timeout=30)
+	expect((cvar(client, "r_fullscreen"), cvar(client, "r_mode"), cvar(client, "ui_displayRevert")) == ("0", "-1", ""),
+		"the revert did not restore the settings")
+	time.sleep(1)
+	expect("display_keep_popmenu" not in client.state()["visible"], "the question came back after the revert")
+
+
+def test_display_change_reverts_at_escape_and_at_the_next_start(client):
+	# Escape answers the question with Revert. A game that ended before an answer, such as one
+	# killed with a black screen, starts with the old settings again.
+	client.wait_menu("main")
+	start = apply_fullscreen(client)
+	client.wait_menu("display_keep_popmenu", timeout=30)
+	client.key("Escape")
+	client.wait_log(r"MODE: -1, 1024 x 768 windowed", timeout=60, start=start)
+	expect(cvar(client, "ui_displayRevert") == "", "Escape left the old settings to revert to")
+	start = apply_fullscreen(client)
+	client.wait_menu("display_keep_popmenu", timeout=30)
+	time.sleep(1)  # the settings file is written each frame
+	client.proc.kill()
+	client.proc.wait(20)
+	# the harness sets a window on the command line: the restarted game starts as the killed one
+	# left it instead
+	with Client("-set", "r_fullscreen", "1", "-set", "r_mode", "-2", name="restarted", home=client.home) as again:
+		again.wait_log(r"MODE: -2, 1024 x 768 fullscreen", timeout=60, start=0)
+		again.wait_log(r"display settings not kept: back to 0 0 -1 1024 768 0", timeout=60, start=0)
+		again.wait_log(r"MODE: -1, 1024 x 768 windowed", timeout=60, start=0)
+		again.wait_menu("main", timeout=30)
+		expect((cvar(again, "r_fullscreen"), cvar(again, "ui_displayRevert")) == ("0", ""),
+			"the restarted game kept the settings that were not kept")
 
 
 def test_numpad_types_digits_in_text_fields(client):

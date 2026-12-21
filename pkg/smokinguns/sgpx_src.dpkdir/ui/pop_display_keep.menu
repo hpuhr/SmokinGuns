@@ -1,0 +1,129 @@
+#include "ui/menudef.h"
+
+{
+\\ KEEP DISPLAY SETTINGS POPUP MENU \\
+// After Apply has changed the display mode: without Keep, the old settings come back when the
+// countdown ends (UI_DisplayRevertFrame), in case the new mode shows nothing.
+
+menuDef {
+	name "display_keep_popmenu"
+	visible 0
+	fullscreen 0
+	rect 220 165 200 150
+	focusColor 1 .75 0 1
+	style 1
+	border 1
+	popup
+	onESC { uiScript revertDisplay }
+
+itemDef {
+	name window
+	rect 0 0 200 150
+	style 3
+	background "ui/wq3_assets/menu_pop2.tga"
+	visible 1
+	border 0
+	decoration
+	}
+
+itemDef {
+	name question
+	text "Keep these display"
+	style 0
+	textscale .3
+	textstyle 3
+	rect 0 25 150 20
+	textalign 1
+	textalignx 100
+	textaligny 15
+	decoration
+	forecolor 1 1 1 1
+	visible 1
+	}
+itemDef {
+	name question
+	text "settings?"
+	style 0
+	textscale .3
+	textstyle 3
+	rect 0 45 150 20
+	textalign 1
+	textalignx 100
+	textaligny 15
+	decoration
+	forecolor 1 1 1 1
+	visible 1
+	}
+itemDef {
+	name countdown
+	cvar "ui_displayRevertText"
+	style 0
+	textscale .25
+	textstyle 3
+	rect 0 68 150 20
+	textalign 1
+	textalignx 100
+	textaligny 15
+	decoration
+	forecolor 1 .75 0 1
+	visible 1
+	}
+
+itemDef {
+	name keep
+	text "KEEP"
+	type 1
+	textscale .3
+	style WINDOW_STYLE_FILLED
+	background "ui/wq3_assets/button.tga"
+	rect 38 100 54 26
+	textalign 1
+	textalignx 27
+	textaligny 20
+	forecolor 1 1 1 1
+	backcolor 1 1 1 1
+	visible 1
+	action { play "sound/misc/menu1.wav" ; uiScript keepDisplay }
+	mouseEnter { show keep_alt }
+	mouseExit { hide keep_alt }
+	}
+itemDef {
+	name keep_alt
+	group grpControlbutton
+	style WINDOW_STYLE_SHADER
+	background "ui/wq3_assets/button_selected.tga"
+	rect 38 100 54 26
+	visible 0
+	decoration
+	}
+
+itemDef {
+	name revert
+	text "REVERT"
+	type 1
+	textscale .3
+	style WINDOW_STYLE_FILLED
+	background "ui/wq3_assets/button.tga"
+	rect 108 100 54 26
+	textalign 1
+	textalignx 27
+	textaligny 20
+	forecolor 1 1 1 1
+	backcolor 1 1 1 1
+	visible 1
+	action { play "sound/misc/menu1.wav" ; uiScript revertDisplay }
+	mouseEnter { show revert_alt }
+	mouseExit { hide revert_alt }
+	}
+itemDef {
+	name revert_alt
+	group grpControlbutton
+	style WINDOW_STYLE_SHADER
+	background "ui/wq3_assets/button_selected.tga"
+	rect 108 100 54 26
+	visible 0
+	decoration
+	}
+
+}
+}
