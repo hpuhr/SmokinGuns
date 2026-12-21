@@ -226,7 +226,7 @@ textures/sg_glass/glass_lamp
 # the lamps' lights: linear with a long fade (they light a room evenly, as 1.1 did), 12 units in front of a
 # wall lamp, in the middle of a hanging one; strength per lamp so the surfaces within 160 units come out
 # about as bright as in 1.1's lightmaps (~/tmp/sgmaps/elpaso/lampcheck.py); the colour is 1.1's light above
-# its floor in the lamp rooms; 0: 1.1 shows next to no light around it (two on the saloon's gallery).
+# its floor in the lamp rooms; 0: none of these (the saloon gallery's two lamps light by POINT_LAMPS).
 # {lamp brush centre: strength}
 LAMP_COLOUR = "1 0.8 0.45"
 LAMPS = {(1368, 744, 184): 20,  # the bank's entrance
@@ -236,6 +236,12 @@ LAMPS = {(1368, 744, 184): 20,  # the bank's entrance
          (-974, 724, 224): 0, (-702, 724, 224): 0,
          (-554, 1136, 48): 65, (-558, 720, 48): 20, (-766, 720, 48): 57,  # and its bar
          (-1072, 942, 48): 24, (-1072, 822, 48): 58}
+# three lamps whose light was missing: the gallery's two wall lamps over the saloon (LAMPS 0) and the bank's
+# entrance (20, linear, lit its wall 30 against 1.1's 65): 1.1 lit a bright circle on the wallpaper round each
+# (red 240 within 32 units, 65-84 at 32-64, 31-33 at 64-96; the build 17-33). A point light each, 8 units out
+# from the lamp's front, falls off as steeply as 1.1's circle; 45 gave 0.8-0.9 of it at 32-64 units
+# (~/tmp/sgmaps/lights_audit/ep) {position: strength}
+POINT_LAMPS = {(-702, 740, 224): 52, (-974, 740, 224): 45, (1368, 724, 184): 55}
 # the light's floor: with 1.1's _minLight 14 the faces in shade (down, N, W) came out at half of 1.1's light
 # above the floor; 17 brings every facing to 0.90-1.10 of 1.1 (19 made them 1.2-1.5)
 MINLIGHT = "17"
@@ -467,6 +473,8 @@ def edit(text, work):
         if LAMPS[c]:
             ents.append({"classname": "light", "origin": f"{x:g} {y:g} {z:g}", "light": str(LAMPS[c]),
                          "_color": LAMP_COLOUR, "spawnflags": "1", "fade": "0.12"})
+    for (x, y, z), v in POINT_LAMPS.items():
+        ents.append({"classname": "light", "origin": f"{x} {y} {z}", "light": str(v), "_color": LAMP_COLOUR})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     return text
