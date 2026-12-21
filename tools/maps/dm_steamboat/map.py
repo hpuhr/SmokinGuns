@@ -70,6 +70,12 @@ FILL = {(288, -1368, 88): 31, (-288, -1368, 88): 36, (280, -768, 176): 176, (-28
         (-352, -304, 304): 53, (-432, 16, 308): 40, (432, 56, 308): 23, (-244, 552, 308): 26,
         (432, 500, 308): 21}
 CHANDELIER = ((0, 1088, 88), 315)
+# the wheelhouse on the top deck (its windows a box of glass_factory at -94..94 162..366 624..664): 1.1 lit it
+# from the middle, its floor and roof 254 under and over the centre, 50-60 at the walls (a light entity; the glass
+# lights outward and lit nothing inside today: floor and roof at the floor of the light, 19). A white point light
+# where 1.1's floor and roof peak, between them; 180 gave 1.1's pattern at 1.1-1.2 of its mean; 150 gives 1.02-1.06
+# (~/tmp/sgmaps/lights_audit/sb)
+WHEELHOUSE = ((-8, 252, 636), 150, "0.91 0.92 1")
 FILL_COLOUR = EP.LAMP_COLOUR
 
 # 1.1's _minLight 15 relit today leaves the faces no lamp or moon reaches (west and down) at 15, where 1.1's
@@ -268,6 +274,8 @@ def edit(text, work):
                      "_color": LAMPION_COLOUR[k]})
     for (x, y, z), v in fills:
         ents.append({"classname": "light", "origin": f"{x:g} {y:g} {z:g}", "light": str(v), "_color": FILL_COLOUR})
+    (x, y, z), v, colour = WHEELHOUSE
+    ents.append({"classname": "light", "origin": f"{x} {y} {z}", "light": str(v), "_color": colour})
     for e in ents:
         text += "{\n" + "".join(f'"{k}" "{v}"\n' for k, v in e.items()) + "}\n"
     # 1.1 was lit without -patchshadows: its patches (chimneys, pipes, barrels) cast no shadow
