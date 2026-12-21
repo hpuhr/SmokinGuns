@@ -1223,7 +1223,9 @@ typedef struct
 aas_link_t *AAS_AASLinkEntity(vec3_t absmins, vec3_t absmaxs, int entnum)
 {
 	int side, nodenum;
-	aas_linkstack_t linkstack[128];
+	// about a node for each level of the tree: with 128 it overflowed in br_coyotebluff
+	// (19734 areas) when bots fled dynamite, and areas went missing from the list
+	aas_linkstack_t linkstack[4096];
 	aas_linkstack_t *lstack_p;
 	aas_node_t *aasnode;
 	aas_plane_t *plane;
@@ -1295,7 +1297,7 @@ aas_link_t *AAS_AASLinkEntity(vec3_t absmins, vec3_t absmaxs, int entnum)
 			lstack_p->nodenum = aasnode->children[0];
 			lstack_p++;
 		} //end if
-		if (lstack_p >= &linkstack[127])
+		if (lstack_p >= &linkstack[ARRAY_LEN(linkstack) - 1])
 		{
 			botimport.Print(PRT_ERROR, "AAS_LinkEntity: stack overflow\n");
 			break;
@@ -1306,7 +1308,7 @@ aas_link_t *AAS_AASLinkEntity(vec3_t absmins, vec3_t absmaxs, int entnum)
 			lstack_p->nodenum = aasnode->children[1];
 			lstack_p++;
 		} //end if
-		if (lstack_p >= &linkstack[127])
+		if (lstack_p >= &linkstack[ARRAY_LEN(linkstack) - 1])
 		{
 			botimport.Print(PRT_ERROR, "AAS_LinkEntity: stack overflow\n");
 			break;
