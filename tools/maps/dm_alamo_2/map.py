@@ -21,7 +21,7 @@ NAME = "dm_alamo_2"
 # br_alamo_2 is the same BSP in 1.1: it ships as a copy of this one (build.py, package stage)
 ALIASES = ["br_alamo_2"]
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
-MESSAGE = "The Alamo - by Joe Kari and Coup' George, remastered by hpuhr"
+MESSAGE = "The Alamo - by Joe Kari and Coup' George"
 # a q3map2-made shader of 1.1's compile (its own lightmap page) on one patch: the shader it was made from
 GENERATED = {"alamo_2/245C403D6C6EC60A05375A8BFC2376B0": "joekari_stone/stone_alamowall2a"}
 

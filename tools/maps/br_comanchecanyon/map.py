@@ -28,7 +28,7 @@ SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 PAKS = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fanpak0.pk3")]
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Comanche Canyon - map by Pardner"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 COUNTS = {"rock": 1883, "volumes": 1865, "planks": 19, "wheels": 8, "flames": 29, "lost_tris": (6500, 7500)}
 
 # the canyon's walls: one mesh around the rock brushes (and the ground, the crates and the sky they meet),

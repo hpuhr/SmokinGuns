@@ -26,7 +26,7 @@ NAME = "br_mexico"
 HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent
 OLD_MESSAGE = "Mexican Town - by Lt. Frag"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 
 

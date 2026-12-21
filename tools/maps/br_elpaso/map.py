@@ -28,7 +28,7 @@ SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 PAKS = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fanpak0.pk3")]
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "El Paso - By DeadKennedy"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 COUNTS = {"ground": 94, "wheels": 20, "lost_tris": 2663}
 
 # the ground: 1.1's height field (128 units per repeat of its 512 image), smoothed across its big facets and

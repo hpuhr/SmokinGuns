@@ -34,7 +34,7 @@ BOULDER = "sg_stone/stone_boulder"
 WATER = "sg_water/lake_water"
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Green Hill Lake by L3th4l -  Original concept by Lt. frag"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 # the counts edit() expects (br_lake/map.py has its own)
 COUNTS = {"ground": 1468, "bank": 62, "volumes": 833, "boulders": 228, "water": 1}
 # the floor of the light: 1.1's lightmaps never fall below 7 (14% of their luxels; its worldspawn has only

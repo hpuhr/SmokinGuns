@@ -29,7 +29,7 @@ SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 PAKS = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fanpak0.pk3")]
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Faster than you'll ever live to be. - Map by Pardner"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 # the counts edit() expects (br_lago/map.py has its own)
 COUNTS = {"ground_removed": (900, 950), "rock": 470, "discs": 12, "wheels": 14, "lost_tris": (11100, 11250),
           "lanterns": 29, "torches": 12}

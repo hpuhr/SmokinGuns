@@ -30,7 +30,7 @@ SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 PAKS = [str(SG11 / "smokinguns/sg_pak0.pk3")]
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Santa fe Express by L3th4l -  Original concept by Lt. frag"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 # the counts edit() expects (br_train/map.py has its own)
 COUNTS = {"statics": 6, "static_blocks": (835, 845), "brushes": (1300, 1500)}
 

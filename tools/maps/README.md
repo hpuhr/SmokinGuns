@@ -73,8 +73,8 @@ Blender steps and the BSP stage are quick.
   (`MBSPC_LADDERS`, default `~/tools/mbspc-ladders/mbspc`) on a copy of the BSP with the `.tex` flags
   written in. `ladder_aas.py` does the same for all of 1.1's other maps, into the package
   `build/hdpkg/smokinguns/sgbots_src.dpkdir` (dm_newtown: 0 ladder links before, 122 after).
-- **Credits.** Keep the original author in the map's `message` and add yours after it, as dm_fort does
-  ("Fort - by Lt.Frag, remastered by hpuhr").
+- **Credits.** Keep the map's `message` as 1.1 has it, with the original author only
+  ("Fort - by Lt.Frag"); a remaster adds no name of its own.
 
 ## Textures: 1.1's own first
 

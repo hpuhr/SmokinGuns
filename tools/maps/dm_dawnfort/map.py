@@ -25,7 +25,7 @@ SHADER = "sg_blend/dirt_to_grass"
 HILLS = "sg_stone/stone_mc2"
 CLIP_SHADER = "textures/sg_sand/sgmaps_clip"
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
-MESSAGE = "DawnFort - By Breli, remastered by hpuhr"
+MESSAGE = "DawnFort - By Breli"
 # the inside of 1.1's sky box (sg_sky/fire-storm brushes); the floor is the ground's caulk
 SKY_INSIDE = ((-1584, -1488, -1e6), (1088, 1968, 448))
 

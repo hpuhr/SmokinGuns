@@ -31,7 +31,7 @@ SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 PAK = SG11 / "smokinguns/sg_pak0.pk3"
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "No Name City - Pardner"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 
 # what differs between the summer (dm_) and the winter (br_) town: 1.1 gave br_nonamecity snow where
 # dm_nonamecity has grass, its own sky, snow on six roofs and no ferns. ground/hill: 1.1's shaders;

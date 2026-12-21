@@ -31,7 +31,7 @@ BPY = os.environ.get("BPY_PYTHON", str(Path.home() / "tools/stunts_remaster/env/
 SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Coyote Bluff - by ReD NeCKersoN"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 # the counts edit() expects (br_coyotebluff/map.py has its own)
 COUNTS = {"rock": 2213, "boulders": 274, "volumes": 388, "wheels": 3, "lost_tris": 12000, "flames": 13,
           "patches": 101}

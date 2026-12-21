@@ -31,7 +31,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Ghost Town made by !NuB!Donut & !NuB!muffin"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 COUNTS = {"grass": 50, "model_clips": 416, "patches": 34}
 LIGHT_FLOOR = 9.9  # 1.1's lightmap floor (build.py's light check; 1.1's _minLight 10)
 

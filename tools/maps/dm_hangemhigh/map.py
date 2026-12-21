@@ -23,7 +23,7 @@ SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 GROUND_SHADER = "sg_hrl/dirt_sand_blend_hrl"
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Hang'em High - by ReD NeCKersoN"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 # the counts edit() expects (br_hangemhigh/map.py has its own)
 COUNTS = {"ground": 137, "volumes": 181, "discs": 16, "lost": 37}
 

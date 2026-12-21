@@ -20,7 +20,7 @@ BPY = os.environ.get("BPY_PYTHON", str(Path.home() / "tools/stunts_remaster/env/
 SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 NAME = "dm_backwater"
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
-MESSAGE = "Backwater - By Breli, remastered by hpuhr"
+MESSAGE = "Backwater - By Breli"
 # br_backwater's BSP is byte for byte this one's
 ALIASES = ["br_backwater"]
 

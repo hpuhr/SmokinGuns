@@ -35,7 +35,7 @@ SG11 = Path("/usr/games/smokinguns")
 PAKS = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fanpak0.pk3")]
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Canyon Gulch - by Lt.Frag"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 COUNTS = {"rock": 321, "plateaus": 15, "cave": 67, "kept": 23, "dirt": 59, "discs": 4, "wheels": 4}
 
 

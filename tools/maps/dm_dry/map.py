@@ -27,7 +27,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Dry Gulch - by Lt.Frag"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 COUNTS = {"ground": 15, "slabs": 10, "lamps": 31, "windows": 47, "lost_tris": 7584}
 
 

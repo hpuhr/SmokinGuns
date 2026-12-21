@@ -48,7 +48,7 @@ ALPHA_VOLUME = "sg_alphamap/alpha_000"  # 1.1's alphaMod volumes: brown dirt ins
 ROCK = "sg_stone/stone_mc2"
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "NewTown - A Town Remake by Breli - Original Concept by Spoon"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 
 # the ground: 1.1's two textures of dirt_to_sand, the dirt in broad patches besides 1.1's own
 GROUND = "textures/sg_sand/sgmaps_newtown_ground"

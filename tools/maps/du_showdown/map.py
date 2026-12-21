@@ -39,7 +39,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Showdown -  by Lt.Frag"
-MESSAGE = "Showdown - by Lt.Frag, remastered by hpuhr"
+MESSAGE = "Showdown - by Lt.Frag"
 COUNTS = {"rock": 24, "plateaus": 11, "boulders": 14, "discs": 4, "wheels": 4, "patches": 634,
           "weathered_patches": 15, "windows": 24,
           "ground": {"drygrass": 44, "sand4b": 31, "canyon": 18, "sand4a": 44, "erosion4c": 1, "lawn": 6}}

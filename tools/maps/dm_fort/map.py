@@ -21,7 +21,7 @@ CLIP_SHADER = "textures/sg_sand/sgmaps_clip"
 WALL = "sg_wood2/wood_wood19"
 SPIKES = "sg_wood2/wood_spikes"
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
-MESSAGE = "Fort - by Lt.Frag, remastered by hpuhr"
+MESSAGE = "Fort - by Lt.Frag"
 
 TERRAIN = {
     "shader": SHADER, "texsize": [256, 256],

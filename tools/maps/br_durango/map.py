@@ -26,7 +26,7 @@ SG11 = Path(os.environ.get("SG11", "/usr/games/smokinguns"))
 PAKS = [str(SG11 / "smokinguns/sg_pak0.pk3"), str(SG11 / "smokinguns/included_fanpak0.pk3")]
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Durango - by Spoon"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 COUNTS = {"rock": 108, "sand": 61, "sandb": 5, "lost": 7, "discs": 4, "wheels": 4}
 
 # the canyon's walls and boulders: one mesh around the rock brushes (and the ground and houses they meet), pushed

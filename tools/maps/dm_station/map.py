@@ -39,7 +39,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS = HERE.parent
 HIDDEN = "sgmaps_hidden/"  # prefix of the unseen copy of a shader (tools/maps/sgbsp.py)
 OLD_MESSAGE = "Station made by !NuB!Donut & !NuB!muffin"
-MESSAGE = OLD_MESSAGE + ", remastered by hpuhr"
+MESSAGE = OLD_MESSAGE
 COUNTS = {"rock": 40, "rock_wall": 1, "sand": 2, "paving": 12, "sky": 5, "discs": 128, "point_lamps": 93,
           "statics": 7, "static_tris": 0, "lost_tris": 0, "entity_lights": 0}
 
