@@ -1,12 +1,15 @@
 /*
 Issue reports: F12 ("reportissue") takes a screenshot and records the game state, then shows an
 overlay on which the player marks areas with red rectangles (drag with the left mouse button, right
-button removes the last one) and types what is wrong. Enter saves, Escape cancels.
+button removes the last one) and types what is wrong. Enter saves, Escape cancels. Until then the
+screen stays as it was when F12 was pressed: the engine keeps that frame as an image (command
+screenshotImage), which is drawn over the game, whose own picture goes on below it.
 
-Saving writes game/issues/<stamp>.json and takes a second screenshot that shows only the red
+Saving writes game/issues/<stamp>.json and takes a second screenshot of the frozen frame with the red
 rectangles. The screenshots are screenshots/unvanquished-issue-<stamp>.png and
-...-issue-<stamp>-marked.png. tools/issue_packer.py, started by run-sgpx.sh, packs these with the end
-of daemon.log into a ZIP; the game itself can neither write ZIPs nor read the engine's log.
+...-issue-<stamp>-marked.png. The engine's command "issueReport" then packs these with daemon.log and a
+description of the computer into issues/issue-<stamp>.zip and uploads it (cl_issue.cpp); after a
+cancel it removes them.
 
 The key works everywhere the cgame gets keys: in the game, in the menus (also without a map, as in the
 main menu and the quit credits), in the scoreboard and intermission. The engine runs no binds in the
@@ -31,6 +34,7 @@ struct {
 	bool dragging = false;
 	float cursorX = 320, cursorY = 240;
 	std::string text;
+	qhandle_t frozen = 0;        // the frame of the first screenshot
 	int oldCatcher = 0;
 	connstate_t connState = connstate_t::CA_DISCONNECTED;  // of the last frame
 } issue;
@@ -189,6 +193,18 @@ void WriteFile( const std::string& path, const std::string& data ) {
 	trap_FS_FCloseFile( f );
 }
 
+// the engine packs the report (or removes a cancelled one) and uploads it
+void SendReport() {
+	trap_SendConsoleCommand( ( "issueReport " + issue.stamp + "\n" ).c_str() );
+}
+
+void DrawFrozen() {
+	if ( issue.frozen ) {
+		trap_R_SetColor( nullptr );
+		trap_R_DrawStretchPic( 0, 0, cgs.glconfig.vidWidth, cgs.glconfig.vidHeight, 0, 0, 1, 1, issue.frozen );
+	}
+}
+
 void WriteReport( bool cancelled ) {
 	std::string s = "{\n";
 	s += "  \"stamp\": " + JsonString( issue.stamp ) + ",\n";
@@ -234,14 +250,17 @@ void Start() {
 	issue.dragging = false;
 	issue.oldCatcher = CG_Key_GetCatcher();
 	CG_Key_SetCatcher( issue.oldCatcher | KEYCATCH_CGAME );
-	Screenshot( "issue-" + issue.stamp );
+	issue.frozen = 0;
+	// in one frame: the image is the same picture as the screenshot
+	trap_SendConsoleCommand( ( "screenshotPNG issue-" + issue.stamp + "; screenshotImage _issue/" + issue.stamp
+		+ "\n" ).c_str() );
 	issue.phase = Phase::FirstShot;
 	issue.frames = 0;
 }
 
 class ReportIssueCmd : public Cmd::StaticCmd {
 public:
-	ReportIssueCmd() : StaticCmd( "reportissue", "mark a problem on the screen and save a report in issues/" ) {}
+	ReportIssueCmd() : StaticCmd( "reportissue", "mark a problem on the screen and send a report" ) {}
 
 	void Run( const Cmd::Args& ) const override {
 		Start();
@@ -311,6 +330,7 @@ void CG_IssueKeyEvent( int key, bool down ) {
 		issue.frames = 0;
 	} else if ( key == K_ESCAPE ) {
 		WriteReport( true );
+		SendReport();
 		Finish();
 		CG_Printf( "Issue report cancelled\n" );
 	}
@@ -333,15 +353,17 @@ void CG_IssueFrame( connstate_t connState ) {
 	case Phase::FirstShot:  // nothing on top of the scene until the clean screenshot is taken
 		if ( ++issue.frames >= SHOT_FRAMES ) {
 			issue.phase = Phase::Edit;
+			issue.frozen = trap_R_RegisterShader( ( "_issue/" + issue.stamp ).c_str(), RSF_2D | RSF_NOMIP );
 		}
 		return;
-	case Phase::MarkedShot:  // only the marks in the second screenshot
+	case Phase::MarkedShot:  // only the frozen frame and the marks in the second screenshot
+		DrawFrozen();
 		DrawMarks();
 		if ( ++issue.frames == 2 ) {
 			Screenshot( "issue-" + issue.stamp + "-marked" );
 		} else if ( issue.frames >= 2 + SHOT_FRAMES ) {
 			Finish();
-			CG_Printf( "Issue saved: issues/issue-%s.zip\n", issue.stamp.c_str() );
+			SendReport();
 		}
 		return;
 	case Phase::Edit:
@@ -349,6 +371,7 @@ void CG_IssueFrame( connstate_t connState ) {
 	}
 	// other code may drop the catcher (for example when the scoreboard closes): keep the mouse and keys
 	CG_Key_SetCatcher( CG_Key_GetCatcher() | KEYCATCH_CGAME );
+	DrawFrozen();
 	DrawMarks();
 
 	const float panel[4] = { 0, 0, 0, 0.75f };
@@ -358,7 +381,7 @@ void CG_IssueFrame( connstate_t connState ) {
 	const int cw = 6, ch = 10;
 	CG_FillRect( 0, 0, 640, 44, panel );
 	CG_DrawStringExt( 6, 4, "REPORT AN ISSUE: drag to mark an area, right click removes the last mark", grey, true, false, cw, ch, 0 );
-	CG_DrawStringExt( 6, 16, "Type what is wrong, ENTER saves, ESC cancels", grey, true, false, cw, ch, 0 );
+	CG_DrawStringExt( 6, 16, "Type what is wrong, ENTER saves and sends the report, ESC cancels", grey, true, false, cw, ch, 0 );
 	// the end of the text if it is longer than the line, and a blinking caret
 	const size_t room = ( 640 - 12 ) / cw - 1;
 	std::string line = issue.text.size() > room ? issue.text.substr( issue.text.size() - room ) : issue.text;

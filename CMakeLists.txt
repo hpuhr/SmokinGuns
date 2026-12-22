@@ -12,6 +12,9 @@ set(DAEMON_DIR "" CACHE STRING "Daemon engine source dir")
 # The window title, and the app id by which Linux desktops find the window's name and icon
 # (else they show an installed Unvanquished); the homepath and the rest keep Daemon's names
 add_compile_definitions(CLIENT_WINDOW_TITLE="Smokin' Guns" PRODUCT_APPID="org.smokin_guns.SmokinGuns")
+# F12 issue reports go to this WebDAV folder (a public Nextcloud share), in a folder of the player's
+# name; the cvar issue.uploadURL changes it, "" uploads none
+add_compile_definitions(ISSUE_UPLOAD_URL="https://cloud.openats.at/public.php/dav/files/5zim7NMiTjxQwRQ/issues")
 
 set(Daemon_OUT ${CMAKE_CURRENT_BINARY_DIR})
 add_subdirectory("${DAEMON_DIR}" daemon_build)

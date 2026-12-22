@@ -11,6 +11,7 @@ prints. Screenshots of failures go to build/sgpx/menutest.
 Set SGUI_KEEP=1 to keep each client's homepath and log.
 """
 
+import io
 import os
 import re
 import sys
@@ -1372,6 +1373,149 @@ def test_display_mode_keeps_the_resolution_over_borderless(client):
 		steps.append((cvar(client, "ui_windowMode"), cvar(client, "ui_resolution")))
 	expect(steps == [("0", "1024x768"), ("1", "desktop"), ("2", "1024x768")],
 		f"display mode and resolution at each click: {steps}")
+
+
+class WebDav:
+	"""A WebDAV folder on localhost for the issue reports: it keeps what is uploaded with PUT."""
+
+	def __init__(self):
+		import http.server
+		import threading
+		self.files, self.folders, self.requests = {}, set(), []
+		dav = self
+
+		class Handler(http.server.BaseHTTPRequestHandler):
+			def log_message(self, *args):
+				pass
+
+			def answer(self, code):
+				self.send_response(code)
+				self.send_header("Content-Length", "0")
+				self.end_headers()
+
+			def do_MKCOL(self):
+				dav.requests.append(("MKCOL", self.path))
+				if self.path in dav.folders:
+					return self.answer(405)
+				dav.folders.add(self.path)
+				self.answer(201)
+
+			def do_PUT(self):
+				dav.requests.append(("PUT", self.path))
+				dav.files[self.path] = self.rfile.read(int(self.headers["Content-Length"]))
+				self.answer(201)
+
+		self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+		self.url = f"http://127.0.0.1:{self.server.server_port}/issues"
+		threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+	def close(self):
+		self.server.shutdown()
+
+
+def screen_difference(a, b, top):
+	"""Mean difference of two screenshots per channel (0-255), below the row top."""
+	from PIL import Image, ImageChops, ImageStat
+	ia, ib = Image.open(a).convert("RGB"), Image.open(b).convert("RGB")
+	box = (0, top, ia.width, ia.height)
+	return sum(ImageStat.Stat(ImageChops.difference(ia.crop(box), ib.crop(box))).mean) / 3
+
+
+def make_issue(client, text, cancel=False):
+	"""Press F12, mark an area, type text and press Enter (or Escape). Return the log offset before."""
+	start = len(client.log_text())
+	client.key("F12")
+	time.sleep(1.5)
+	subprocess.run(["xdotool", "mousemove", "300", "300", "mousedown", "1"], env=client.env, check=True)
+	time.sleep(0.3)
+	subprocess.run(["xdotool", "mousemove", "500", "450"], env=client.env, check=True)
+	time.sleep(0.3)
+	subprocess.run(["xdotool", "mouseup", "1"], env=client.env, check=True)
+	subprocess.run(["xdotool", "type", "--delay", "30", text], env=client.env, check=True)
+	time.sleep(0.5)
+	client.key("Escape" if cancel else "Return")
+	return start
+
+
+def test_issue_report_freezes_the_screen_and_is_uploaded(client):
+	# F12 shows the frame of the moment it was pressed while the report is written, also when the
+	# view turns below it. Enter packs the report with the log and system.txt into a ZIP, which
+	# goes to issue.uploadURL/<player name>/, or to the folder of the OS user while the player has
+	# the default name. A report that could not be uploaded goes with the next one; a cancelled
+	# report leaves no files.
+	import getpass
+	import json
+	dav = WebDav()
+	try:
+		client.wait_menu("main")
+		client.cmd("devmap br_cobber")
+		in_game(client)
+		client.cmd("set name Tester^1Red")
+		client.cmd(f'set issue.uploadURL "{dav.url}"')
+		time.sleep(1)
+
+		# the frozen frame: the view turns under it, the screen stays
+		client.key("F12")
+		time.sleep(1.5)
+		frozen = client.screenshot(os.path.join(SHOTS, "issue_frozen.png"))
+		client.cmd("+left")
+		time.sleep(1.5)
+		turned = client.screenshot(os.path.join(SHOTS, "issue_frozen_turned.png"))
+		client.cmd("-left")
+		top = client.height // 8   # below the panel with its blinking caret
+		expect(screen_difference(frozen, turned, top) < 0.5,
+			f"the screen changed under the report: {screen_difference(frozen, turned, top):.2f}")
+		client.key("Escape")
+		time.sleep(1)
+		client.cmd("+left")
+		time.sleep(1)
+		client.cmd("-left")
+		live = client.screenshot(os.path.join(SHOTS, "issue_after.png"))
+		expect(screen_difference(frozen, live, top) > 5, "the view did not turn: the test shows nothing")
+
+		# a report while the server cannot be reached stays, and goes with the next one
+		client.cmd('set issue.uploadURL "http://127.0.0.1:1/issues"')
+		start = make_issue(client, "first report")
+		client.wait_log(r"Could not upload the issue reports", timeout=30, start=start)
+		client.cmd(f'set issue.uploadURL "{dav.url}"')
+		start = make_issue(client, "second report")
+		client.wait_log(r"Issue report uploaded: TesterRed/issue-\S+\.zip(.|\n)*Issue report uploaded", timeout=30, start=start)
+		zips = sorted(path for path in dav.files if path.startswith("/issues/TesterRed/"))
+		expect(len(zips) == 2, f"uploaded: {sorted(dav.files)}")
+
+		with zipfile.ZipFile(io.BytesIO(dav.files[zips[1]])) as z:
+			expect(sorted(z.namelist()) == ["daemon.log.txt", "issue.json", "screenshot.png", "screenshot_marked.png",
+				"system.txt"], f"files in the ZIP: {z.namelist()}")
+			report = json.loads(z.read("issue.json"))
+			expect(report["description"] == "second report" and len(report["marks"]) == 1, f"report: {report}")
+			system = z.read("system.txt").decode()
+			for line in ("OS: ", "CPU: ", "RAM: ", "GPU: ", "Driver: OpenGL"):
+				expect(line in system, f"no {line!r} in system.txt:\n{system}")
+			log = z.read("daemon.log.txt").decode()
+			expect("OpenGL renderer" in log, "the log in the ZIP has no OpenGL renderer line")
+			expect(log.startswith(open(os.path.join(client.home, "daemon.log")).read()[:200]),
+				"the log in the ZIP does not begin as daemon.log does")
+
+		# the default name: the folder of the user on the computer
+		client.cmd("set name UnnamedPlayer")
+		start = make_issue(client, "nameless")
+		client.wait_log(r"Issue report uploaded", timeout=30, start=start)
+		expect(any(path.startswith(f"/issues/{getpass.getuser()}/") for path in dav.files),
+			f"no report of the OS user {getpass.getuser()}: {sorted(dav.files)}")
+
+		# a cancelled report leaves nothing
+		count = len(dav.files)
+		make_issue(client, "never mind", cancel=True)
+		time.sleep(2)
+		expect(len(dav.files) == count, "a cancelled report was uploaded")
+		left = os.listdir(os.path.join(client.home, "game", "issues"))
+		shots = [f for f in os.listdir(os.path.join(client.home, "screenshots")) if "issue" in f]
+		expect(not left and not shots, f"files left: {left} {shots}")
+		local = sorted(f for f in os.listdir(os.path.join(client.home, "issues")) if f.endswith(".zip"))
+		uploaded = open(os.path.join(client.home, "issues", "uploaded.txt")).read().split()
+		expect(len(local) == 3 and sorted(uploaded) == local, f"local {local}, uploaded.txt {uploaded}")
+	finally:
+		dav.close()
 
 
 TESTS = [(name, fn) for name, fn in globals().items() if name.startswith("test_")]
