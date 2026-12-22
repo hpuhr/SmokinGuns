@@ -79,7 +79,8 @@ MISSING=$(for f in "$OUT"/*.exe "$OUT"/*.dll; do objdump -p "$f" | sed -n 's/^\t
 		winmm.dll|msvcrt.dll|imm32.dll|version.dll|setupapi.dll|shlwapi.dll|dbghelp.dll|psapi.dll|\
 		opengl32.dll|crypt32.dll|bcrypt.dll|secur32.dll|iphlpapi.dll|wldap32.dll|normaliz.dll|\
 		dnsapi.dll|userenv.dll|cfgmgr32.dll|hid.dll|dinput8.dll|dsound.dll|dwmapi.dll|uxtheme.dll|\
-		comdlg32.dll|comctl32.dll|rpcrt4.dll|avrt.dll|ntdll.dll|api-ms-win-*|ucrtbase.dll|mswsock.dll|xinput*) ;;
+		comdlg32.dll|comctl32.dll|rpcrt4.dll|avrt.dll|ntdll.dll|api-ms-win-*|ucrtbase.dll|mswsock.dll|xinput*|\
+		winhttp.dll) ;;
 		*) echo "$d" ;;
 		esac
 	done)
