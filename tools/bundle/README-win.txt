@@ -26,12 +26,15 @@ Allow the program through the Windows firewall when Windows asks (private networ
 UDP port 27960 is let in. You can also host from the game's menu, but then the game window is the
 server and the game ends when it is closed.
 
+Your player name is your Windows user name until you choose another one in the settings
+(Player); other players see it.
+
 Report a problem: press F12 in the game or in a menu. The picture stops; drag boxes around what
 is wrong, type what happened, and press Enter (Escape cancels). The report (both pictures, the
 game's log, and the computer's system, processor, memory, graphics card and driver) is sent to
-the developers in a folder of your player name, or of your Windows user name while you play as
-UnnamedPlayer. A copy stays in home\issues\; a report that could not be sent goes with the next one or
-the next time the game starts. To send nothing, start the game with  +set issue.uploadURL ""
+the developers in a folder of your player name. A copy stays in home\issues\; a report that
+could not be sent goes with the next one or the next time the game starts. To send nothing,
+start the game with  +set issue.uploadURL ""
 
 Settings, screenshots and logs are kept in home\ (the game) and home-server\ (the server) in this
 folder.

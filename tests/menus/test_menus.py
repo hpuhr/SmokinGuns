@@ -1437,6 +1437,22 @@ def make_issue(client, text, cancel=False):
 	return start
 
 
+def test_player_name_defaults_to_the_os_user(client):
+	# A player who has not chosen a name plays under the name of their user on the computer, not
+	# as UnnamedPlayer.
+	import getpass
+	client.wait_menu("main")
+	name = cvar(client, "name")
+	expect(name == getpass.getuser(), f"name {name!r}, the OS user is {getpass.getuser()!r}")
+
+
+@client_args("-set", "name", "Gunslinger")
+def test_player_name_keeps_a_chosen_name(client):
+	client.wait_menu("main")
+	name = cvar(client, "name")
+	expect(name == "Gunslinger", f"name {name!r}")
+
+
 def test_issue_report_freezes_the_screen_and_is_uploaded(client):
 	# F12 shows the frame of the moment it was pressed while the report is written, also when the
 	# view turns below it. Enter packs the report with the log and system.txt into a ZIP, which
