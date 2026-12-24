@@ -12,6 +12,9 @@ map with green pointing down only through a shader, so:
 Other shaders (vertex light, glass, water, effects) get the colours only. The package must load before the
 others: Daemon takes a file from the first package that has it.
 
+The installed one is build/hdpkg/smokinguns/sgh2_src.dpkdir. It holds copies of the shader files of the rebuilt maps, which
+win over the maps' own: build it again after a change of a map's shaders or of tools/sg11_shaders.py.
+
 --orm adds the ORM maps as physicalMap. They are off: Daemon's physical lighting made the shaded palisade of
 dm_fort 30% darker than its lightmap, also with neutral maps, and showed nothing that the normal map does not.
 """

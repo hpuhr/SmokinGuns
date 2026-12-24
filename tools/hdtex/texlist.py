@@ -90,7 +90,7 @@ def main():
                 if n.lower().endswith(e):
                     files.setdefault(n.lower()[:-len(e)], (z.read, n))
     shaders = {}
-    for f in sorted(HD.glob("*/scripts/*.shader")) + sorted((REPO / "pkg/smokinguns/sgpx_src.dpkdir/scripts").glob("*.shader")):
+    for f in sorted(f for f in HD.glob("*/scripts/*.shader") if "sgh2_src" not in str(f)) + sorted((REPO / "pkg/smokinguns/sgpx_src.dpkdir/scripts").glob("*.shader")):
         parse_shaders(f.read_text(encoding="latin1"), f.name, shaders)
     for z in zips:
         for n in z.namelist():
