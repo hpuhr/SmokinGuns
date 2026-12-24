@@ -1593,6 +1593,7 @@ int BotAIStartFrame(int time) {
 
 		if (!bx.aas.AAS_Initialized()) return qfalse;
 		BotInitSniperSpots();
+		BotKeepSniperRoutes();
 		BotBRBreakableLinks();
 
 		//update entities in the botlib

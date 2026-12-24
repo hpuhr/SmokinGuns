@@ -2556,6 +2556,18 @@ void BotInitSniperSpots(void) {
 	if (numsniperspots < 0) BotFindSniperSpots();
 }
 
+// A rifleman who wants a spot asks for the ways to all of them, and the route planner builds a table
+// for each it does not have: on dm_fort the first one stalled the server for 0.2 s. So every bot
+// frame one spot's table is built, or kept from being the oldest and freed.
+void BotKeepSniperRoutes(void) {
+	static int next;
+
+	if (numsniperspots < 2) return;
+	next = (next + 1) % numsniperspots;
+	const sniperspot_t &spot = sniperspots[next], &from = sniperspots[(next + 1) % numsniperspots];
+	bx.aas.AAS_AreaTravelTimeToGoalArea(from.areanum, (float *)from.origin, spot.areanum, TFL_DEFAULT);
+}
+
 // the best spot, 1 + index, that no other bot holds: a long view, and not too far to walk
 static int BotChooseSniperSpot(bot_state_t *bs) {
 	int best = 0;

@@ -38,6 +38,7 @@ void BotSetupDeathmatchAI(void);
 void BotShutdownDeathmatchAI(void);
 //search the map for sniper spots, once, as soon as the AAS is up
 void BotInitSniperSpots(void);
+void BotKeepSniperRoutes(void);
 //let the bot live within its deathmatch AI net
 void BotDeathmatchAI(bot_state_t *bs, float thinktime);
 //free waypoints
