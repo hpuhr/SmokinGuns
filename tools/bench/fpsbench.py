@@ -99,7 +99,7 @@ class Game:
 		raise SystemExit(f"nothing like {pattern!r} in {self.run}/log.txt")
 
 	def settle(self, quiet=3, timeout=45):
-		"""wait until the bots are in: each one that joins stops the game for some tenths of a second"""
+		"""wait until the map runs: its loading screen draws a frame per weapon, some tenths of a second each"""
 		end = time.monotonic() + timeout
 		while time.monotonic() < end:
 			time.sleep(0.5)
