@@ -397,6 +397,7 @@ vmCvar_t	cg_nopredict;
 vmCvar_t	cg_noPlayerAnims;
 vmCvar_t	cg_showmiss;
 vmCvar_t	cg_footsteps;
+vmCvar_t	cg_debugReverb;
 vmCvar_t	cg_addMarks;
 vmCvar_t	cg_brassTime;
 vmCvar_t	cg_viewsize;
@@ -599,6 +600,7 @@ static cvarTable_t		cvarTable[] = {
 	{ &cg_noPlayerAnims, "cg_noplayeranims", "0", CVAR_CHEAT },
 	{ &cg_showmiss, "cg_showmiss", "0", 0 },
 	{ &cg_footsteps, "cg_footsteps", "1", CVAR_CHEAT },
+	{ &cg_debugReverb, "cg_debugReverb", "0", 0 },
 	{ &cg_tracerChance, "cg_tracerchance", "0.8", CVAR_CHEAT },
 	{ &cg_tracerWidth, "cg_tracerwidth", "7", CVAR_CHEAT },
 	{ &cg_tracerLength, "cg_tracerlength", "500", CVAR_CHEAT },

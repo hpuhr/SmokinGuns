@@ -222,12 +222,13 @@ class Server:
 class Client:
 	"""One headless client. Use it as a context manager."""
 
-	def __init__(self, *extra_args, name="client", home=None, size=None):
+	def __init__(self, *extra_args, name="client", home=None, size=None, record=None):
 		"""home reuses the home directory of an earlier client, and keeps it. size is the screen's
-		(width, height), by default WIDTH and HEIGHT."""
+		(width, height), by default WIDTH and HEIGHT. record is a .wav file that receives the sound."""
 		self.name = name
 		self.width, self.height = size or (WIDTH, HEIGHT)
 		self.extra_args = list(extra_args)
+		self.record = record
 		self.own_home = home is None
 		self.home = home or tempfile.mkdtemp(prefix="sgui-")
 		self.log_path = os.path.join(self.home, f"{name}.log")
@@ -245,6 +246,11 @@ class Client:
 		env.pop("WAYLAND_DISPLAY", None)
 		env.update(DISPLAY=":" + display, SDL_VIDEO_DRIVER="x11",
 			SDL_AUDIO_DRIVER="dummy", ALSOFT_DRIVERS="null")
+		if self.record:
+			conf = os.path.join(self.home, "alsoft.conf")
+			with open(conf, "w") as f:
+				f.write(f"[general]\nchannels=stereo\nfrequency=48000\nsample-type=int16\n[wave]\nfile={self.record}\n")
+			env.update(ALSOFT_DRIVERS="wave", ALSOFT_CONF=conf)
 		self.env = env
 		self.log = open(self.log_path, "w")
 		# SGUI_GDB=1 runs the client in gdb, which writes a backtrace to the log when it crashes

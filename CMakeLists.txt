@@ -210,6 +210,7 @@ if (BUILD_CGAME)
         code/cgame/cg_playerstate.cpp
         code/cgame/cg_predict.cpp
         # code/cgame/cg_public.h
+        code/cgame/cg_reverb.cpp
         code/cgame/cg_servercmds.cpp
         code/cgame/cg_sg_utils.cpp
         code/cgame/cg_snapshot.cpp

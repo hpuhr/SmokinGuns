@@ -1341,6 +1341,7 @@ extern	vmCvar_t		cg_nopredict;
 extern	vmCvar_t		cg_noPlayerAnims;
 extern	vmCvar_t		cg_showmiss;
 extern	vmCvar_t		cg_footsteps;
+extern	vmCvar_t		cg_debugReverb;
 extern	vmCvar_t		cg_addMarks;
 extern	vmCvar_t		cg_brassTime;
 extern	vmCvar_t		cg_gun_frame;
@@ -1541,6 +1542,11 @@ void CG_ZoomUp_f( void );
 void CG_AddBufferedSound( sfxHandle_t sfx);
 
 void CG_DrawActiveFrame( int serverTime, stereoFrame_t stereoView, qboolean demoPlayback );
+
+//
+// cg_reverb.cpp
+//
+void CG_UpdateReverb( const vec3_t origin, qboolean inwater );
 
 
 //
