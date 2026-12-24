@@ -743,6 +743,27 @@ static void CG_LoadClientInfo( int clientNum, clientInfo_t *ci ) {
 
 /*
 ======================
+CG_RegisterPlayerModels
+
+Load every outfit while the map loads. Without that, the first player with an outfit who joins stops
+the game for some 45 ms.
+======================
+*/
+void CG_RegisterPlayerModels( void ) {
+	for ( const char *model : { "wq_male1", "wq_male2", "wq_male3", "wq_female1" } ) {
+		for ( const char *skin : { "red", "blue" } ) {
+			clientInfo_t	ci;
+
+			memset( &ci, 0, sizeof( ci ) );
+			Q_strncpyz( ci.modelName, model, sizeof( ci.modelName ) );
+			Q_strncpyz( ci.skinName, skin, sizeof( ci.skinName ) );
+			CG_LoadClientInfo( -1, &ci );
+		}
+	}
+}
+
+/*
+======================
 CG_CopyClientInfoModel
 ======================
 */

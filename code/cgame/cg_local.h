@@ -1649,6 +1649,7 @@ float	CG_MachinegunSpinAngle( centity_t *cent/*, qboolean reloading*/ );
 void CG_Turret( centity_t *cent );
 void CG_Fly( centity_t *cent);
 void CG_Player( centity_t *cent );
+void CG_RegisterPlayerModels( void );
 void CG_InitSunShadows( void );
 qboolean CG_CastsSunShadow( const vec3_t origin, float bottom, float top );
 void CG_ResetPlayerEntity( centity_t *cent );

@@ -1615,6 +1615,9 @@ static void CG_RegisterClients( void ) {
 		CG_LoadingClient( i );
 		CG_NewClientInfo( i );
 	}
+	if ( !cg_forceModel.integer ) {
+		CG_RegisterPlayerModels();
+	}
 	CG_BuildSpectatorString();
 }
 
