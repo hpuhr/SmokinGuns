@@ -125,6 +125,14 @@ class Game:
 		self.log.close()
 
 
+def others(own=()):
+	"""programs other than the desktop and the game that use the graphics card"""
+	out = subprocess.run(["nvidia-smi", "--query-compute-apps=pid,name", "--format=csv,noheader"], capture_output=True, text=True).stdout
+	out += "\n".join(re.findall(r"^\|\s+\d+\s+\S+\s+\S+\s+(\d+\s+\S+\s+\S+)", subprocess.run(["nvidia-smi"], capture_output=True, text=True).stdout, re.M))
+	return sorted({line for line in out.splitlines() if line.strip() and not re.search(r"Xorg|gnome-shell|Xwayland|gnome-system-monitor", line)
+		and not any(str(pid) in line.split() for pid in own)})
+
+
 def gpu():
 	return subprocess.Popen(["nvidia-smi", "--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits", "-lms", "250"],
 		stdout=subprocess.PIPE, text=True)
@@ -157,6 +165,8 @@ def main():
 			cvars.update({"r_fullscreen": "1", "r_mode": "-2", "r_swapInterval": "0", "common.framerate.max": "-1",
 				"common.framerate.maxUnfocused": "-1", "cg_drawFPS": "0", "bot_minplayers": str(a.bots), "sv_novis": "1"})
 			cvars.update(dict(a.set))
+			if others():
+				sys.exit(f"other programs use the graphics card: {others()}")
 			game = Game(bundle, a.out / a.tag / f"{map_}-{preset}", cvars, map_, shim)
 			windows = []
 			try:
@@ -185,6 +195,8 @@ def main():
 					if a.shots:
 						game.cmd("screenshotPNG", "fire")
 						time.sleep(1)
+				if others([game.proc.pid]):
+					print(f"UNRELIABLE, other programs use the graphics card: {others([game.proc.pid])}", flush=True)
 			finally:
 				game.quit()
 			frames = [float(line) for line in game.times.read_text().split()]
