@@ -1346,7 +1346,8 @@ void AAS_InitRouting(void)
 #endif //ROUTING_DEBUG
 	//
 	routingcachesize = 0;
-	max_routingcachesize = 1024 * (int) LibVarValue("max_routingcache", "4096");
+	// 128 MB: a cache of dm_fort takes 190 KB, and its bots fill over 500 a minute
+	max_routingcachesize = 1024 * (int) LibVarValue("max_routingcache", "131072");
 	// read any routing cache if available
 	AAS_ReadRouteCache();
 } //end of the function AAS_InitRouting
@@ -1795,8 +1796,8 @@ int AAS_AreaRouteToGoalArea(int areanum, vec3_t origin, int goalareanum, int tra
 	{
 		return qfalse;
 	} //end if
-	// make sure the routing cache doesn't grow to large
-	while(AvailableMemory() < 1 * 1024 * 1024) {
+	// make sure the routing cache doesn't grow to large; the game always reports available memory
+	while (AvailableMemory() < 1 * 1024 * 1024 || routingcachesize > max_routingcachesize) {
 		if (!AAS_FreeOldestCache()) break;
 	}
 	//
