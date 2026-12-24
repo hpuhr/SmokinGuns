@@ -218,14 +218,14 @@ def test_system_menu_sets_daemon_rendering(client):
 	open_system_tab(client, "ctr_graphics")
 	rendering = [c[5:] for c, (x, y, w, h) in menu_rects("settings_system.menu").items()
 		if c.startswith("cvar:") and x == 352]
-	expect(len(rendering) == 10, f"the Rendering column has {rendering}")
+	expect(len(rendering) == 11, f"the Rendering column has {rendering}")
 	for name in rendering:
 		start = len(client.log_text())
 		client.cmd(name)
 		client.wait_log(rf'"{name}" - |Unknown command|unknown', start=start)
 		expect("nknown" not in client.log_text()[start:], f"Daemon has no cvar {name}")
 	# Daemon applies most of them at the next vid_restart, which Apply runs
-	for item, expected in (("cvar:r_bloom", "1"), ("cvar:r_MSAA", "8"), ("cvar:r_lightMode", "1")):
+	for item, expected in (("cvar:r_bloom", "1"), ("cvar:r_MSAA", "0"), ("cvar:r_sunShadows", "0"), ("cvar:r_lightMode", "1")):
 		client.click("settings_system.menu", item)
 		start = len(client.log_text())
 		client.cmd(item[5:])
@@ -246,8 +246,8 @@ def test_quality_presets_set_daemon_rendering(client):
 			break
 		client.click("settings_system.menu", "cvar:ui_glCustom")
 	expect(cvar(client, "ui_glCustom") == "2", "the Quality item never chose Low")
-	for name, expected in (("r_lightMode", "3"), ("r_MSAA", "0"), ("r_picmip", "1"),
-			("r_ext_texture_filter_anisotropic", "4"), ("cg_mapLOD", "1")):
+	for name, expected in (("r_lightMode", "3"), ("r_MSAA", "2"), ("r_sunShadows", "1"), ("r_picmip", "0"),
+			("r_ext_texture_filter_anisotropic", "8"), ("cg_mapLOD", "2")):
 		start = len(client.log_text())
 		client.cmd(name)
 		line = client.wait_log(rf'"{name}" - [^\n]*', start=start).group(0)
@@ -1028,7 +1028,7 @@ def test_new_player_has_default_binds(client):
 	expect(found == expected, f"default binds: {found}")
 
 
-MAXIMUM_QUALITY = {"r_MSAA": "4", "r_ext_texture_filter_anisotropic": "16", "r_subdivisions": "1",
+MAXIMUM_QUALITY = {"r_MSAA": "8", "r_sunShadows": "3", "r_ext_texture_filter_anisotropic": "16", "r_subdivisions": "1",
 	"cg_mapLOD": "3", "ui_farclip": "0", "cg_farclip": "0"}
 
 

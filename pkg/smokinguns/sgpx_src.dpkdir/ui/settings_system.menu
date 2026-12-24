@@ -531,6 +531,22 @@ itemDef {
 	itemDef {
 		name graphics
 		group grpOpenGLExt
+		type ITEM_TYPE_MULTI
+		text "Shadows:"
+		cvar "r_sunShadows"
+		cvarFloatList { "Off" 0 "Low" 1 "Medium" 2 "High" 3 }
+		rect 352 230 256 20
+		textalign ITEM_ALIGN_RIGHT
+		textalignx 160
+		textaligny 18
+		textscale .28
+		forecolor 1 1 1 1
+		visible 0
+	}
+
+	itemDef {
+		name graphics
+		group grpOpenGLExt
 		type ITEM_TYPE_BUTTON
 		text "Reset to default"
 		rect 352 270 256 20
@@ -542,9 +558,10 @@ itemDef {
 		visible 0
 		action {
 			setcvar r_ext_texture_filter_anisotropic 16
-			setcvar r_MSAA 4
+			setcvar r_MSAA 8
 			setcvar r_FXAA 0
 			setcvar r_SSAO 1
+			setcvar r_sunShadows 3
 			setcvar r_highPrecisionRendering 1
 			setcvar r_toneMapping 0
 			setcvar r_colorGrading 1
