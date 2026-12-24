@@ -450,6 +450,7 @@ void AAS_CreateReversedReachability(void)
 {
 	int i, n;
 	aas_reversedlink_t *revlink;
+	aas_reversedreachability_t *revreach;
 	aas_reachability_t *reach;
 	aas_areasettings_t *settings;
 	char *ptr;
@@ -467,6 +468,23 @@ void AAS_CreateReversedReachability(void)
 	aasworld.reversedreachability = (aas_reversedreachability_t *) ptr;
 	//pointer to the memory for the reversed links
 	ptr += aasworld.numareas * sizeof(aas_reversedreachability_t);
+	//the links into an area lie side by side, for AAS_UpdateAreaRoutingCache
+	for (i = 1; i < aasworld.numareas; i++)
+	{
+		settings = &aasworld.areasettings[i];
+		for (n = 0; n < settings->numreachableareas && n < 128; n++)
+		{
+			aasworld.reversedreachability[aasworld.reachability[settings->firstreachablearea + n].areanum].numlinks++;
+		} //end for
+	} //end for
+	for (i = 0; i < aasworld.numareas; i++)
+	{
+		revreach = &aasworld.reversedreachability[i];
+		if (!revreach->numlinks) continue;
+		revreach->first = (aas_reversedlink_t *) ptr;
+		ptr += revreach->numlinks * sizeof(aas_reversedlink_t);
+		revreach->numlinks = 0;
+	} //end for
 	//check all reachabilities of all areas
 	for (i = 1; i < aasworld.numareas; i++)
 	{
@@ -481,14 +499,13 @@ void AAS_CreateReversedReachability(void)
 			//reachability link
 			reach = &aasworld.reachability[settings->firstreachablearea + n];
 			//
-			revlink = (aas_reversedlink_t *) ptr;
-			ptr += sizeof(aas_reversedlink_t);
+			revreach = &aasworld.reversedreachability[reach->areanum];
+			revlink = revreach->first + revreach->numlinks;
+			if (revreach->numlinks++) (revlink - 1)->next = revlink;
 			//
 			revlink->areanum = i;
 			revlink->linknum = settings->firstreachablearea + n;
-			revlink->next = aasworld.reversedreachability[reach->areanum].first;
-			aasworld.reversedreachability[reach->areanum].first = revlink;
-			aasworld.reversedreachability[reach->areanum].numlinks++;
+			revlink->traveltime = reach->traveltime;
 		} //end for
 	} //end for
 #ifdef DEBUG
@@ -1342,6 +1359,9 @@ void AAS_InitRouting(void)
 // AAS_UpdateAreaRoutingCache.
 static unsigned short int *routelinktimes;
 static int numroutelinktimes;
+// For every area, the time left from which on none of its links out betters the time of a link into
+// it (0: none of its links out is settled yet), for AAS_UpdateAreaRoutingCache.
+static int *routeareabounds;
 
 //===========================================================================
 void AAS_FreeRoutingCaches(void)
@@ -1365,6 +1385,8 @@ void AAS_FreeRoutingCaches(void)
 	if (routelinktimes) FreeMemory(routelinktimes);
 	routelinktimes = NULL;
 	numroutelinktimes = 0;
+	if (routeareabounds) FreeMemory(routeareabounds);
+	routeareabounds = NULL;
 	if (aasworld.portalupdate) FreeMemory(aasworld.portalupdate);
 	aasworld.portalupdate = NULL;
 	// free lists with areas the reachabilities go through
@@ -1391,20 +1413,24 @@ void AAS_FreeRoutingCaches(void)
 // walked to and fro between two such areas.  This times every link, from its start over the
 // best way on (Dijkstra over the links), so an area's time is that of a link one can take and
 // following the best links always lowers the time left.
-struct routeheapentry_t {
-	int time, linknum, areanum;	// link, its travel time to the goal, the area it starts in
-	bool operator>(const routeheapentry_t &o) const { return time > o.time; }
+//
+// On dm_fort's 75000 links that took 8 ms for every new goal, so the links wait in a list for every
+// time instead of a heap, and those that cannot better any other link's time do not wait at all.
+struct routequeueentry_t {
+	int linknum, areanum;	// link, the area it starts in
+	int next;				// entry with the same time, -1 for none
 };
-static std::vector<routeheapentry_t> routeheap;	// smallest time first
+static std::vector<routequeueentry_t> routequeue;
+static std::vector<int> routequeuetimes(0x10000, -1);	// first entry of every time
+static std::vector<int> routeareas;						// areas with a link that has a time
 
 void AAS_UpdateAreaRoutingCache(aas_routingcache_t *areacache)
 {
-	int i, areanum, nextareanum, nextclusterareanum, cluster, badtravelflags, clusterareanum, linknum, t, l;
+	int i, areanum, nextareanum, cluster, badtravelflags, clusterareanum, linknum, t, l, bound, lasttime, entry;
 	int numreachabilityareas;
-	aas_reachability_t *reach;
+	aas_areasettings_t *settings;
 	aas_reversedlink_t *revlink;
-	unsigned short int *areatraveltimes;
-	const auto later = std::greater<routeheapentry_t>();
+	unsigned short int *areatraveltimes, *linktimes;
 
 #ifdef ROUTING_DEBUG
 	numareacacheupdates++;
@@ -1426,9 +1452,13 @@ void AAS_UpdateAreaRoutingCache(aas_routingcache_t *areacache)
 		routelinktimes = (unsigned short int *) GetClearedMemory(numroutelinktimes * sizeof(unsigned short int));
 	} //end if
 	else Com_Memset(routelinktimes, 0, numroutelinktimes * sizeof(unsigned short int));
+	if (!routeareabounds) routeareabounds = (int *) GetClearedMemory(aasworld.numareas * sizeof(int));
+	else Com_Memset(routeareabounds, 0, aasworld.numareas * sizeof(int));
 	//
 	areacache->traveltimes[clusterareanum] = areacache->starttraveltime;
-	routeheap.clear();
+	routequeue.clear();
+	routeareas.clear();
+	lasttime = 0;
 	// first the links into the goal area; then, from the unsettled link with the least time left,
 	// the links into the area it starts in: their own time, the way through that area and the
 	// settled link's time
@@ -1437,52 +1467,73 @@ void AAS_UpdateAreaRoutingCache(aas_routingcache_t *areacache)
 	areatraveltimes = NULL;
 	for (;;)
 	{
-		for (i = 0, revlink = aasworld.reversedreachability[areanum].first; revlink; revlink = revlink->next, i++)
+		bound = 1;
+		//if allowed to enter the area, and it has no not allowed travel flag
+		if (!(aasworld.areasettings[areanum].areaflags & AREA_DISABLED) &&
+				!(AAS_AreaContentsTravelFlags_inline(areanum) & badtravelflags))
 		{
-			linknum = revlink->linknum;
-			reach = &aasworld.reachability[linknum];
-			//if there is used an undesired travel type
-			if (AAS_TravelFlagForType_inline(reach->traveltype) & badtravelflags) continue;
-			//if not allowed to enter the next area
-			if (aasworld.areasettings[reach->areanum].areaflags & AREA_DISABLED) continue;
-			//if the next area has a not allowed travel flag
-			if (AAS_AreaContentsTravelFlags_inline(reach->areanum) & badtravelflags) continue;
-			//number of the area the reversed reachability leads to
-			nextareanum = revlink->areanum;
-			//get the cluster number of the area
-			cluster = aasworld.areasettings[nextareanum].cluster;
-			//don't leave the cluster
-			if (cluster > 0 && cluster != areacache->cluster) continue;
-			//get the number of the area in the cluster
-			if (AAS_ClusterAreaNum(areacache->cluster, nextareanum) >= numreachabilityareas) continue;
-			//
-			l = t + (areatraveltimes ? areatraveltimes[i] : 0) + reach->traveltime;
-			if (l > 0xffff) l = 0xffff;
-			if (routelinktimes[linknum] && routelinktimes[linknum] <= l) continue;
-			routelinktimes[linknum] = l;
-			routeheap.push_back({l, linknum, nextareanum});
-			std::push_heap(routeheap.begin(), routeheap.end(), later);
-		} //end for
-		//settle the next link: the first one settled of an area is its best
-		do
-		{
-			if (routeheap.empty()) return;
-			std::pop_heap(routeheap.begin(), routeheap.end(), later);
-			t = routeheap.back().time;
-			linknum = routeheap.back().linknum;
-			areanum = routeheap.back().areanum;
-			routeheap.pop_back();
-		} while (routelinktimes[linknum] != t);
-		nextclusterareanum = AAS_ClusterAreaNum(areacache->cluster, areanum);
-		areacache->linktimes[clusterlinkoffsets[areacache->cluster][nextclusterareanum] +
-			linknum - aasworld.areasettings[areanum].firstreachablearea] = t;
-		if (!areacache->traveltimes[nextclusterareanum] || areacache->traveltimes[nextclusterareanum] > t)
-		{
-			areacache->traveltimes[nextclusterareanum] = t;
-			areacache->reachabilities[nextclusterareanum] = linknum - aasworld.areasettings[areanum].firstreachablearea;
+			for (i = 0, revlink = aasworld.reversedreachability[areanum].first; revlink; revlink = revlink->next, i++)
+			{
+				linknum = revlink->linknum;
+				l = t + (areatraveltimes ? areatraveltimes[i] : 0) + revlink->traveltime;
+				if (l > 0xffff) l = 0xffff;
+				if (routelinktimes[linknum])
+				{
+					bound = std::max(bound, std::min(l, (int) routelinktimes[linknum]) - revlink->traveltime);
+					if (routelinktimes[linknum] <= l) continue;
+				} //end if
+				else
+				{
+					//if there is used an undesired travel type
+					if (AAS_TravelFlagForType_inline(aasworld.reachability[linknum].traveltype) & badtravelflags) continue;
+					//don't leave the cluster
+					cluster = aasworld.areasettings[revlink->areanum].cluster;
+					if (cluster > 0 && cluster != areacache->cluster) continue;
+					//get the number of the area in the cluster
+					if (AAS_ClusterAreaNum(areacache->cluster, revlink->areanum) >= numreachabilityareas) continue;
+					bound = std::max(bound, l - revlink->traveltime);
+				} //end else
+				routelinktimes[linknum] = l;
+				//the way through the area the link starts in takes 1 at least
+				nextareanum = revlink->areanum;
+				if (routeareabounds[nextareanum] && l + 1 >= routeareabounds[nextareanum]) continue;
+				routequeue.push_back({linknum, nextareanum, routequeuetimes[l]});
+				routequeuetimes[l] = (int) routequeue.size() - 1;
+				lasttime = std::max(lasttime, l);
+			} //end for
 		} //end if
+		if (!routeareabounds[areanum]) routeareas.push_back(areanum);
+		routeareabounds[areanum] = bound;
+		//settle the next link that can better others
+		for (;;)
+		{
+			while (t <= lasttime && routequeuetimes[t] < 0) t++;
+			if (t > lasttime) break;
+			entry = routequeuetimes[t];
+			routequeuetimes[t] = routequeue[entry].next;
+			linknum = routequeue[entry].linknum;
+			areanum = routequeue[entry].areanum;
+			if (routelinktimes[linknum] == t && (!routeareabounds[areanum] || t + 1 < routeareabounds[areanum])) break;
+		} //end for
+		if (t > lasttime) break;
 		//travel times through the area from where each link into it ends to this link's start
 		areatraveltimes = aasworld.areatraveltimes[areanum][linknum - aasworld.areasettings[areanum].firstreachablearea];
+	} //end for
+	//an area's time is that of its best link
+	for (int routearea : routeareas)
+	{
+		settings = &aasworld.areasettings[routearea];
+		clusterareanum = AAS_ClusterAreaNum(areacache->cluster, routearea);
+		linktimes = areacache->linktimes + clusterlinkoffsets[areacache->cluster][clusterareanum];
+		for (i = 0; i < settings->numreachableareas; i++)
+		{
+			l = linktimes[i] = routelinktimes[settings->firstreachablearea + i];
+			if (l && (!areacache->traveltimes[clusterareanum] || l < areacache->traveltimes[clusterareanum]))
+			{
+				areacache->traveltimes[clusterareanum] = l;
+				areacache->reachabilities[clusterareanum] = i;
+			} //end if
+		} //end for
 	} //end for
 } //end of the function AAS_UpdateAreaRoutingCache
 //===========================================================================

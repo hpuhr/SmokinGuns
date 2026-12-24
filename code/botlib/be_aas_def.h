@@ -162,6 +162,7 @@ typedef struct aas_reversedlink_s
 {
 	int linknum;								//the aas_areareachability_t
 	int areanum;								//reachable from this area
+	int traveltime;								//of the link
 	struct aas_reversedlink_s *next;			//next link
 } aas_reversedlink_t;
 
