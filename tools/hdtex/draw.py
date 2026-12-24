@@ -9,10 +9,12 @@ Work folder ~/image_ai/work/sg_hd2: orig/ (1.1's files), maps/SET.tsv (texlist.p
   k9:   FLUX.2 klein 9B redraw with repainted wrap edges, the largest surfaces first  -> out/SET/s1
         A picture in SAME is a colour variant of another one and takes over its redraw.
         A dark picture is brightened for the drawing and darkened again.
+        LINES: {texture: (v or h, strips)} for boards with light lines between them, see darken_lines.
+        EDGE: {texture: pixels} cut off all around, for a dark rim that the model takes for the end of the object;
+        its drawing is trimmed.
   post: the size, colours, contrast and alpha of the original                        -> out/SET/final, out/SET/cmp
         KEEP: the original already has the final size and stays as it is.
-        GAPS: {texture: arguments of darken_gaps} for boards that the model drew with daylight between them.
-        CROP: {texture: (x0, y0, x1, y1)} in pixels of the drawing, for an object that does not fill it.
+        OUTLINE: plants that keep the outline of the drawing.
 Both skip what exists; --only does its pictures again. --part shares post among N processes.
 """
 import argparse, json, shutil, sys, time
@@ -62,7 +64,11 @@ def k9(m, only, seed):
     flat = set(spec.OBJECT); t0 = time.time()
     todo = [(r, p) for r, p in items if key(p) not in same and key(p) not in keep and (only or not E.stage(m, "s1", p).exists())]
     for n, (root, rel) in enumerate(todo, 1):
-        rgb, gain = drawing(root, rel, cut)
+        rgb, gain = drawing(root, rel, cut); lines = getattr(spec, "LINES", {}).get(key(rel))
+        if lines:
+            rgb = darken_lines(rgb, *lines)
+        e = getattr(spec, "EDGE", {}).get(key(rel), 0)
+        rgb = rgb.crop((e, e, rgb.width - e, rgb.height - e)).resize(rgb.size, Image.BICUBIC) if e else rgb
         size = getattr(spec, "SIZE", {}).get(key(rel)) or final_size(*rgb.size)
         w, h = E.redraw_size(*size)
         bright = Image.fromarray((np.asarray(rgb, np.float32) * gain).clip(0, 255).astype(np.uint8))
@@ -78,18 +84,24 @@ def k9(m, only, seed):
         print(f"k9 {n}/{len(todo)} {rel} {w}x{h}{' seams' if seams else ''}{f' gain {gain:.1f}' if gain > 1 else ''} {time.time() - t0:.0f}s", flush=True)
 
 
-def darken_gaps(a, way, light, colour, strips):
-    """daylight between boards turns into a dark gap; strips: (from, to) across the boards
-    in pixels of the drawing, or (from, to, start, end) where the gap does not run through"""
+def darken_lines(rgb, way, strips):
+    """the thin light lines between boards that 1.1's sharpening left, dark: the model takes them for daylight.
+    strips: (from, to) across the boards, or (from, to, start, end), as shares of the picture"""
+    a = np.asarray(rgb, np.float32)
     if way == "h":
-        return darken_gaps(a.transpose(1, 0, 2), "v", light, colour, strips).transpose(1, 0, 2)
-    lum = a.mean(2); m = (lum > light) & (a.max(2) - a.min(2) < colour * a.max(2)); inside = np.zeros_like(m)
+        a = a.transpose(1, 0, 2)
+    lum = a.mean(2); h, w = lum.shape; inside = np.zeros(lum.shape, bool)
     for x0, x1, *run in strips:
-        inside[slice(*(run or [None])), max(0, x0 - 5):x1 + 5] = True
-    m = ndi.binary_closing(np.pad(m & inside, ((25, 25), (0, 0)), "edge"), np.ones((25, 3)))[25:-25]
-    m = ndi.binary_dilation(m, iterations=2) & inside
-    soft = ndi.gaussian_filter(m.astype(np.float32), 1)[..., None]
-    return a * (1 - soft) + np.median(a[lum <= np.percentile(lum, 4)], 0) * soft
+        y0, y1 = run or (0, 1)
+        inside[int(y0 * h):int(np.ceil(y1 * h)), max(0, int(x0 * w) - 1):int(np.ceil(x1 * w)) + 1] = True
+    low = ndi.grey_opening(lum, size=(1, 3))   # without lines of one or two pixels
+    thin = inside & (lum - low > 0.12 * lum.mean() + 4)
+    dark = 0.45
+    if max(x[1] - x[0] for x in strips) > 0.1:   # a whole field of boards: lines that run on take the board's colour
+        thin = ndi.binary_dilation(ndi.binary_opening(thin, np.ones((6, 1))), np.ones((5, 1))) & inside; dark = 0.85
+    a = np.where(thin[..., None], dark * ndi.grey_opening(a, size=(1, 3, 1)), a)
+    a = a.clip(0, 255).astype(np.uint8)
+    return Image.fromarray(a.transpose(1, 0, 2) if way == "h" else a)
 
 
 def fill_cutout(a, original):
@@ -100,6 +112,22 @@ def fill_cutout(a, original):
     near = ndi.distance_transform_edt(ndi.binary_dilation(empty, iterations=3), return_indices=True)[1]
     out = a.copy(); out[wrong] = a[near[0], near[1]][wrong]
     return out
+
+
+def trim(a):
+    """cuts off the black background around an object that was drawn a little too small"""
+    dark = a.max(2) < 30; rows = np.where(dark.mean(1) < 0.4)[0]; cols = np.where(dark.mean(0) < 0.4)[0]
+    return a[rows[0] + 2:rows[-1] - 1, cols[0] + 2:cols[-1] - 1]
+
+
+def own_outline(drawn, original):
+    """a plant drawn on black with the outline of the drawing, in the original's colours"""
+    o = np.asarray(original.convert("RGBA"), np.float32); o = o[..., :3][o[..., 3] > 127]
+    top = ndi.gaussian_filter(drawn.max(2), 0.6); alpha = ((top - 14) / 26).clip(0, 1); have = alpha > 0.7
+    d = drawn[have]; new = (drawn - d.mean(0)) * (o.std() / max(d.std(), 1)).clip(0.8, 1.25) + 0.5 * (o.mean(0) + d.mean(0) * o.mean() / d.mean())
+    near = ndi.distance_transform_edt(~have, return_indices=True)[1]
+    new = np.where(have[..., None], new, new[near[0], near[1]])
+    return Image.fromarray(np.dstack([new, alpha * 255]).clip(0, 255).astype(np.uint8), "RGBA")
 
 
 def post(m, only, part):
@@ -117,9 +145,10 @@ def post(m, only, part):
         if not src.exists():
             print("no redraw yet:", rel); continue
         original = Image.open(root / rel); rgb = original.convert("RGB"); tx, ty = E.tiling(Image.open(root / base).convert("RGB"))
-        drawn = np.asarray(Image.open(src).convert("RGB"), np.float32); gaps = getattr(spec, "GAPS", {}).get(key(base))
-        drawn = darken_gaps(drawn, *gaps) if gaps else fill_cutout(drawn, original) if key(rel) in spec.CUTOUT else drawn
-        x0, y0, x1, y1 = getattr(spec, "CROP", {}).get(key(base), (0, 0, *drawn.shape[1::-1])); drawn = drawn[y0:y1, x0:x1]
+        drawn = np.asarray(Image.open(src).convert("RGB"), np.float32)
+        drawn = fill_cutout(drawn, original) if key(rel) in spec.CUTOUT and key(rel) not in getattr(spec, "OUTLINE", []) else drawn
+        if key(rel) in getattr(spec, "EDGE", {}):
+            drawn = trim(drawn)
         new = E.resize_wrap(drawn, *(sizes.get(key(rel)) or final_size(*rgb.size)), tx, ty)
         for stage in ("s2", "s1") if base != rel else ("s2",):   # E.run_post reads both for its comparison picture
             dst = E.stage(m, stage, rel); dst.parent.mkdir(parents=True, exist_ok=True)
@@ -127,6 +156,10 @@ def post(m, only, part):
         ready.add(key(rel))
     if ready:
         E.run_post(m, ready)
+    for root, rel in todo:
+        if key(rel) in ready & set(getattr(spec, "OUTLINE", [])):
+            drawn = np.asarray(Image.open(E.stage(m, "s2", rel)).convert("RGB"), np.float32)
+            own_outline(drawn, Image.open(root / rel)).save(E.BASE / "out" / m / "final" / rel)
 
 
 if __name__ == "__main__":
