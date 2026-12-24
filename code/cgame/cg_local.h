@@ -1649,6 +1649,8 @@ float	CG_MachinegunSpinAngle( centity_t *cent/*, qboolean reloading*/ );
 void CG_Turret( centity_t *cent );
 void CG_Fly( centity_t *cent);
 void CG_Player( centity_t *cent );
+void CG_InitSunShadows( void );
+qboolean CG_CastsSunShadow( const vec3_t origin, float bottom, float top );
 void CG_ResetPlayerEntity( centity_t *cent );
 void CG_AnimateSkeletalModel( refEntity_t *ent );
 void CG_AddRefEntityWithPowerups( refEntity_t *ent, entityState_t *state, int team );

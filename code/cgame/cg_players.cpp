@@ -1758,6 +1758,57 @@ static void CG_PlayerSprites( centity_t *cent ) {
 	}
 }
 
+static qboolean	sunShadows;
+static vec3_t	sunDirection;
+
+/*
+===============
+CG_InitSunShadows
+
+Finds out whether the renderer draws the shadows of models in the sun (r_sunShadows), and where the
+sun of the map stands. Call it after the renderer has loaded the map.
+===============
+*/
+void CG_InitSunShadows( void ) {
+	char	value[MAX_CVAR_VALUE_STRING];
+
+	trap_Cvar_VariableStringBuffer( "r_sunShadows", value, sizeof(value) );
+	sunShadows = atoi( value ) > 0 ? qtrue : qfalse;
+	trap_Cvar_VariableStringBuffer( "r_sunDirection", value, sizeof(value) );
+	if ( sscanf( value, "%f %f %f", &sunDirection[0], &sunDirection[1], &sunDirection[2] ) != 3 ) {
+		sunShadows = qfalse;
+	}
+}
+
+/*
+===============
+CG_CastsSunShadow
+
+The renderer does not know what stands between a model and the sun, and would draw the shadow of
+someone in a house on the ground outside. True if the sun shines on the model at the height bottom
+or top over its origin.
+===============
+*/
+qboolean CG_CastsSunShadow( const vec3_t origin, float bottom, float top ) {
+	if ( !sunShadows ) {
+		return qfalse;
+	}
+
+	for ( float height : { bottom, top } ) {
+		vec3_t	start, end;
+		trace_t	trace;
+
+		VectorCopy( origin, start );
+		start[2] += height;
+		VectorMA( start, 16384, sunDirection, end );
+		trap_CM_BoxTrace_New( &trace, start, end, NULL, NULL, 0, MASK_SOLID );
+		if ( !trace.startsolid && ( trace.fraction == 1.0f || ( trace.surfaceFlags & SURF_SKY ) ) ) {
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 /*
 ===============
 CG_PlayerShadow
@@ -2848,8 +2899,17 @@ void CG_Player( centity_t *cent ) {
 	}
 #endif
 
-	// add the shadow
-	shadow = CG_PlayerShadow( cent, &shadowPlane, legs.origin );
+	// the sun draws the shadow of a player. Feet in the shade still get the round mark below them
+	const qboolean sunShadow = CG_CastsSunShadow( cent->lerpOrigin, -16, 24 );
+	if ( !sunShadow ) {
+		renderfx |= RF_NOSHADOW;
+	}
+	if ( sunShadow && CG_CastsSunShadow( cent->lerpOrigin, -16, -16 ) ) {
+		shadow = qfalse;
+		shadowPlane = 0;
+	} else {
+		shadow = CG_PlayerShadow( cent, &shadowPlane, legs.origin );
+	}
 
 	if ( cg_shadows.integer == 3 && shadow && cg_cheats) {
 #ifdef DAEMON_TODO4
@@ -2863,6 +2923,17 @@ void CG_Player( centity_t *cent ) {
 	legs.renderfx = renderfx;
 	if(cg.snap->ps.persistant[PERS_TEAM] < TEAM_SPECTATOR)
 		legs.renderfx &= ~RF_THIRD_PERSON;
+
+	if ( sunShadow && ( renderfx & RF_THIRD_PERSON ) && !( legs.renderfx & RF_THIRD_PERSON ) ) {
+		// the legs that players see of themselves are half as big again: other ones cast the shadow
+		refEntity_t	shadowLegs = legs;
+
+		shadowLegs.renderfx = renderfx;
+		VectorNormalize( shadowLegs.axis[0] );
+		VectorNormalize( shadowLegs.axis[1] );
+		CG_AddRefEntityWithPowerups( &shadowLegs, &cent->currentState, ci->team );
+		legs.renderfx |= RF_NOSHADOW;
+	}
 
 	CG_AddRefEntityWithPowerups( &legs, &cent->currentState, ci->team );
 

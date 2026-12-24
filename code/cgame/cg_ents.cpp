@@ -414,6 +414,10 @@ static void CG_Item( centity_t *cent ) {
 		ent.nonNormalizedAxes = qtrue;
 	}
 
+	if ( !CG_CastsSunShadow( ent.origin, 4, 12 ) ) {
+		ent.renderfx |= RF_NOSHADOW;
+	}
+
 	// add to refresh list
 	trap_R_AddRefEntityToScene(&ent);
 
