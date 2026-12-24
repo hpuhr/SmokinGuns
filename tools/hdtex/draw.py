@@ -11,12 +11,15 @@ Work folder ~/image_ai/work/sg_hd2: orig/ (1.1's files), maps/SET.tsv (texlist.p
         A dark picture is brightened for the drawing and darkened again.
   post: the size, colours, contrast and alpha of the original                        -> out/SET/final, out/SET/cmp
         KEEP: the original already has the final size and stays as it is.
+        GAPS: {texture: arguments of darken_gaps} for boards that the model drew with daylight between them.
+        CROP: {texture: (x0, y0, x1, y1)} in pixels of the drawing, for an object that does not fill it.
 Both skip what exists; --only does its pictures again. --part shares post among N processes.
 """
 import argparse, json, shutil, sys, time
 from pathlib import Path
 import numpy as np
 from PIL import Image
+from scipy import ndimage as ndi
 
 sys.path.insert(0, str(Path.home() / "image_ai/work/etl_textures/tools"))
 import etl_hd as E  # noqa: E402
@@ -75,6 +78,30 @@ def k9(m, only, seed):
         print(f"k9 {n}/{len(todo)} {rel} {w}x{h}{' seams' if seams else ''}{f' gain {gain:.1f}' if gain > 1 else ''} {time.time() - t0:.0f}s", flush=True)
 
 
+def darken_gaps(a, way, light, colour, strips):
+    """daylight between boards turns into a dark gap; strips: (from, to) across the boards
+    in pixels of the drawing, or (from, to, start, end) where the gap does not run through"""
+    if way == "h":
+        return darken_gaps(a.transpose(1, 0, 2), "v", light, colour, strips).transpose(1, 0, 2)
+    lum = a.mean(2); m = (lum > light) & (a.max(2) - a.min(2) < colour * a.max(2)); inside = np.zeros_like(m)
+    for x0, x1, *run in strips:
+        inside[slice(*(run or [None])), max(0, x0 - 5):x1 + 5] = True
+    m = ndi.binary_closing(np.pad(m & inside, ((25, 25), (0, 0)), "edge"), np.ones((25, 3)))[25:-25]
+    m = ndi.binary_dilation(m, iterations=2) & inside
+    soft = ndi.gaussian_filter(m.astype(np.float32), 1)[..., None]
+    return a * (1 - soft) + np.median(a[lum <= np.percentile(lum, 4)], 0) * soft
+
+
+def fill_cutout(a, original):
+    """where the drawing left the black background inside the original's outline: the nearest drawn colour"""
+    o = np.asarray(original.convert("RGBA").resize((a.shape[1], a.shape[0]), Image.BICUBIC), np.float32)
+    empty = a.max(2) < 9
+    wrong = ndi.binary_dilation(empty, iterations=2) & (o[..., 3] > 100) & (o[..., :3].max(2) > 24)
+    near = ndi.distance_transform_edt(ndi.binary_dilation(empty, iterations=3), return_indices=True)[1]
+    out = a.copy(); out[wrong] = a[near[0], near[1]][wrong]
+    return out
+
+
 def post(m, only, part):
     spec, items, files = listing(m, only)
     same, keep = getattr(spec, "SAME", {}), getattr(spec, "KEEP", [])
@@ -89,8 +116,11 @@ def post(m, only, part):
         src = E.stage(m, "s1", base)
         if not src.exists():
             print("no redraw yet:", rel); continue
-        rgb = Image.open(root / rel).convert("RGB"); tx, ty = E.tiling(Image.open(root / base).convert("RGB"))
-        new = E.resize_wrap(np.asarray(Image.open(src).convert("RGB"), np.float32), *(sizes.get(key(rel)) or final_size(*rgb.size)), tx, ty)
+        original = Image.open(root / rel); rgb = original.convert("RGB"); tx, ty = E.tiling(Image.open(root / base).convert("RGB"))
+        drawn = np.asarray(Image.open(src).convert("RGB"), np.float32); gaps = getattr(spec, "GAPS", {}).get(key(base))
+        drawn = darken_gaps(drawn, *gaps) if gaps else fill_cutout(drawn, original) if key(rel) in spec.CUTOUT else drawn
+        x0, y0, x1, y1 = getattr(spec, "CROP", {}).get(key(base), (0, 0, *drawn.shape[1::-1])); drawn = drawn[y0:y1, x0:x1]
+        new = E.resize_wrap(drawn, *(sizes.get(key(rel)) or final_size(*rgb.size)), tx, ty)
         for stage in ("s2", "s1") if base != rel else ("s2",):   # E.run_post reads both for its comparison picture
             dst = E.stage(m, stage, rel); dst.parent.mkdir(parents=True, exist_ok=True)
             Image.fromarray(new.clip(0, 255).astype(np.uint8)).save(dst)
