@@ -17,18 +17,19 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter
 
-#            slope  roughness  metal
+# kind: slope, roughness. The slopes are lower than those of the ET Godot port: in Daemon 0.45 drew a net of
+# bright ridges on rock. Nothing is metal in the sense of the metal map: without reflections it turns black.
 KINDS = {
-    "stone":  (0.22, 0.85, 0),   # 0.45, as in the Godot port of ET, drew a net of bright ridges in Daemon
-    "plaster": (0.12, 0.90, 0),
-    "wood":   (0.30, 0.75, 0),
-    "metal":  (0.25, 0.50, 0.9),
-    "rust":   (0.12, 0.85, 0),   # metal rusty all over: as "metal" it became glossy black lumps
-    "ground": (0.45, 0.95, 0),
-    "fine":   (0.13, 0.95, 0),   # fine sand and snow
-    "leaves": (0.35, 0.60, 0),
-    "cloth":  (0.30, 0.90, 0),
-    "glass":  (0.05, 0.10, 0),
+    "stone": (0.22, 0.85),
+    "wood": (0.30, 0.75),
+    "plaster": (0.12, 0.90),
+    "metal": (0.12, 0.55),
+    "rust": (0.12, 0.85),
+    "ground": (0.22, 0.95),
+    "fine": (0.13, 0.95),     # fine sand and snow
+    "leaves": (0.35, 0.60),
+    "cloth": (0.15, 0.90),
+    "print": (0.04, 0.85),    # wallpaper, carpets: the pattern is colour and no relief
 }
 BANDS = (0.75, 1.5, 3, 6, 12, 24, 48)   # blurs in pixels of a 1024 picture
 
@@ -76,7 +77,7 @@ def occlusion(h, wrap, reach):
 
 
 def derive(im, kind, wrap=True):
-    slope, rough, metal = KINDS[kind]
+    slope, rough = KINDS[kind]
     rgb = np.asarray(im.convert("RGB"), float)
     solid = None
     if im.mode == "RGBA":
@@ -95,12 +96,7 @@ def derive(im, kind, wrap=True):
         ao = np.where(inside, ao, 1)
     crevice = np.clip((1 - ao) / 0.5, 0, 1)
     r = np.clip(rough + 0.15 * crevice - 0.15 * (lum - lum[inside].mean()), 0.04, 1)
-    m = np.zeros_like(lum)
-    if metal:  # rust, coloured and more red than blue, is no metal
-        hi, lo = rgb.max(-1), rgb.min(-1)
-        rust = np.clip(((hi - lo) / np.maximum(hi, 1) - 0.12) / 0.18, 0, 1) * (rgb[..., 0] > rgb[..., 2])
-        m = metal * (1 - rust)
-    orm = np.stack([ao, r, m], -1)
+    orm = np.stack([ao, r, np.zeros_like(lum)], -1)
     size = (lum.shape[1] // 2, lum.shape[0] // 2)
     save = lambda a: Image.fromarray((a.clip(0, 1) * 255 + 0.5).astype(np.uint8))  # noqa: E731
     return save(n * 0.5 + 0.5), save(orm).resize(size, Image.BOX)
