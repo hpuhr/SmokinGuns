@@ -207,6 +207,19 @@ def test_settings_menus_set_existing_cvars(client):
 	expect(not missing, f"the menus set cvars that do not exist: {missing}")
 
 
+def test_menus_have_no_dead_items(client):
+	# These cvars do nothing in the port, and the last three did nothing in 1.1 either. No shader of
+	# the game has a heat haze stage, and the game sets no color grading map.
+	dead = ("r_heatHaze", "r_colorGrading", "sv_pure", "sv_minping", "sv_maxping", "cg_autoswitch",
+		"cg_noTaunt", "g_needpassword")
+	folder = os.path.join(REPO, "pkg", "smokinguns", "sgpx_src.dpkdir", "ui")
+	for menu_file in sorted(f for f in os.listdir(folder) if f.endswith(".menu")):
+		text = open(os.path.join(folder, menu_file), encoding="latin-1").read()
+		text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+		found = [name for name in dead if re.search(rf"\b{name}\b", text, re.I)]
+		expect(not found, f"{menu_file} still sets {found}")
+
+
 def test_system_menu_sets_daemon_rendering(client):
 	# The 1.1 System menus set GL extension and framebuffer effect cvars that Daemon lacks. Both
 	# now show Daemon's rendering settings in their place. Lighting sets Daemon's r_lightMode in
@@ -218,7 +231,7 @@ def test_system_menu_sets_daemon_rendering(client):
 	open_system_tab(client, "ctr_graphics")
 	rendering = [c[5:] for c, (x, y, w, h) in menu_rects("settings_system.menu").items()
 		if c.startswith("cvar:") and x == 352]
-	expect(len(rendering) == 11, f"the Rendering column has {rendering}")
+	expect(len(rendering) == 9, f"the Rendering column has {rendering}")
 	for name in rendering:
 		start = len(client.log_text())
 		client.cmd(name)

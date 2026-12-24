@@ -557,27 +557,10 @@ itemDef {
 	itemDef {
 	  		name shoot
 		group grpControls
-	  		type ITEM_TYPE_YESNO
-		text "Autoswitch:"
-		cvar "cg_autoswitch"
-		rect 165 190 180 20
-	  		textalign ITEM_ALIGN_RIGHT
-	  		textalignx 85
-	  		textaligny 17
-		textscale .25
-	  		forecolor 1 1 1 1
-	  		visible 1
-		mouseenter { show yesno_message }
-		mouseexit { hide yesno_message }
-			}
-
-	itemDef {
-	  		name shoot
-		group grpControls
 	  		type ITEM_TYPE_BIND
 		text "WeapNum1:"
 		cvar "weapon 1"
-		rect 165 210 180 20
+		rect 165 190 180 20
 	  		textalign ITEM_ALIGN_RIGHT
 	  		textalignx 85
 	  		textaligny 17
@@ -594,7 +577,7 @@ itemDef {
 	  		type ITEM_TYPE_BIND
 		text "WeapNum2:"
 		cvar "weapon 2"
-		rect 165 230 180 20
+		rect 165 210 180 20
 	  		textalign ITEM_ALIGN_RIGHT
 	  		textalignx 85
 	  		textaligny 17
@@ -611,7 +594,7 @@ itemDef {
 	  		type ITEM_TYPE_BIND
 		text "WeapNum3:"
 		cvar "weapon 3"
-		rect 165 250 180 20
+		rect 165 230 180 20
 	  		textalign ITEM_ALIGN_RIGHT
 	  		textalignx 85
 		textaligny 17
@@ -628,7 +611,7 @@ itemDef {
 	  		type ITEM_TYPE_BIND
 		text "WeapNum4:"
 		cvar "weapon 4"
-		rect 165 270 180 20
+		rect 165 250 180 20
 	  		textalign ITEM_ALIGN_RIGHT
 	  		textalignx 85
 	  		textaligny 17

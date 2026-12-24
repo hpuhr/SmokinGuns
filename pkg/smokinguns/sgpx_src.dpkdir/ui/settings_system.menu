@@ -472,39 +472,9 @@ itemDef {
 		name graphics
 		group grpOpenGLExt
 		type ITEM_TYPE_YESNO
-		text "Color Grading:"
-		cvar "r_colorGrading"
-		rect 352 150 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
 		text "Real-time Lights:"
 		cvar "r_realtimeLighting"
-		rect 352 170 256 20
-		textalign ITEM_ALIGN_RIGHT
-		textalignx 160
-		textaligny 18
-		textscale .28
-		forecolor 1 1 1 1
-		visible 0
-	}
-
-	itemDef {
-		name graphics
-		group grpOpenGLExt
-		type ITEM_TYPE_YESNO
-		text "Heat Haze:"
-		cvar "r_heatHaze"
-		rect 352 190 256 20
+		rect 352 150 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 160
 		textaligny 18
@@ -519,7 +489,7 @@ itemDef {
 		type ITEM_TYPE_YESNO
 		text "Bloom:"
 		cvar "r_bloom"
-		rect 352 210 256 20
+		rect 352 170 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 160
 		textaligny 18
@@ -535,7 +505,7 @@ itemDef {
 		text "Shadows:"
 		cvar "r_sunShadows"
 		cvarFloatList { "Off" 0 "Low" 1 "Medium" 2 "High" 3 }
-		rect 352 230 256 20
+		rect 352 190 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 160
 		textaligny 18
@@ -549,7 +519,7 @@ itemDef {
 		group grpOpenGLExt
 		type ITEM_TYPE_BUTTON
 		text "Reset to default"
-		rect 352 270 256 20
+		rect 352 230 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 200
 		textaligny 18
@@ -564,9 +534,7 @@ itemDef {
 			setcvar r_sunShadows 3
 			setcvar r_highPrecisionRendering 1
 			setcvar r_toneMapping 0
-			setcvar r_colorGrading 1
 			setcvar r_realtimeLighting 1
-			setcvar r_heatHaze 1
 			setcvar r_bloom 0
 		}
 	}

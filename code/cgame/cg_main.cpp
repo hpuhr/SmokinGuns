@@ -445,7 +445,6 @@ vmCvar_t	cg_cameraOrbitDelay;
 vmCvar_t	cg_timescaleFadeEnd;
 vmCvar_t	cg_timescaleFadeSpeed;
 vmCvar_t	cg_timescale;
-vmCvar_t	cg_noTaunt;
 
 vmCvar_t	cg_redTeamName;
 vmCvar_t	cg_blueTeamName;
@@ -655,7 +654,6 @@ static cvarTable_t		cvarTable[] = {
 
 	{ &pmove_fixed, "pmove_fixed", "1", GAMELOGIC_CVAR_SHARED },
 	{ &pmove_msec, "pmove_msec", "8", GAMELOGIC_CVAR_SHARED },
-	{ &cg_noTaunt, "cg_noTaunt", "0", CVAR_ARCHIVE},
 //unlagged - client options
 	{ &cg_delag, "cg_delag", "1", CVAR_ARCHIVE | CVAR_USERINFO },
 	{ &cg_debugDelag, "cg_debugDelag", "0", CVAR_USERINFO | CVAR_CHEAT },

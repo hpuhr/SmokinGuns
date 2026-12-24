@@ -442,21 +442,6 @@ itemDef {
     }
 
     itemDef {
-  	name normal
-	group grpsettings
-      	type ITEM_TYPE_YESNO
-	text "Pure Server:"
-	cvar "sv_pure"
-      	rect 447 360 128 12 
-      	textalign ITEM_ALIGN_RIGHT
-      	textalignx 80
-      	textaligny 12
-	textscale .25        
-      	forecolor 1 1 1 1
-      	visible 1  
-    	}
-
-    itemDef {
       	name normal
 	group grpsettings
       	type ITEM_TYPE_MULTI
@@ -465,7 +450,7 @@ itemDef {
 	// dedicated is a special cvar in that as soon as it is set, the game goes to console only so the ui catches this one specifically
 	cvar "ui_dedicated"
 	cvarFloatList { "No" 0 "LAN" 1 "Internet" 2 }
-	rect 447 375 128 12 
+	rect 447 360 128 12 
 	textalign ITEM_ALIGN_RIGHT
 	textalignx 80
 	textaligny 12
@@ -482,7 +467,7 @@ itemDef {
       	type ITEM_TYPE_YESNO
 	text "Force Chasecam:"
 	cvar "g_chaseonly"
-      	rect 447 390 128 12 
+      	rect 447 375 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
       	textaligny 12
@@ -498,7 +483,7 @@ itemDef {
       	type ITEM_TYPE_NUMERICFIELD
 	text "Roundtime:"
 	cvar "g_roundtime"
-      	rect 447 405 128 12 
+      	rect 447 390 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
       	textaligny 12
@@ -516,7 +501,7 @@ itemDef {
       	type ITEM_TYPE_YESNO
 	text "Enable Trios:"
 	cvar "du_enabletrio"
-      	rect 447 390 128 12 
+      	rect 447 375 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
       	textaligny 12
@@ -532,7 +517,7 @@ itemDef {
       	type ITEM_TYPE_YESNO
 	text "Force Trios:"
 	cvar "du_forcetrio"
-      	rect 447 405 128 12 
+      	rect 447 390 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
       	textaligny 12
@@ -616,44 +601,12 @@ itemDef {
 
 
     itemDef {
-      	name expert
-	group grpsettings
-      	type ITEM_TYPE_NUMERICFIELD
-	text "Minimum Ping:"
-	cvar "sv_minping"
-      	rect 447 120 128 12 
-      	textalign ITEM_ALIGN_RIGHT
-      	textalignx 80
-	maxchars 4
-      	textaligny 12
-	textscale .25        
-      	forecolor 1 1 1 1
-      	visible 1  
-    }
-
-    itemDef {
-	name expert
-	group grpsettings
-      	type ITEM_TYPE_NUMERICFIELD
-	text "Maximum Ping:"
-	cvar "sv_maxping"
-      	rect 447 135 128 12 
-      	textalign ITEM_ALIGN_RIGHT
-      	textalignx 80
-      	textaligny 12
-	maxchars 4
-	textscale .25        
-      	forecolor 1 1 1 1
-      	visible 1  
-    }
-
-    itemDef {
 	name expert
 	group grpsettings
       	type ITEM_TYPE_YESNO
 	text "Force Join:"
 	cvar "g_teamautojoin"
-      	rect 447 150 128 12 
+      	rect 447 120 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
       	textaligny 12
@@ -668,7 +621,7 @@ itemDef {
       	type ITEM_TYPE_YESNO
 	text "Even Teams:"
 	cvar "g_teamforcebalance"
-      	rect 447 165 128 12 
+      	rect 447 135 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
       	textaligny 12
@@ -683,7 +636,7 @@ itemDef {
       	type ITEM_TYPE_YESNO
 	text "Specs are Flies:"
 	cvar "g_specsareflies"
-      	rect 447 180 128 12 
+      	rect 447 150 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
       	textaligny 12
@@ -698,7 +651,7 @@ itemDef {
       	type ITEM_TYPE_YESNO
 	text "Split Chat:"
 	cvar "g_splitchat"
-      	rect 447 195 128 12 
+      	rect 447 165 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
       	textaligny 12
@@ -713,7 +666,7 @@ itemDef {
       	type ITEM_TYPE_YESNO
 	text "Synchronous Client:"
 	cvar "g_synchronousclients"
-      	rect 447 210 128 12 
+      	rect 447 180 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
       	textaligny 12
@@ -728,7 +681,7 @@ itemDef {
       	type ITEM_TYPE_NUMERICFIELD
 	text "Max Rate:"
 	cvar "sv_maxrate"
-      	rect 447 225 128 12 
+      	rect 447 195 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
 	maxchars 4
@@ -744,7 +697,7 @@ itemDef {
       	type ITEM_TYPE_NUMERICFIELD
 	text "Zombie Time:"
 	cvar "sv_zombietime"
-      	rect 447 240 128 12 
+      	rect 447 210 128 12 
 	maxchars 4
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
@@ -761,7 +714,7 @@ itemDef {
 	text "Reconnect Limit:"
 	cvar "sv_reconnectlimit"
 	maxchars 4
-      	rect 447 255 128 12 
+      	rect 447 225 128 12 
       	textalign ITEM_ALIGN_RIGHT
       	textalignx 80
       	textaligny 12
@@ -769,28 +722,13 @@ itemDef {
       	forecolor 1 1 1 1
       	visible 1  
     	}
-    itemDef {
-      	name expert
-	group grpsettings
- 	type ITEM_TYPE_YESNO
-	text "Require Password:"
-	cvar "g_needpassword"
-      	rect 447 270 128 12 
-      	textalign ITEM_ALIGN_RIGHT
-      	textalignx 80
-      	textaligny 12
-	textscale .25        
-      	forecolor 1 1 1 1
-      	visible 1  
-    	}
-
     itemDef {
       	name expert
 	group grpsettings
       	type 4
 	text "Password:"
 	cvar "g_password"
-      	rect 447 285 128 12 
+      	rect 447 240 128 12 
 	maxchars 10
 	maxPaintChars 10
       	textalign ITEM_ALIGN_RIGHT

@@ -1388,7 +1388,6 @@ extern	vmCvar_t		cg_cameraMode;
 extern	vmCvar_t		cg_flyView;
 extern  vmCvar_t		ui_smallFont;
 extern  vmCvar_t		ui_bigFont;
-extern	vmCvar_t		cg_noTaunt;
 extern	vmCvar_t		cg_redTeamName;
 extern	vmCvar_t		cg_blueTeamName;
 extern	vmCvar_t		cg_currentSelectedPlayer;

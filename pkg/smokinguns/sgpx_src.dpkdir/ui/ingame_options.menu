@@ -114,25 +114,11 @@ itemDef {
 	itemDef {
       		name options
 		group grpOptions
-      		type ITEM_TYPE_YESNO
-		text "Taunts Off:"
-		cvar "cg_noTaunt"
-		rect ROW1 150 192 18
-      		textalign ITEM_ALIGN_RIGHT
-      		textalignx 128
-      		textaligny 20
-		textscale .28      
-      		forecolor 1 1 1 1
-      		visible 1 
-    		}
-	itemDef {
-      		name options
-		group grpOptions
       		type ITEM_TYPE_MULTI
 		text "Chat:"
 		cvar "cg_chatMode"
 		cvarFloatList { "Console" 0 "Chat Box" 1 "Team Only" 2 }
-		rect ROW1 170 192 18
+		rect ROW1 150 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
@@ -147,7 +133,7 @@ itemDef {
       		type ITEM_TYPE_YESNO
 		text "In Game Video:"
 		cvar "r_inGameVideo"
-		rect ROW1 190 192 18
+		rect ROW1 170 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
@@ -161,7 +147,7 @@ itemDef {
       		type ITEM_TYPE_YESNO
 		text "Show Hit Message(Target):"
 		cvar "cg_hitmsg"
-		rect ROW1 210 192 18
+		rect ROW1 190 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
@@ -175,7 +161,7 @@ itemDef {
       		type ITEM_TYPE_YESNO
 		text "Show Hit Message(Myself):"
 		cvar "cg_ownhitmsg"
-		rect ROW1 230 192 18
+		rect ROW1 210 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
@@ -189,7 +175,7 @@ itemDef {
       		type ITEM_TYPE_YESNO
 		text "Play Own Flysound:"
 		cvar "cg_flysound"
-		rect ROW1 250 192 18
+		rect ROW1 230 192 18
       		textalign ITEM_ALIGN_RIGHT
       		textalignx 128
       		textaligny 20
