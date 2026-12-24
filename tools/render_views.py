@@ -20,6 +20,8 @@ map, camera and field of view, or a camera "x y z pitch yaw" (then --map is need
                      after the others (may be repeated)
     --cmd COMMAND    run a console command once the map has loaded, before the first view, such as
                      "give all" (may be repeated; each gets 10 frames)
+    --player         put the player at the place of each view and look at them from behind, such as
+                     to see their shadow; only the yaw of the angles counts
 
 The client runs on a virtual screen (Xvfb) without sound, from build/sgpx, with the native cgame,
 whose cg_flyView debug camera places the view; devmap gives the cheats it needs. The game runs once
@@ -64,7 +66,7 @@ def hd_paks():
     return sorted("smokinguns/" + d.name[: -len("_src.dpkdir")] for d in (HD / "smokinguns").glob("*_src.dpkdir"))
 
 
-def run(map_, views, size, paks, hud, load, out, tag, cvars=(), added=(), cmds=()):
+def run(map_, views, size, paks, hud, load, out, tag, cvars=(), added=(), cmds=(), player=False):
     """one client run: all views of one map with one package set; returns the picture files"""
     w, h = size
     home = Path(tempfile.mkdtemp(prefix="sgviews-"))
@@ -76,7 +78,12 @@ def run(map_, views, size, paks, hud, load, out, tag, cvars=(), added=(), cmds=(
     for label, _, cam, fov, _ in views:
         if fov:
             lines.append(f"delay {f}f set cg_fov {fov}")
-        lines.append(f'delay {f}f set cg_flyView "{cam}"')
+        if player:
+            x, y, z, _, yaw = cam.split()
+            lines.append(f"delay {f}f setviewpos {x} {y} {z} {yaw}")
+            f += 20  # the player drops to the ground
+        else:
+            lines.append(f'delay {f}f set cg_flyView "{cam}"')
         f += 20  # frames for the textures and lighting of a new view
         name = f"{label}_{tag}"
         lines.append(f"delay {f}f screenshotPNG {name}")
@@ -139,7 +146,10 @@ def main():
     ap.add_argument("--set", nargs=2, action="append", default=[], metavar=("NAME", "VALUE"))
     ap.add_argument("--add", action="append", default=[], metavar="DPKDIR")
     ap.add_argument("--cmd", action="append", default=[], metavar="COMMAND")
+    ap.add_argument("--player", action="store_true")
     a = ap.parse_args()
+    if a.player:
+        a.cmd += ["set cg_thirdPerson 1", "set cg_thirdPersonRange 160", "set cg_thirdPersonAngle 25"]
     out = Path(a.out); out.mkdir(parents=True, exist_ok=True)
     w, h = (int(v) for v in a.size.split("x"))
     views = [load_view(v, a.map) for v in a.views]
@@ -150,7 +160,7 @@ def main():
     sets = {"hd": [("hd", hd_paks())], "orig": [("orig", [])], "both": [("orig", []), ("hd", hd_paks())]}[a.paks]
     for map_ in dict.fromkeys(v[1] for v in views):
         mv = [v for v in views if v[1] == map_]
-        done = {tag: run(map_, mv, (w, h), paks, a.hud, a.load, out, tag, a.set, a.add, a.cmd) for tag, paks in sets}
+        done = {tag: run(map_, mv, (w, h), paks, a.hud, a.load, out, tag, a.set, a.add, a.cmd, a.player) for tag, paks in sets}
         if a.paks == "both":
             try:
                 from PIL import Image
