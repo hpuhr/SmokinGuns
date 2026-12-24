@@ -3419,27 +3419,27 @@ static void UI_Update(const char *name) {
 	} else if (Q_stricmp(name, "r_lodbias") == 0) {
 		// Joe Kari: Now r_subdivisions has its own menu entry -> Curves Detail
 	} else if (Q_stricmp(name, "ui_glCustom") == 0) {
-		// High Quality, Normal, Fast, and Fastest. 1.1 also set the video mode and fullscreen,
+		// High, Medium, and Low. 1.1 also had Fastest, and set the video mode and fullscreen,
 		// which are not a matter of quality.
-		static const struct { const char *name; const char *values[4]; } presets[] = {
-			{ "r_MSAA", { "4", "2", "0", "0" } },
-			{ "r_ext_texture_filter_anisotropic", { "16", "8", "4", "0" } },
-			{ "r_SSAO", { "1", "1", "0", "0" } },
-			{ "r_subdivisions", { "1", "4", "12", "20" } },
-			{ "r_lightMode", { "3", "3", "3", "1" } },
-			{ "r_lodbias", { "0", "0", "1", "2" } },
-			{ "r_picmip", { "0", "1", "1", "2" } },
-			{ "r_texturemode", { "GL_LINEAR_MIPMAP_LINEAR", "GL_LINEAR_MIPMAP_LINEAR", "GL_LINEAR_MIPMAP_NEAREST", "GL_LINEAR_MIPMAP_NEAREST" } },
-			{ "r_inGameVideo", { "1", "1", "0", "0" } },
-			{ "cg_shadows", { "1", "0", "0", "0" } },
-			{ "cg_brassTime", { "2500", "2500", "0", "0" } },
-			{ "ui_farclip", { "0", "2", "3", "3" } },
-			{ "cg_farclip", { "0", "1", "1", "1" } },
-			{ "cg_farclipValue", { "2", "1.5", "1", "1" } },
-			{ "cg_farclipZoomValue", { "6", "4.5", "3", "3" } },
-			{ "cg_mapLOD", { "3", "2", "1", "0" } },
+		static const struct { const char *name; const char *values[3]; } presets[] = {
+			{ "r_MSAA", { "4", "2", "0" } },
+			{ "r_ext_texture_filter_anisotropic", { "16", "8", "4" } },
+			{ "r_SSAO", { "1", "1", "0" } },
+			{ "r_subdivisions", { "1", "4", "12" } },
+			{ "r_lightMode", { "3", "3", "3" } },
+			{ "r_lodbias", { "0", "0", "1" } },
+			{ "r_picmip", { "0", "1", "1" } },
+			{ "r_texturemode", { "GL_LINEAR_MIPMAP_LINEAR", "GL_LINEAR_MIPMAP_LINEAR", "GL_LINEAR_MIPMAP_NEAREST" } },
+			{ "r_inGameVideo", { "1", "1", "0" } },
+			{ "cg_shadows", { "1", "0", "0" } },
+			{ "cg_brassTime", { "2500", "2500", "0" } },
+			{ "ui_farclip", { "0", "2", "3" } },
+			{ "cg_farclip", { "0", "1", "1" } },
+			{ "cg_farclipValue", { "2", "1.5", "1" } },
+			{ "cg_farclipZoomValue", { "6", "4.5", "3" } },
+			{ "cg_mapLOD", { "3", "2", "1" } },
 		};
-		if (val >= 0 && val < 4) {
+		if (val >= 0 && val < 3) {
 			for (const auto &preset : presets) {
 				UI_SetCVar(preset.name, preset.values[val]);
 			}
@@ -6154,6 +6154,10 @@ void UI_RegisterCvars( void ) {
 
 	for ( i = 0, cv = cvarTable ; i < cvarTableSize ; i++, cv++ ) {
 		trap_Cvar_Register( cv->vmCvar, cv->cvarName, cv->defaultString, cv->cvarFlags );
+	}
+	// Fastest, a quality preset that is gone: the player keeps its settings as Custom
+	if ( ui_glCustom.integer == 3 ) {
+		trap_Cvar_Set( "ui_glCustom", "4" );
 	}
 }
 

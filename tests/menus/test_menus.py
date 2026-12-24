@@ -241,20 +241,20 @@ def test_quality_presets_set_daemon_rendering(client):
 	# now set Daemon's rendering cvars and keep the video mode.
 	open_system_tab(client, "ctr_graphics")
 	mode, fullscreen = cvar(client, "r_mode"), cvar(client, "r_fullscreen")
-	for _ in range(5):   # High Quality, Normal, Fast, Fastest and Custom
-		if cvar(client, "ui_glCustom") == "3":
+	for _ in range(4):   # Low, Medium, High and Custom
+		if cvar(client, "ui_glCustom") == "2":
 			break
 		client.click("settings_system.menu", "cvar:ui_glCustom")
-	expect(cvar(client, "ui_glCustom") == "3", "the Quality item never chose Fastest")
-	for name, expected in (("r_lightMode", "1"), ("r_MSAA", "0"), ("r_picmip", "2"),
-			("r_ext_texture_filter_anisotropic", "0"), ("cg_mapLOD", "0")):
+	expect(cvar(client, "ui_glCustom") == "2", "the Quality item never chose Low")
+	for name, expected in (("r_lightMode", "3"), ("r_MSAA", "0"), ("r_picmip", "1"),
+			("r_ext_texture_filter_anisotropic", "4"), ("cg_mapLOD", "1")):
 		start = len(client.log_text())
 		client.cmd(name)
 		line = client.wait_log(rf'"{name}" - [^\n]*', start=start).group(0)
 		values = re.findall(r'(?:^"[\w.]+" - |latched value )"([^"^]*)', line)
-		expect(expected in values, f"Fastest left {name} at {values}, expected {expected}")
-	expect(cvar(client, "r_mode") == mode, "Fastest changed the video mode")
-	expect(cvar(client, "r_fullscreen") == fullscreen, "Fastest changed fullscreen")
+		expect(expected in values, f"Low left {name} at {values}, expected {expected}")
+	expect(cvar(client, "r_mode") == mode, "Low changed the video mode")
+	expect(cvar(client, "r_fullscreen") == fullscreen, "Low changed fullscreen")
 
 
 def test_system_menu_sets_the_volume(client):

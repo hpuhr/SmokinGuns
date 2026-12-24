@@ -242,7 +242,7 @@ itemDef {
 		text "Quality:"
 		type ITEM_TYPE_MULTI
 		cvar "ui_glCustom"
-		cvarFloatList { "High Quality" 0 "Normal" 1 "Fast" 2 "Fastest" 3 "Custom" 4 }
+		cvarFloatList { "Low" 2 "Medium" 1 "High" 0 "Custom" 4 }
 		rect 32 50 256 20
 		textalign ITEM_ALIGN_RIGHT
 		textalignx 128
