@@ -609,7 +609,7 @@ itemDef {
 			setcvar r_FXAA 0
 			setcvar r_SSAO 1
 			setcvar r_highPrecisionRendering 1
-			setcvar r_toneMapping 1
+			setcvar r_toneMapping 0
 			setcvar r_colorGrading 1
 			setcvar r_realtimeLighting 1
 			setcvar r_heatHaze 1
