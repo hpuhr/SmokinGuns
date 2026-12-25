@@ -58,13 +58,13 @@ What differs from the Peacemaker's animations:
 - FIRE 43-64
 - IDLE 94-102
 - DROP 106-114
-- **RELOAD 116-137** (22 frames of 50 ms): opens the tube, the first cartridge goes in
+- **RELOAD 116-137** (22 frames of 25 ms): opens the tube, the first cartridge goes in
 - **SPECIAL2 138-154** (17 frames of 49 ms): one more cartridge, played for each further one
-- **SPECIAL 155-172** (18 frames of 50 ms): closes the tube. The Winchester's 65-95 stay in the file unused.
+- **SPECIAL 155-172** (18 frames of 25 ms): closes the tube. The Winchester's 65-95 stay in the file unused.
 
 `PM_SpencerReload` (`bg_pmove.cpp`) plays them one after the other. `reloadTime` in `configs/weapons.cfg` is the
-time to load one round (2 s, open and close included), `reloadRound` that of each further one (0.833 s), so all
-seven take 7 s. The magazine fills at the end. Change these times together with the frameLerps, or the picture
+time to load one round (1 s, open and close included), `reloadRound` that of each further one (0.833 s), so all
+seven take 6 s. The magazine fills at the end. Change these times together with the frameLerps, or the picture
 and the gun drift apart.
 
 The Spencer reloads through the butt tube:

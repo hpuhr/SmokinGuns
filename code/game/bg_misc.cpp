@@ -962,8 +962,8 @@ wpinfo_t bg_weaponlist[] =
 				116, //firstframe
 				22, //numFrames
 				0, //loopFrames
-				50, //frameLerp
-				50, //initialLerp
+				25, //frameLerp
+				25, //initialLerp
 				0, //reversed
 				0 //flipflop
 			},
@@ -972,8 +972,8 @@ wpinfo_t bg_weaponlist[] =
 				155, //firstframe
 				18, //numFrames
 				0, //loopFrames
-				50, //frameLerp
-				50, //initialLerp
+				25, //frameLerp
+				25, //initialLerp
 				0, //reversed
 				0 //flipflop
 			},

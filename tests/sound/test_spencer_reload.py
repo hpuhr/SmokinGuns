@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Spencer's reload clicks once for each missing cartridge, as the hand pushes it in.
 
-The sound goes to a file, not to the speakers."""
+The sound goes to a file, not to the speakers. Run it alone: beside three other clients it once heard nothing."""
 
 import os
 import sys
