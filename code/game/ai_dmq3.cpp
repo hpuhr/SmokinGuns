@@ -6030,6 +6030,34 @@ void BotAIBlocked(bot_state_t *bs, bot_moveresult_t *moveresult, int activate) {
 	// get info for the entity that is blocking the bot
 	BotEntityInfo(moveresult->blockentity, &entinfo);
 
+	// The wing of an open door stands in the way (br_santaclare: robbers walked into it from the doorway
+	// for the rest of the round, and it opened again and again as it can't close with them there): go
+	// around its free end.
+	ent = &g_entities[moveresult->blockentity];
+	if (moveresult->blocked && moveresult->blockentity > 0 && moveresult->blockentity < ENTITYNUM_MAX_NORMAL &&
+		ent->inuse && ent->s.eType == ET_MOVER && (ent->moverState == MOVER_POS2 || ent->moverState == MOVER_2TO1) &&
+		!Q_stricmp(ent->classname, "func_door_rotating") && FloatTime() > bs->giveway_time) {
+		vec3_t middle, wing, off, axis[3];
+		// from the hinge, the entity's origin, to the middle of the wing as it stands now
+		VectorAdd(ent->r.mins, ent->r.maxs, middle);
+		AnglesToAxis(ent->r.currentAngles, axis);
+		VectorScale(axis[0], middle[0] / 2, wing);
+		VectorMA(wing, middle[1] / 2, axis[1], wing);
+		wing[2] = 0;
+		VectorAdd(ent->r.currentOrigin, wing, middle);
+		if (VectorNormalize(wing) > 8) {
+			// along the wing, and a little off it
+			VectorSubtract(bs->origin, middle, off);
+			off[2] = 0;
+			VectorMA(off, -DotProduct(off, wing), wing, off);
+			VectorNormalize(off);
+			VectorMA(wing, 0.3f, off, bs->giveway_dir);
+			VectorNormalize(bs->giveway_dir);
+			bs->giveway_time = FloatTime() + 0.6f;
+			return;
+		}
+	}
+
 	// A closed door opens for a bot that looks at it from close by (G_TouchTriggers: bots need no
 	// activate button, but the view line must hit the door within ACTIVATE_RANGE). br_lake's bank
 	// door is player clip but for its handle at one end: robbers pressed into it, looking through
