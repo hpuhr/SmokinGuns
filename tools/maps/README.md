@@ -380,7 +380,7 @@ NightFort came as a `.map` and gets compiled). `--src` names the folder of the p
 
 `tests/server/fanmaps-test.sh` loads each of them in a server with bots and counts kills, rounds and
 robberies. `maplist.py` writes [the list of all maps](../../docs/maps.md), with
-[pictures](../../docs/maps.pdf), also [for black and white printers](../../docs/maps-bw.pdf); a new map needs a line in its `MAPS`.
+[pictures](../../docs/maps.pdf), also [for black and white printers](../../docs/maps-bw.pdf); a new map needs a line in its `MAPS`, a bank robbery map also one in `SAFES`.
 
 Left out as test maps: Eboa (a beta), Fun, Range and Training. Left out for a newer version: Ghost Town,
 Station 2.8, Lago and No Name City (1.1 has them), `ttstation.pk3` and `dm_bartigo.pk3` (Juli-Bartigo). Left out

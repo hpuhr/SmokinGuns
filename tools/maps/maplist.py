@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """The list of all maps but the duel ones: docs/maps.md (a table), docs/maps.pdf (A4 sheets with a picture
-of each map) and docs/maps-bw.pdf (the same for black and white printers).
+of each map and of each safe) and docs/maps-bw.pdf (the same for black and white printers).
 
-  tools/maps/maplist.py [--shots DIR] [--no-pdf]
+  tools/maps/maplist.py [--shots DIR] [--safes DIR] [--no-pdf]
 
 Names, authors, start points and bot files come from the maps as players get them: 1.1's pk3s and the
 packages of build/hdpkg. MAPS holds what the files don't say. The pictures (DIR/<map>/<number>_hd.png)
@@ -25,6 +25,7 @@ import fanmaps  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 REFERENCE = "fort"          # extents are relative to this map
+PAGES = 4                   # of the PDF
 SIZES = [(60, "S"), (90, "M"), (115, "L"), (1e9, "XL")]
 
 # layout: (its maps, number of the picture, what it is, what was changed)
@@ -91,6 +92,69 @@ MAPS = {
     "villa": ("dm_villa br_villa", 4, "Villa with garden, attic and cellar, night", ""),
     "wsand": ("dm_wsand", 5, "Ruined hideout in white dunes", ""),
     "xtown": ("dm_xtown br_xtown", 5, "Snowy town with Christmas lights", ""),
+}
+# where the money of the bank robbery maps is: map: [(number of the picture, text)]
+SAFES = {
+    "br_alamo_2": [("1g", "Cellar under the saloon"),
+                   ("2h", "House by the saloon, upstairs: in the floor under the red bed")],
+    "br_backwater": [("1b", "Church, in the marble block behind the altar"),
+                     ("3b", "Railway wagon, behind the steel door: two bags")],
+    "br_clayborn": [("1a", "Small house with barred windows, upstairs"),
+                    ("2a", "Storeroom with a stone floor, in the open crate")],
+    "br_cobber": [("1b", "Bank, upstairs, end of the room with the carpet"),
+                  ("2b", "Bank, cellar")],
+    "br_comanchecanyon": [("1a", "Army wagon next to the horses"),
+                          ("2b", "High ledge, behind the rock by the crates: blow it up")],
+    "br_coyotebluff": [("1a", "Cave deep down, through the railway tunnel: bag by the crate"),
+                       ("2a", "Cave with torches, behind the plank wall by the fir")],
+    "br_dawnfort": [("1g", "Jail, against the wall"),
+                    ("2a", "Brick cellar with barrels")],
+    "br_deadwood": [("1b", "Sheriff's office, upstairs"),
+                    ("2s", "Bank, small back room, on the floor")],
+    "br_deathvalleymine": [("1a", "Bottom of the mine, in the ore cart"),
+                           ("2a", "Room behind the bars, in the open safe")],
+    "br_durango": [("1b", "Jail, next to the cell"),
+                   ("2a", "Brick storehouse, back corner behind the crates")],
+    "br_elpaso": [("1a", "Red brick house, upstairs: behind the wall with the picture"),
+                  ("2g", "White adobe house, in the wooden cupboard")],
+    "br_farm": [("1a", "Storeroom with crates, under the lamp"),
+                ("2a", "Open stable under the arches by the water tower")],
+    "br_ghosttown": [("1s", "Churchyard, grave by the church tower: blow it open"),
+                     ("2a", "Attic of the long stone house, next to the door")],
+    "br_hangemhigh": [("1a", "Stone hut behind the library, open safe"),
+                      ("2a", "Big house with balconies, ground floor, red carpet")],
+    "br_harbor": [("1a", "Bank, behind the counter"),
+                  ("2a", "Prison, upstairs, on the floor")],
+    "br_haunted": [("1b", "Vault with gold bars, behind the steel door: two bags")],
+    "br_lago": [("1b", "Red house, room with the red carpet"),
+                ("2g", "Saloon, hidden passage behind a wooden wall panel")],
+    "br_lake": [("1a", "Cellar under the hill, behind the bars, by the gold")],
+    "br_littletown": [("1b", "Behind the cracked wall at the end of the fountain yard"),
+                      ("2a", "Small room next to the fountain yard")],
+    "br_los_amigos": [("1a", "House with the balcony, upstairs by the stairs"),
+                      ("2a", "Sheriff's office next to the saloon, in the cell")],
+    "br_mexico": [("1a", "Wooden shed in the yard, between the crates"),
+                  ("2b", "Church, corner behind the benches")],
+    "br_newtown": [("1a", "Saloon, storeroom behind the bar"),
+                   ("2a", "Sheriff's brick house, next to the cell")],
+    "br_nonamecity": [("1a", "Hotel cellar, in the big crate"),
+                      ("2g", "Bank, back corner")],
+    "br_sanjuanico": [("1b", "Bank, upstairs, behind the steel doors in the wall"),
+                      ("2a", "Gold vault deep underground")],
+    "br_santaclare": [("1h", "House with yellow wallpaper, behind the steel door"),
+                      ("2g", "Cooper's Hardware, storeroom, on the top shelf")],
+    "br_santacruz": [("1r", "Cemetery, big grave with the stone cross: blow it open"),
+                     ("2b", "Bank, open safe")],
+    "br_simpson12": [("1a", "In the open, one side of the sheriffs' start"),
+                     ("2a", "In the open, the other side of the sheriffs' start")],
+    "br_tijuana": [("1a", "Small stone hut by the cacti, on the gold"),
+                   ("2b", "Casino, upstairs, behind the steel door of the office")],
+    "br_tombstone12": [("1b", "Wooden house with the wide window, corner"),
+                       ("2a", "Sheriff's stone house, under the metal plate in the floor")],
+    "br_train": [("1a", "Bank wagon in the middle of the train")],
+    "br_villa": [("1a", "Bank vault with gold, behind the steel door"),
+                 ("2g", "Bedroom, inside the cracked chimney by the fireplace")],
+    "br_xtown": [("1a", "Outside, steel cage by the Christmas tree")],
 }
 # bots that do less than on the other maps (tests/server/fanmaps-test.sh)
 BOTS = {"deathvalleymine": "hardly",     # the two sides hardly meet
@@ -192,20 +256,25 @@ CSS = """
 * { box-sizing: border-box } body { margin: 0; font: 7.2pt/1.25 'DejaVu Sans', sans-serif; color: #000 }
 .page { break-after: page; height: 281mm; display: flex; flex-direction: column } .page:last-child { break-after: auto }
 h1 { font-size: 12pt; margin: 0 0 1.5mm } h1 small { font-size: 6.6pt; font-weight: normal; margin-left: 2mm }
-.grid { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(6, 1fr); gap: 2.2mm 2.5mm; flex: 1; min-height: 0 }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.2mm 2.5mm; flex: 1; min-height: 0 }
 .card { overflow: hidden; display: flex; flex-direction: column; min-height: 0 }
-.pic { position: relative; height: 32.5mm; flex: none; background-size: cover; background-position: center; border-radius: 1mm }
+.pic { position: relative; flex: 1; min-height: 0; background-size: cover; background-position: center; border-radius: 1mm }
 .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 3.5mm 1.3mm .7mm; color: #fff; font-weight: bold; font-size: 8.6pt;
   line-height: 1.05; background: linear-gradient(transparent, #000c 60%); border-radius: 0 0 1mm 1mm }
 .tag { position: absolute; top: 1mm; right: 1mm; background: #fffd; border-radius: .6mm; padding: .1mm 1mm; font-size: 6pt }
 .nobot { position: absolute; top: 1mm; left: 1mm; background: #fffd; border-radius: .6mm; padding: .1mm 1mm; font-size: 6pt }
 .row { display: flex; justify-content: space-between; align-items: baseline; margin-top: .7mm; gap: 1mm }
 .cmd { font: bold 6.6pt 'DejaVu Sans Mono', monospace; letter-spacing: -.25px }
-.meta { white-space: nowrap; font-weight: bold; font-size: 6.6pt } .text { font-size: 6.5pt; line-height: 1.2 }
+.meta { white-space: nowrap; font-weight: bold; font-size: 6.6pt } .card > .text { font-size: 6.5pt; line-height: 1.2; height: 5.6mm }
+.robbery { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 1.2mm; min-height: 0 }
+.safes { display: flex; flex-direction: column; gap: 1.2mm; min-height: 0 }
+.safe { flex: 1; display: flex; gap: 1mm; min-height: 0 } .safe .pic { flex: 0 0 29mm }
+.safe .text { font-size: 6.5pt; line-height: 1.17; align-self: center }
+.n1 .safe { flex-direction: column; gap: .7mm } .n1 .safe .pic { flex: 1 } .n1 .safe .text { align-self: auto; height: 8.6mm }
 """
 # black and white: the name in black under the picture, a frame around it, no grey text or tint
 CSS_BW = """
-.pic { height: 29mm; border: .35mm solid #000; border-radius: 0 }
+.pic { border: .35mm solid #000; border-radius: 0 }
 .tag, .nobot { background: #fff; border: .25mm solid #000; border-radius: 0; font-weight: bold }
 .title { font-weight: bold; font-size: 9pt; line-height: 1.1; margin-top: .8mm } .row { margin-top: .3mm }
 """
@@ -242,24 +311,47 @@ def picture(path, bw):
     return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
-def pdf(rows, shots, out, bw=False):
-    pages, per = [], 24
-    legend = ("DM deathmatch, team games · BR bank robbery · "
-              "S–XL size · 1.1 = original game, others fan maps · *_ = dm_ or br_")
-    for i in range(0, len(rows), per):
-        cards = ""
-        for r in rows[i:i + per]:
-            pic = picture(shots / r["names"][0] / f"{r['shot']}_hd.png", bw)
-            tag = '<span class="tag">1.1</span>' if r["original"] else ""
-            bots = "" if r["bots"] == "yes" else f'<span class="nobot">bots: {html.escape(r["bots"])}</span>'
-            meta = " ".join(r["modes"]) + f" · {r['size']}"
-            title = html.escape(r["title"])
-            inside, below = ("", f'<div class="title">{title}</div>') if bw else (f'<div class="name">{title}</div>', "")
-            cards += f"""<div class="card"><div class="pic" style="background-image:url({pic})">{tag}{bots}
-{inside}</div>{below}
+def lay_out(cards):
+    """rows of 4 cells from cards of 1 or 2 cells, in their order; a card of 1 cell comes earlier where
+    one of 2 doesn't fit"""
+    cards, lines = list(cards), []
+    while cards:
+        line, free = [], 4
+        while free and (card := next((c for c in cards if c[0] <= free), None)):
+            cards.remove(card)
+            line.append(card[1])
+            free -= card[0]
+        lines.append("".join(line))
+    return lines
+
+
+def pdf(rows, shots, safe_shots, out, bw=False):
+    legend = ("DM deathmatch, team games · BR bank robbery + safes · S–XL size · "
+              "1.1 original, others fan maps · *_ = dm_ or br_")
+    cards = []
+    for r in rows:
+        pic = picture(shots / r["names"][0] / f"{r['shot']}_hd.png", bw)
+        tag = '<span class="tag">1.1</span>' if r["original"] else ""
+        bots = "" if r["bots"] == "yes" else f'<span class="nobot">bots: {html.escape(r["bots"])}</span>'
+        meta = " ".join(r["modes"]) + f" · {r['size']}"
+        title = html.escape(r["title"])
+        inside, below = ("", f'<div class="title">{title}</div>') if bw else (f'<div class="name">{title}</div>', "")
+        card = f"""<div class="card"><div class="pic" style="background-image:url({pic})">{tag}{bots}{inside}</div>{below}
 <div class="row"><span class="cmd">{html.escape(card_name(r['names']))}</span><span class="meta">{meta}</span></div>
 <div class="text">{html.escape(r['text'])}</div></div>"""
-        pages.append(f"""<div class="page"><h1>Smokin' Guns maps <small>{legend}</small></h1><div class="grid">{cards}</div></div>""")
+        robbery = [n for n in r["names"] if n.startswith("br_")]
+        if robbery:
+            safes = SAFES[robbery[0]]
+            card = f'<div class="robbery">{card}<div class="safes n{len(safes)}">' + "".join(
+                f"""<div class="safe"><div class="pic" style="background-image:url({picture(safe_shots / robbery[0] / f'{shot}_hd.png', bw)})"></div>
+<div class="text">{html.escape(text)}</div></div>""" for shot, text in safes) + "</div></div>"
+        cards.append((2 if robbery else 1, card))
+    lines, pages = lay_out(cards), []
+    for left in range(PAGES, 0, -1):            # full pages: 6 or 5 rows each
+        n = math.ceil(len(lines) / left)
+        pages.append(f"""<div class="page"><h1>Smokin' Guns maps <small>{legend}</small></h1>
+<div class="grid" style="grid-template-rows: repeat({n}, minmax(0, 1fr))">{''.join(lines[:n])}</div></div>""")
+        lines = lines[n:]
     with tempfile.TemporaryDirectory() as tmp:
         page = Path(tmp) / "maps.html"
         page.write_text(f"<!DOCTYPE html><html lang=en><meta charset=utf-8><title>Smokin' Guns maps</title><style>{CSS}{CSS_BW if bw else ""}</style>"
@@ -272,6 +364,7 @@ def pdf(rows, shots, out, bw=False):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--shots", type=Path, default=Path.home() / "tmp/sgmaps/fanshots")
+    ap.add_argument("--safes", type=Path, default=Path.home() / "tmp/sgmaps/safes")
     ap.add_argument("--no-pdf", action="store_true")
     a = ap.parse_args()
     rows = collect()
@@ -279,8 +372,8 @@ def main():
     docs.mkdir(exist_ok=True)
     (docs / "maps.md").write_text(markdown(rows))
     if not a.no_pdf:
-        pdf(rows, a.shots, docs / "maps.pdf")
-        pdf(rows, a.shots, docs / "maps-bw.pdf", bw=True)
+        pdf(rows, a.shots, a.safes, docs / "maps.pdf")
+        pdf(rows, a.shots, a.safes, docs / "maps-bw.pdf", bw=True)
     print(f"{len(rows)} maps, {sum(len(r['names']) for r in rows)} with variants")
 
 

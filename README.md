@@ -73,7 +73,7 @@ build/sgpx/daemonded -libpath build/release -set fs_legacypaks 1 -set fs_basepak
 build/sgpx/daemon -libpath build/release -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx
 ```
 
-[docs/maps.md](docs/maps.md) lists the maps, 1.1's and the fan maps, and [docs/maps.pdf](docs/maps.pdf) shows them with pictures ([docs/maps-bw.pdf](docs/maps-bw.pdf) for black and white printers). The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` map plays Duel. On a `dm_` map, `g_gametype` picks Free for All (0), Team Deathmatch (3), or Round Teamplay (4).
+[docs/maps.md](docs/maps.md) lists the maps, 1.1's and the fan maps, and [docs/maps.pdf](docs/maps.pdf) shows them with pictures, and the safes of the bank robbery maps ([docs/maps-bw.pdf](docs/maps-bw.pdf) for black and white printers). The map prefix sets the game type. A `br_` map plays Bank Robbery and a `du_` map plays Duel. On a `dm_` map, `g_gametype` picks Free for All (0), Team Deathmatch (3), or Round Teamplay (4).
 
 ## Test the game modes
 
