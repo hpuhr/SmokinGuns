@@ -95,66 +95,130 @@ MAPS = {
 }
 # where the money of the bank robbery maps is: map: [(number of the picture, text)]
 SAFES = {
-    "br_alamo_2": [("1g", "Cellar under the saloon"),
-                   ("2h", "House by the saloon, upstairs: in the floor under the red bed")],
-    "br_backwater": [("1b", "Church, in the marble block behind the altar"),
-                     ("3b", "Railway wagon, behind the steel door: two bags")],
-    "br_clayborn": [("1a", "Small house with barred windows, upstairs"),
-                    ("2a", "Storeroom with a stone floor, in the open crate")],
-    "br_cobber": [("1b", "Bank, upstairs, end of the room with the carpet"),
-                  ("2b", "Bank, cellar")],
-    "br_comanchecanyon": [("1a", "Army wagon next to the horses"),
-                          ("2b", "High ledge, behind the rock by the crates: blow it up")],
-    "br_coyotebluff": [("1a", "Cave deep down, through the railway tunnel: bag by the crate"),
-                       ("2a", "Cave with torches, behind the plank wall by the fir")],
-    "br_dawnfort": [("1g", "Jail, against the wall"),
-                    ("2a", "Brick cellar with barrels")],
-    "br_deadwood": [("1b", "Sheriff's office, upstairs"),
-                    ("2s", "Bank, small back room, on the floor")],
-    "br_deathvalleymine": [("1a", "Bottom of the mine, in the ore cart"),
-                           ("2a", "Room behind the bars, in the open safe")],
-    "br_durango": [("1b", "Jail, next to the cell"),
-                   ("2a", "Brick storehouse, back corner behind the crates")],
-    "br_elpaso": [("1a", "Red brick house, upstairs: behind the wall with the picture"),
-                  ("2g", "White adobe house, in the wooden cupboard")],
-    "br_farm": [("1a", "Storeroom with crates, under the lamp"),
-                ("2a", "Open stable under the arches by the water tower")],
-    "br_ghosttown": [("1s", "Churchyard, grave by the church tower: blow it open"),
-                     ("2a", "Attic of the long stone house, next to the door")],
-    "br_hangemhigh": [("1a", "Stone hut behind the library, open safe"),
-                      ("2a", "Big house with balconies, ground floor, red carpet")],
-    "br_harbor": [("1a", "Bank, behind the counter"),
-                  ("2a", "Prison, upstairs, on the floor")],
-    "br_haunted": [("1b", "Vault with gold bars, behind the steel door: two bags")],
-    "br_lago": [("1b", "Red house, room with the red carpet"),
-                ("2g", "Saloon, hidden passage behind a wooden wall panel")],
-    "br_lake": [("1a", "Cellar under the hill, behind the bars, by the gold")],
-    "br_littletown": [("1b", "Behind the cracked wall at the end of the fountain yard"),
-                      ("2a", "Small room next to the fountain yard")],
-    "br_los_amigos": [("1a", "House with the balcony, upstairs by the stairs"),
-                      ("2a", "Sheriff's office next to the saloon, in the cell")],
-    "br_mexico": [("1a", "Wooden shed in the yard, between the crates"),
-                  ("2b", "Church, corner behind the benches")],
-    "br_newtown": [("1a", "Saloon, storeroom behind the bar"),
-                   ("2a", "Sheriff's brick house, next to the cell")],
-    "br_nonamecity": [("1a", "Hotel cellar, in the big crate"),
-                      ("2g", "Bank, back corner")],
-    "br_sanjuanico": [("1b", "Bank, upstairs, behind the steel doors in the wall"),
-                      ("2a", "Gold vault deep underground")],
-    "br_santaclare": [("1h", "House with yellow wallpaper, behind the steel door"),
-                      ("2g", "Cooper's Hardware, storeroom, on the top shelf")],
-    "br_santacruz": [("1r", "Cemetery, big grave with the stone cross: blow it open"),
-                     ("2b", "Bank, open safe")],
-    "br_simpson12": [("1a", "In the open, one side of the sheriffs' start"),
-                     ("2a", "In the open, the other side of the sheriffs' start")],
-    "br_tijuana": [("1a", "Small stone hut by the cacti, on the gold"),
-                   ("2b", "Casino, upstairs, behind the steel door of the office")],
-    "br_tombstone12": [("1b", "Wooden house with the wide window, corner"),
-                       ("2a", "Sheriff's stone house, under the metal plate in the floor")],
-    "br_train": [("1a", "Bank wagon in the middle of the train")],
-    "br_villa": [("1a", "Bank vault with gold, behind the steel door"),
-                 ("2g", "Bedroom, inside the cracked chimney by the fireplace")],
-    "br_xtown": [("1a", "Outside, steel cage by the Christmas tree")],
+    "br_alamo_2": [
+        ("1g", "Saloon, the house with the green roof in the middle: in the cellar"),
+        ("2h", "Log house next to the saloon (sheriffs' start), upstairs: in the floor under the red bed"),
+    ],
+    "br_backwater": [
+        ("1b", "Church next to the sheriffs' start: in the marble block behind the altar"),
+        ("3b", "Train at the station, last wagon: behind the steel door, two bags"),
+    ],
+    "br_clayborn": [
+        ("1a", "Small house with barred windows by the sheriffs' start, upstairs in the corner"),
+        ("2a", "Storeroom at the end of the upstairs passage, down the long stairs: in the open crate"),
+    ],
+    "br_cobber": [
+        ("1b", "Bank at the far end of town (sheriffs' start), upstairs: end of the room with the carpet"),
+        ("2b", "Same bank, down in the cellar"),
+    ],
+    "br_comanchecanyon": [
+        ("1a", "Sheriffs' camp, in the corner: army wagon next to the horses"),
+        ("2b", "High ledge above the sheriffs' camp: behind the rock by the crates, blow it up"),
+    ],
+    "br_coyotebluff": [
+        ("1a", "Cave deep below the valley, down from the railway tunnel: by the crate with gold"),
+        ("2a", "Cave with torches: behind the plank wall by the fir, next to the small shed"),
+    ],
+    "br_dawnfort": [
+        ("1g", "White jail by the big yellow tree: at the back wall"),
+        ("2a", "House with the big porch near the sheriffs' start: in the brick cellar with barrels"),
+    ],
+    "br_deadwood": [
+        ("1b", "Sheriff's office by the well (sheriffs' start), upstairs"),
+        ("2s", "Bank next to the General Store: small back room, on the floor"),
+    ],
+    "br_deathvalleymine": [
+        ("1a", "Lowest level of the mine, at the end of the hall: in the ore cart"),
+        ("2a", "Next to the sheriffs' start, room behind the bars: in the open safe"),
+    ],
+    "br_durango": [
+        ("1b", "Bank with barred windows, across from the General Store: at the back wall, next to the cell"),
+        ("2a", "Red brick storehouse with the wooden ramp, at the edge of town: back corner behind the crates"),
+    ],
+    "br_elpaso": [
+        ("1a", "Saloon, the red brick house, upstairs: behind the wall with the picture"),
+        ("2g", "Bank, the white house on the corner: back room, in the wooden cupboard"),
+    ],
+    "br_farm": [
+        ("1a", "Next to the sheriffs' start, storeroom behind the arches of the inner yard: under the lamp"),
+        ("2a", "Open stable with arches by the water tower: at the back wall"),
+    ],
+    "br_ghosttown": [
+        ("1s", "Churchyard, first grave by the church tower: blow it open"),
+        ("2a", "Long stone house across from the church: in the attic, next to the door"),
+    ],
+    "br_hangemhigh": [
+        ("1a", "Stone hut with the barred window, in the corner to the right of the saloon: open safe"),
+        ("2a", "Hotel, the big house with balconies, ground floor: back corner on the red carpet"),
+    ],
+    "br_harbor": [
+        ("1a", "Bank on the square with the well: behind the counter"),
+        ("2a", "Prison near the sheriffs' start, upstairs: on the floor by the window"),
+    ],
+    "br_haunted": [
+        ("1b", "Bank behind the garden wall (sheriffs' start), downstairs: vault with gold bars behind the steel door, two bags"),
+    ],
+    "br_lago": [
+        ("1b", "Bank, the red corner house by the sheriffs' start: room with the red carpet"),
+        ("2g", "Saloon, at the back: hidden passage behind a wooden wall panel"),
+    ],
+    "br_lake": [
+        ("1a", "Cellar under the wooded hill: trapdoor in the shed at its foot, then behind the bars, by the gold"),
+    ],
+    "br_littletown": [
+        ("1b", "Yard with the fountain (sheriffs' start): behind the cracked wall in the corner"),
+        ("2a", "Yard with the fountain: small room behind the wooden door"),
+    ],
+    "br_los_amigos": [
+        ("1a", "House with the balcony, up the street from the sheriff's office: upstairs by the stairs"),
+        ("2a", "Sheriff's office next to the saloon: in the cell"),
+    ],
+    "br_mexico": [
+        ("1a", "Long wooden shed in the yard with the big stairs: between the crates"),
+        ("2b", "Church with the clock, behind the small fountain: corner behind the benches"),
+    ],
+    "br_newtown": [
+        ("1a", "Saloon, the biggest house, in the middle: storeroom behind the bar"),
+        ("2a", "Sheriff's brick house, across from the saloon: next to the cell"),
+    ],
+    "br_nonamecity": [
+        ("1a", "Hotel, the big green house in the middle: cellar, in the big crate"),
+        ("2g", "Bank next to the General Store, across from the hotel: back corner"),
+    ],
+    "br_sanjuanico": [
+        ("1b", "Bank at the end of the bridge, upstairs: behind the steel doors in the wall"),
+        ("2a", "Gold vault deep underground: down the shaft in the big house by the robbers' start, or by the bank"),
+    ],
+    "br_santaclare": [
+        ("1h", "Bank across from Petersen's Saloon: room with yellow wallpaper, behind the steel door"),
+        ("2g", "Cooper's Hardware next to Petersen's Saloon: storeroom, on the top shelf"),
+    ],
+    "br_santacruz": [
+        ("1r", "Cemetery by the church: big grave with the stone cross, blow it open"),
+        ("2b", "Bank on the square with the well (sheriffs' start): in the open safe"),
+    ],
+    "br_simpson12": [
+        ("1a", "In the open, on the right as the sheriffs start"),
+        ("2a", "In the open, on the left as the sheriffs start"),
+    ],
+    "br_tijuana": [
+        ("1a", "Small stone hut by the cacti, behind the water tower: on the gold"),
+        ("2b", "Casino, the big house on the main square, upstairs: behind the steel door of the office"),
+    ],
+    "br_tombstone12": [
+        ("1b", "Bank, the wooden house by the sheriffs' start: back corner"),
+        ("2a", "Sheriff's stone house next to the saloon: under the metal plate in the floor"),
+    ],
+    "br_train": [
+        ("1a", "Bank wagon with the yellow sign, in the middle of the train: in the safe between the crates"),
+    ],
+    "br_villa": [
+        ("1a", "Villa, one floor up, right wing: vault with gold behind the steel door"),
+        ("2g", "Villa, one floor up, bedroom in the middle: inside the cracked chimney by the fireplace"),
+    ],
+    "br_xtown": [
+        ("1a", "Outside, behind the tall house with the lights (sheriffs' start): steel cage by the Christmas tree"),
+    ],
 }
 # bots that do less than on the other maps (tests/server/fanmaps-test.sh)
 BOTS = {"deathvalleymine": "hardly",     # the two sides hardly meet
@@ -268,7 +332,7 @@ h1 { font-size: 12pt; margin: 0 0 1.5mm } h1 small { font-size: 6.6pt; font-weig
 .meta { white-space: nowrap; font-weight: bold; font-size: 6.6pt } .card > .text { font-size: 6.5pt; line-height: 1.2; height: 5.6mm }
 .robbery { grid-column: span 2; display: grid; grid-template-columns: 1fr 1fr; gap: 1.2mm; min-height: 0 }
 .safes { display: flex; flex-direction: column; gap: 1.2mm; min-height: 0 }
-.safe { flex: 1; display: flex; gap: 1mm; min-height: 0 } .safe .pic { flex: 0 0 29mm }
+.safe { flex: 1; display: flex; gap: 1mm; min-height: 0 } .safe .pic { flex: 0 0 26mm }
 .safe .text { font-size: 6.5pt; line-height: 1.17; align-self: center }
 .n1 .safe { flex-direction: column; gap: .7mm } .n1 .safe .pic { flex: 1 } .n1 .safe .text { align-self: auto; height: 8.6mm }
 """
