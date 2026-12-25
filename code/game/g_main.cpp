@@ -1455,6 +1455,7 @@ void ClearMedals(void);
 void ClearDuelData(qboolean all);
 void ExitLevel (void) {
 	int		i;
+	char	nextmap[MAX_STRING_CHARS];
 	gclient_t *cl;
 
 	//bot interbreeding
@@ -1462,7 +1463,9 @@ void ExitLevel (void) {
 
 	// if we are running a tournement map, kick the loser to spectator status,
 	// which will automatically grab the next spectator and restart
-	trap_SendConsoleCommand( EXEC_APPEND, "vstr nextmap\n" );
+	// ioquake3 sets nextmap to "map_restart 0" for each map, Daemon does not
+	trap_Cvar_VariableStringBuffer( "nextmap", nextmap, sizeof( nextmap ) );
+	trap_SendConsoleCommand( EXEC_APPEND, nextmap[0] ? "vstr nextmap\n" : "map_restart 0\n" );
 
 	level.changemap = NULL;
 	level.intermissiontime = 0;
@@ -1598,8 +1601,11 @@ The level will stay at the intermission for a minimum of 5 seconds
 If all players wish to continue, the level will then exit.
 If one or more players have not acknowledged the continue, the game will
 wait 10 seconds before going on.
+1.1 waited forever when no player acknowledged. Now it goes on after INTERMISSION_MAX.
 =================
 */
+#define INTERMISSION_MAX	20000
+
 void CheckIntermissionExit( void ) {
 	int			ready, notReady, playerCount;
 	int			i;
@@ -1647,6 +1653,11 @@ void CheckIntermissionExit( void ) {
 
 	// never exit in less than five seconds
 	if ( level.time < level.intermissiontime + 5000 ) {
+		return;
+	}
+
+	if ( level.time >= level.intermissiontime + INTERMISSION_MAX ) {
+		ExitLevel();
 		return;
 	}
 

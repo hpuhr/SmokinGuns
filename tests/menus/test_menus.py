@@ -1072,6 +1072,19 @@ def test_wrong_password_is_told_after_singleplayer(client):
 		expect("Invalid password" in cvar(client, "com_errorMessage"), "the error popup does not say why")
 
 
+def test_server_leaves_the_end_screen_by_itself(client):
+	# 1.1 stayed on the end screen until a player pressed fire. A LAN server waited there for hours.
+	with Server(hostname="sgui-end-test", map_name="dm_fort", extra_args=["-set", "timelimit", "1"]) as server:
+		client.wait_menu("main")
+		client.cmd(f"connect localhost:{server.port}")
+		in_game(client, timeout=120)
+		server.wait_log(r"Exit: Timelimit hit", timeout=80)
+		start = time.time()
+		server.wait_log(r"(?s)Exit: Timelimit hit.*InitGame:", timeout=40)
+		waited = time.time() - start
+		expect(15 < waited < 30, f"the next round began after {waited:.0f} s, not about 20 s")
+
+
 def test_client_downloads_missing_map(client):
 	# A server can run a map from a pk3 that the client does not have. The client downloads
 	# the pk3 from the server. The map is a copy of dm_fort, whose textures every client has.
