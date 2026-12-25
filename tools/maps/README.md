@@ -364,6 +364,29 @@ compile time; watch those in each build.
 5. Play it: walk the edges of the new ground, shoot walls and ground (impact effects and sounds show the
    materials), add bots.
 
+## Fan maps
+
+`fanmaps.py` makes the packages of the fan maps, `build/hdpkg/smokinguns/sgmap<name>_src.dpkdir`, from
+the pk3s of ModDB's "Extra Maps Pack". They stay the authors' maps: nothing is rebuilt or relit (only
+NightFort came as a `.map` and gets compiled). `--src` names the folder of the pk3s
+(`~/tmp/sgmaps/fanpack`). `PACKS` lists which pk3 makes which package. What the script does:
+
+- Names in lower case, no `#` or `!` in them, only the shaders and images a map uses, one map info file
+  per map (`INFO` for maps that came without one), a menu picture from `fanshots/` where the pk3 has none.
+- Images that a pk3 forgot come from another pk3 that has them. Shaders nobody has get a stand-in (`LOST`).
+- Bot files with ladders for all maps. In `br_` maps `br_aas.py` opens the botclip on the way to the
+  money and the escapes, as in our own. Maps without bot nodes (`.ai`) get them from their start points
+  and items, for the times when no item draws the bots.
+
+`tests/server/fanmaps-test.sh` loads each of them in a server with bots and counts kills, rounds and
+robberies. `maplist.py` writes [the list of all maps](../../docs/maps.md), with
+[pictures](../../docs/maps.pdf), also [for black and white printers](../../docs/maps-bw.pdf); a new map needs a line in its `MAPS`.
+
+Left out as test maps: Eboa (a beta), Fun, Range and Training. Left out for a newer version: Ghost Town,
+Station 2.8, Lago and No Name City (1.1 has them), `ttstation.pk3` and `dm_bartigo.pk3` (Juli-Bartigo). Left out
+as far too small: Knivefun, Christmas (`dm_xmas`) and Warehouse Mini, in both its forms. Left out from four pk3s
+of MachoBastard: `dm_<name>-w`, the same maps with weapons lying around instead of money.
+
 ## Open points
 
 - A third ground texture would need a second blend weight.

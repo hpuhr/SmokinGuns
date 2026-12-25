@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""The list of all maps but the duel ones: docs/maps.md (a table), docs/maps.pdf (A4 sheets with a picture
+of each map) and docs/maps-bw.pdf (the same for black and white printers).
+
+  tools/maps/maplist.py [--shots DIR] [--no-pdf]
+
+Names, authors, start points and bot files come from the maps as players get them: 1.1's pk3s and the
+packages of build/hdpkg. MAPS holds what the files don't say. The pictures (DIR/<map>/<number>_hd.png)
+are taken in the game; the PDFs need them, and google-chrome."""
+import argparse
+import base64
+import html
+import io
+import math
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fanmaps  # noqa: E402
+
+REPO = Path(__file__).resolve().parents[2]
+REFERENCE = "fort"          # extents are relative to this map
+SIZES = [(60, "S"), (90, "M"), (115, "L"), (1e9, "XL")]
+
+# layout: (its maps, number of the picture, what it is, what was changed)
+MAPS = {
+    # 1.1
+    "alamo_2": ("dm_alamo_2 br_alamo_2", 4, "Walled town with a mission and white flat roofs", ""),
+    "backwater": ("dm_backwater br_backwater", 0, "Creek between rocks, with bridges and cabins", ""),
+    "canyon": ("dm_canyon", 0, "Small settlement down in a deep canyon", ""),
+    "cobber": ("br_cobber", 4, "Bank in a canyon town at sunset", ""),
+    "comanchecanyon": ("br_comanchecanyon", 0, "Narrow canyon with a camp and bridges", ""),
+    "coyotebluff": ("dm_coyotebluff br_coyotebluff", 4, "Cabin and railway above a gorge, at dusk", ""),
+    "dawnfort": ("dm_dawnfort br_dawnfort", 4, "Village and ruins among rocks, red dawn", ""),
+    "dry": ("dm_dry", 2, "Main street of a desert town", ""),
+    "durango": ("br_durango", 0, "Mexican town below red cliffs", ""),
+    "elpaso": ("br_elpaso", 0, "Long town at the railway", ""),
+    "farm": ("br_farm", 3, "Big hacienda with fields, evening light", ""),
+    "fort": ("dm_fort", 5, "Army fort of wooden barracks", ""),
+    "ghosttown": ("dm_ghosttown br_ghosttown", 2, "Moonlit town with church, graveyard and corn", ""),
+    "hangemhigh": ("dm_hangemhigh br_hangemhigh", 2, "Tight town square around the gallows", ""),
+    "lago": ("dm_lago br_lago", 3, "Wooden town in a red rock valley", ""),
+    "lake": ("dm_lake br_lake", 1, "Wide green hills with firs, long shots", ""),
+    "mexico": ("br_mexico", 4, "White Mexican town with narrow lanes", ""),
+    "mine": ("dm_mine", 4, "Mining town between pink cliffs", ""),
+    "newtown": ("dm_newtown br_newtown", 5, "Town under construction between boulders", ""),
+    "nonamecity": ("dm_nonamecity br_nonamecity", 0, "Green mountain town with church and railway", ""),
+    "sancuchillo": ("dm_sancuchillo", 4, "Mexican village in a rocky valley", ""),
+    "santacruz": ("br_santacruz", 0, "Mexican town with plaza and cemetery", ""),
+    "station": ("dm_station", 3, "Railway station with trains and sheds", ""),
+    "steamboat": ("dm_steamboat", 1, "Paddle steamer on a river at night", ""),
+    "tillian": ("dm_tillian", 2, "Farm with barns in open fields", ""),
+    "train": ("dm_train br_train", 3, "On top of and inside a moving train", ""),
+    # fan maps
+    "5gent": ("dm_5gent", 4, "Ruined hacienda with gardens at dusk", ""),
+    "aguacaliente": ("dm_aguacaliente", 0, "Forest valley with firs and wooden fences", ""),
+    "barriles": ("dm_barriles", 0, "Ranch with fields between rocks, dusk", ""),
+    "clayborn": ("br_clayborn", 2, "Clean white Mexican town", ""),
+    "darkfort": ("dm_darkfort", 5, "Walled fort at night, lamp light", "one lost texture replaced"),
+    "deadwood": ("dm_deadwood br_deadwood", 0, "Town with a church under cliffs, evening", ""),
+    "deathvalleymine": ("br_deathvalleymine", 5, "Mine tunnels with rails, a lift and blasting", ""),
+    "eltriunfo": ("dm_eltriunfo", 0, "Large brick fort with courtyards", ""),
+    "fortsumner": ("dm_fortsumner", 2, "Stone town with plaza, fountain and church",
+                   "six textures the author left out replaced"),
+    "gstallion": ("dm_gstallion", 4, "Walled manor in dry hills", ""),
+    "harbor": ("dm_harbor br_harbor", 1, "Brick harbour town at night", ""),
+    "haunted": ("br_haunted", 4, "Haunted ghost town at night, with a railway", "map info added"),
+    "julibartigo": ("dm_julibartigo", 2, "Palisade town with a water tower", ""),
+    "littletown": ("br_littletown", 0, "Small pueblo with a palm and a well", ""),
+    "losamigos": ("br_los_amigos", 0, "Snowy town with two church towers, night", ""),
+    "mulpris": ("dm_mulpris", 0, "Old prison with yards and wall walks", "wrong map title corrected"),
+    "nightfort": ("dm_nightfort", 3, "Fort village by night, by the maker of DawnFort",
+                  "came only as source: compiled, map info and menu picture added"),
+    "outpost": ("dm_outpost", 4, "Outpost on green hills with stone walls",
+                "eight lost textures replaced, menu picture added"),
+    "pueblomuerto": ("dm_pueblomuerto", 2, "Abandoned wooden town with a windmill", ""),
+    "sanjuanico": ("dm_sanjuanico br_sanjuanico", 3, "Green hills with a town and tepees", ""),
+    "santaclare": ("br_santaclare", 2, "Walled town with a church, bright sunset", ""),
+    "simpsons": ("br_simpson12", 2, "Small stone yard with crates", ""),
+    "sweetwater": ("dm_sweetwater", 5, "Saloon and ranch yard in the desert", "one sound path corrected"),
+    "tijuana": ("dm_tijuana br_tijuana", 1, "Compact Mexican town at sunset", ""),
+    "tinydesert": ("dm_tinydesertv3", 1, "Small rock maze with a water tower",
+                   "28 faces without texture repaired"),
+    "tombstone": ("dm_tombstone2 br_tombstone12", 2, "Scattered houses and firs inside rock walls", ""),
+    "ttstation": ("dm_ttstation", 1, "Freight yard with tracks and crates", "one lost texture replaced"),
+    "villa": ("dm_villa br_villa", 4, "Villa with garden, attic and cellar, night", ""),
+    "wsand": ("dm_wsand", 5, "Ruined hideout in white dunes", ""),
+    "xtown": ("dm_xtown br_xtown", 5, "Snowy town with Christmas lights", ""),
+}
+# bots that do less than on the other maps (tests/server/fanmaps-test.sh)
+BOTS = {"deathvalleymine": "hardly",     # the two sides hardly meet
+        "sanjuanico": "hardly in BR"}    # most rounds end by time
+# names in the maps' info files that say more than the name
+NAMES = {"dm_ghosttown": "Ghost Town", "dm_station": "Station", "dm_tijuana": "Tijuana",
+         "dm_tombstone2": "Tombstone", "br_simpson12": "Simpsons"}
+
+
+def read_maps():
+    """map: its bsp, map info, whether it is 1.1's and whether it has a bot file"""
+    maps = {}
+    for pak in reversed([p for p in fanmaps.BASE if "baseq3" not in str(p)]):
+        with zipfile.ZipFile(pak) as z:
+            for n in z.namelist():
+                m = re.fullmatch(r"maps/([^/]+)\.(bsp|cfg|aas)", n, re.I)
+                if m:
+                    maps.setdefault(m[1].lower(), {"base": True})[m[2].lower()] = z.read(n)
+    for d in sorted(fanmaps.OUT.glob("sg*_src.dpkdir")):
+        for f in d.glob("maps/*.*"):
+            if f.suffix in (".bsp", ".cfg", ".aas"):
+                maps.setdefault(f.stem.lower(), {"base": False})[f.suffix[1:]] = f.read_bytes()
+    infos = {}
+    for e in maps.values():
+        for block in re.findall(r"\{(.*?)\}", e.get("cfg", b"").decode("latin1"), re.S):
+            d = dict(re.findall(r'^\s*(\w+)\s+"([^"\r\n]*)"?', block, re.M))
+            infos[d.get("map", "").lower()] = d
+    return {m: {**e, "info": infos.get(m, {})} for m, e in maps.items() if "bsp" in e}
+
+
+def extent(bsp):
+    """how far apart the start points, the money and the items are"""
+    o, n = struct.unpack_from("<ii", bsp, 8)
+    points = []
+    for ent in re.findall(r"\{([^}]*)\}", bsp[o:o + n].decode("latin1")):
+        e = dict(re.findall(r'"([^"]+)"\s+"([^"]*)"', ent))
+        c = e.get("classname", "").lower()
+        if "origin" in e and c.startswith(("info_player_", "team_ctf_", "item_", "weapon_")) and "intermission" not in c:
+            points.append([float(v) for v in e["origin"].split()[:2]])
+    return math.hypot(*(max(a) - min(a) for a in zip(*points)))
+
+
+def collect():
+    files = {m: e for m, e in read_maps().items() if not m.startswith("du_")}
+    listed = [m for v in MAPS.values() for m in v[0].split()]
+    if set(listed) != set(files):
+        sys.exit(f"MAPS is wrong about: {' '.join(sorted(set(listed) ^ set(files)))}")
+    packs = {m: k for k in fanmaps.PACKS for m in (p.stem for p in (fanmaps.OUT / f"sgmap{k}_src.dpkdir/maps").glob("*.bsp"))}
+    reference = extent(files[MAPS[REFERENCE][0].split()[0]]["bsp"])
+    rows = []
+    for key, (names, shot, text, change) in MAPS.items():
+        names = names.split()
+        first = files[names[0]]
+        info = first["info"]
+        author = re.sub(r"^by ", "", info.get("author", ""), flags=re.I).replace(" | ", " & ").replace(" / ", " & ")
+        title = NAMES.get(names[0], re.sub(r" \[[CW]\]$", "", info["longname"]))
+        kinds = {n[:3] for n in names}
+        modes = [m for p, m in (("dm_", "DM"), ("br_", "BR")) if p in kinds]
+        percent = round(100 * max(extent(files[n]["bsp"]) for n in names) / reference)
+        size = next(s for limit, s in SIZES if percent < limit)
+        missing = [n for n in names if "aas" not in files[n]]
+        pack = packs.get(names[0])
+        rows.append(dict(key=key, title=title, author=author, names=names, shot=shot, text=text, change=change,
+                         modes=modes, percent=percent, size=size,
+                         bots="no" if missing else BOTS.get(key, "yes"), original=first["base"],
+                         source="1.1" if first["base"] else ", ".join(fanmaps.PACKS[pack]) or "dm_NightFort.map"))
+    return sorted(rows, key=lambda r: r["title"].lower())
+
+
+def markdown(rows):
+    maps = sum(len(r["names"]) for r in rows)
+    own = [r for r in rows if r["original"]]
+    out = f"""# Maps
+
+{len(rows)} maps, {maps} with their variants: {len(own)} from Smokin' Guns 1.1 and {len(rows) - len(own)} fan maps.
+The same list with pictures: [maps.pdf](maps.pdf), and for black and white printers
+[maps-bw.pdf](maps-bw.pdf). All three are written by `tools/maps/maplist.py`.
+
+- **Command name**: for `map <name>` in the console. `dm_` and `br_` variants share their layout.
+- **Modes**: DM = deathmatch, team deathmatch and round teamplay; BR = bank robbery. The duel maps (`du_`) are not listed.
+- **Size** and **Extent**: how far apart the start points, the money and the items are, compared with Fort
+  (100 %). S below 60 %, M below 90 %, L below 115 %, XL above.
+- **Bots**: whether bots play there. Hardly: they walk about, but seldom meet or get to the money.
+- **Source**: 1.1, or the file in the "Extra Maps Pack" of ModDB that the package was made from.
+- **Change**: what was repaired. Every fan map also got a new bot file with ladders.
+
+| Map | Command name | Author | Modes | Size | Extent | Bots | Description | Source | Change |
+|---|---|---|---|---|---|---|---|---|---|
+"""
+    for r in rows:
+        cells = [r["title"], "<br>".join(f"`{n}`" for n in r["names"]), r["author"], ", ".join(r["modes"]), r["size"],
+                 f"{r['percent']} %", r["bots"], r["text"], r["source"], r["change"]]
+        out += "| " + " | ".join(c.replace("|", "\\|") for c in cells) + " |\n"
+    return out
+
+
+CSS = """
+@page { size: A4; margin: 8mm 8mm 7mm }
+* { box-sizing: border-box } body { margin: 0; font: 7.2pt/1.25 'DejaVu Sans', sans-serif; color: #000 }
+.page { break-after: page; height: 281mm; display: flex; flex-direction: column } .page:last-child { break-after: auto }
+h1 { font-size: 12pt; margin: 0 0 1.5mm } h1 small { font-size: 6.6pt; font-weight: normal; margin-left: 2mm }
+.grid { display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(6, 1fr); gap: 2.2mm 2.5mm; flex: 1; min-height: 0 }
+.card { overflow: hidden; display: flex; flex-direction: column; min-height: 0 }
+.pic { position: relative; height: 32.5mm; flex: none; background-size: cover; background-position: center; border-radius: 1mm }
+.name { position: absolute; left: 0; right: 0; bottom: 0; padding: 3.5mm 1.3mm .7mm; color: #fff; font-weight: bold; font-size: 8.6pt;
+  line-height: 1.05; background: linear-gradient(transparent, #000c 60%); border-radius: 0 0 1mm 1mm }
+.tag { position: absolute; top: 1mm; right: 1mm; background: #fffd; border-radius: .6mm; padding: .1mm 1mm; font-size: 6pt }
+.nobot { position: absolute; top: 1mm; left: 1mm; background: #fffd; border-radius: .6mm; padding: .1mm 1mm; font-size: 6pt }
+.row { display: flex; justify-content: space-between; align-items: baseline; margin-top: .7mm; gap: 1mm }
+.cmd { font: bold 6.6pt 'DejaVu Sans Mono', monospace; letter-spacing: -.25px }
+.meta { white-space: nowrap; font-weight: bold; font-size: 6.6pt } .text { font-size: 6.5pt; line-height: 1.2 }
+"""
+# black and white: the name in black under the picture, a frame around it, no grey text or tint
+CSS_BW = """
+.pic { height: 29mm; border: .35mm solid #000; border-radius: 0 }
+.tag, .nobot { background: #fff; border: .25mm solid #000; border-radius: 0; font-weight: bold }
+.title { font-weight: bold; font-size: 9pt; line-height: 1.1; margin-top: .8mm } .row { margin-top: .3mm }
+"""
+
+
+def card_name(names):
+    """the name once: dm_fort as it is, dm_lago br_lago as *_lago (the modes tell the prefixes)"""
+    if len(names) == 1:
+        return names[0]
+    bare = list(dict.fromkeys(n[3:] for n in names))
+    # dm_tombstone2 and br_tombstone12: *_tombstone2/12
+    return "*_" + "/".join([bare[0]] + [re.sub(r"^\D+", "", b) for b in bare[1:]])
+
+
+def picture(path, bw):
+    """a jpg as data: url, dark and bright maps brought to a similar brightness for printing"""
+    from PIL import Image, ImageFilter, ImageStat
+    im = Image.open(path).convert("RGB").resize((640, 480), Image.LANCZOS)
+    mean = ImageStat.Stat(im.convert("L")).mean[0] / 255
+    gamma = min(1.15, max(0.45, math.log(0.42) / math.log(max(mean, 0.02))))
+    im = im.point([round(255 * (v / 255) ** gamma) for v in range(256)] * 3)
+    if bw:
+        import cv2
+        import numpy as np
+        # texture grain smoothed, contrast in every part of the picture, then all of the way from black to white
+        grey = cv2.bilateralFilter(np.asarray(im.convert("L")), 9, 28, 5)
+        grey = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(3, 2)).apply(grey)
+        low, high = np.percentile(grey, (2, 97))
+        x = np.clip((grey.astype(float) - low) / max(high - low, 1), 0, 1)
+        x = 0.4 * x + 0.6 * x * x * (3 - 2 * x)
+        im = Image.fromarray((255 * x ** 0.8).astype("uint8")).filter(ImageFilter.UnsharpMask(2, 60, 6))
+    buf = io.BytesIO()
+    im.save(buf, "JPEG", quality=84)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def pdf(rows, shots, out, bw=False):
+    pages, per = [], 24
+    legend = ("DM deathmatch, team games · BR bank robbery · "
+              "S–XL size · 1.1 = original game, others fan maps · *_ = dm_ or br_")
+    for i in range(0, len(rows), per):
+        cards = ""
+        for r in rows[i:i + per]:
+            pic = picture(shots / r["names"][0] / f"{r['shot']}_hd.png", bw)
+            tag = '<span class="tag">1.1</span>' if r["original"] else ""
+            bots = "" if r["bots"] == "yes" else f'<span class="nobot">bots: {html.escape(r["bots"])}</span>'
+            meta = " ".join(r["modes"]) + f" · {r['size']}"
+            title = html.escape(r["title"])
+            inside, below = ("", f'<div class="title">{title}</div>') if bw else (f'<div class="name">{title}</div>', "")
+            cards += f"""<div class="card"><div class="pic" style="background-image:url({pic})">{tag}{bots}
+{inside}</div>{below}
+<div class="row"><span class="cmd">{html.escape(card_name(r['names']))}</span><span class="meta">{meta}</span></div>
+<div class="text">{html.escape(r['text'])}</div></div>"""
+        pages.append(f"""<div class="page"><h1>Smokin' Guns maps <small>{legend}</small></h1><div class="grid">{cards}</div></div>""")
+    with tempfile.TemporaryDirectory() as tmp:
+        page = Path(tmp) / "maps.html"
+        page.write_text(f"<!DOCTYPE html><html lang=en><meta charset=utf-8><title>Smokin' Guns maps</title><style>{CSS}{CSS_BW if bw else ""}</style>"
+                        f"<body>{''.join(pages)}</body></html>")
+        subprocess.run(["google-chrome", "--headless", "--disable-gpu", f"--user-data-dir={tmp}/profile",
+                        "--no-pdf-header-footer", f"--print-to-pdf={out}", page.as_uri()], check=True,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--shots", type=Path, default=Path.home() / "tmp/sgmaps/fanshots")
+    ap.add_argument("--no-pdf", action="store_true")
+    a = ap.parse_args()
+    rows = collect()
+    docs = REPO / "docs"
+    docs.mkdir(exist_ok=True)
+    (docs / "maps.md").write_text(markdown(rows))
+    if not a.no_pdf:
+        pdf(rows, a.shots, docs / "maps.pdf")
+        pdf(rows, a.shots, docs / "maps-bw.pdf", bw=True)
+    print(f"{len(rows)} maps, {sum(len(r['names']) for r in rows)} with variants")
+
+
+if __name__ == "__main__":
+    main()
