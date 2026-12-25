@@ -1118,6 +1118,7 @@ typedef struct {
 
 	sfxHandle_t	peacem_reload2;
 	sfxHandle_t	rifle_reload2;
+	sfxHandle_t	spencer_load;
 	sfxHandle_t	winch97_reload2;
 	//sfxHandle_t reloadRifle;
 	//sfxHandle_t reloadRifle2;

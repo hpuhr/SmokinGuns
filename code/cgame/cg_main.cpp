@@ -1111,6 +1111,7 @@ static void CG_RegisterSounds( void ) {
 	cgs.media.peacem_reload2 = trap_S_RegisterSound("sound/weapons/peacem_reload2.wav", qfalse);
 	cgs.media.winch97_reload2 = trap_S_RegisterSound("sound/weapons/winch97_reload2.wav", qfalse);
 	cgs.media.rifle_reload2 = trap_S_RegisterSound("sound/weapons/rifle_reload2.wav", qfalse);
+	cgs.media.spencer_load = trap_S_RegisterSound("sound/weapons/spencer_load.wav", qfalse);
 
 	cgs.media.scopePutSound = trap_S_RegisterSound("sound/weapons/scope.wav", qfalse);
 	cgs.media.gatling_build = trap_S_RegisterSound("sound/weapons/gatling_build.wav", qfalse);

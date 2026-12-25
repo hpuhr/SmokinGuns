@@ -1274,8 +1274,10 @@ void CG_PlayReloadSound(int weapon, centity_t *cent, qboolean sec){
 			break;
 		case WP_WINCHESTER66:
 		case WP_LIGHTNING:
-		case WP_SPENCER:
 			sfx = cgs.media.rifle_reload2;
+			break;
+		case WP_SPENCER:
+			sfx = cgs.media.spencer_load;
 			break;
 		case WP_WINCH97:
 			sfx = cgs.media.winch97_reload2;

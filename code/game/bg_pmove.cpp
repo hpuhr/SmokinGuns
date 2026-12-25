@@ -2275,6 +2275,37 @@ static qboolean PM_PlanarCheck ( void ){
 
 /*
 ==============
+PM_SpencerLoadSounds
+
+The Spencer's reload is one animation, in which the hand pushes seven cartridges into the butt:
+a sound for each, when it goes in (tools/newweapons/spencer_build.py: CART_T0, CART_DT, CART_OUT).
+Called after the weapon time was counted down by this move.
+==============
+*/
+#define SPENCER_ROUNDS			7		// in the animation, whatever the magazine holds
+#define SPENCER_FIRST_ROUND	35		// the frame of the reload in which the first cartridge is in
+#define SPENCER_ROUND_FRAMES	8.5f	// and the frames from one to the next
+
+static void PM_SpencerLoadSounds( void ) {
+	const wpinfo_t		&wp = bg_weaponlist[WP_SPENCER];
+	const animation_t	&anim = wp.animations[WP_ANIM_RELOAD];
+
+	if ( pm->ps->weapon != WP_SPENCER || pm->ps->weaponstate != WEAPON_RELOADING ) {
+		return;
+	}
+
+	const int now = wp.reloadTime - pm->ps->weaponTime;
+	const int before = now - pml.msec;
+	for ( int i = 0; i < SPENCER_ROUNDS; i++ ) {
+		const int in = anim.initialLerp + (int)( ( SPENCER_FIRST_ROUND + i * SPENCER_ROUND_FRAMES ) * anim.frameLerp );
+		if ( before < in && now >= in ) {
+			BG_AddPredictableEventToPlayerstate( EV_RELOAD2, WP_SPENCER, pm->ps );
+		}
+	}
+}
+
+/*
+==============
 PM_WeaponAction
 
 Generates the weapon actions
@@ -2911,6 +2942,7 @@ static void PM_Weapon( void ) {
 //	WEAPONTIME CHECK
 //
 
+	PM_SpencerLoadSounds();
 	PM_WeaponAction(&pm->ps->weapon, &pm->ps->weaponTime, &pm->ps->weaponstate, qfalse);
 
 	if(pm->ps->weapon2)

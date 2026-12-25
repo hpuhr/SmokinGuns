@@ -76,7 +76,10 @@ The Spencer reloads **all at once**, through the butt tube:
 WP_WINCHESTER66, WP_PEACEMAKER, WP_LIGHTNING and WP_WINCH97.
 - **Do not add WP_SPENCER to that list.** One RELOAD then refills the magazine from the cartridge belt.
 - **Do not add it to the per-cartridge delay switch** either (around line 2285).
-- The reload sound plays once at the start. `rifle_reload1.wav` will do until a butt-tube sound exists.
+- `rifle_reload1.wav` plays once at the start; its click falls on the twist of the shutter.
+- `PM_SpencerLoadSounds` plays `sound/weapons/spencer_load.wav` as each of the seven cartridges goes in. It is
+  the click at the end of 1.1's `rifle_reload2.wav`, without the 0.57 s of silence before it. If the timing in
+  `spencer_build.py` changes (CART_T0, CART_DT, CART_OUT), change the frames there too.
 
 The Winchester's special handling in `cgame/cg_weapons.cpp` (around line 530, the WP_ANIM_SPECIAL
 reversal with PW_SCOPE) applies only if the Spencer gets a scope too; that is not planned.
