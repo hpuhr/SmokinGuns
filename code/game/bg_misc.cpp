@@ -956,34 +956,34 @@ wpinfo_t bg_weaponlist[] =
 				0, //reversed
 				0 //flipflop
 			},
-			// WP_ANIM_RELOAD: all seven rounds at once through the butt tube, 6 s: a little less than
-			// the Winchester and the Lightning need for seven
+			// the reload through the butt tube, see PM_SpencerReload
+			// WP_ANIM_RELOAD: open the tube, the first round goes in
 			{
 				116, //firstframe
-				(236-116), //numFrames
+				22, //numFrames
 				0, //loopFrames
 				50, //frameLerp
 				50, //initialLerp
 				0, //reversed
 				0 //flipflop
 			},
-			// WP_ANIM_SPECIAL
+			// WP_ANIM_SPECIAL: close the tube after the last round
 			{
-				0, //firstframe
-				0, //numFrames
+				155, //firstframe
+				18, //numFrames
 				0, //loopFrames
-				0, //frameLerp
-				0, //initialLerp
+				50, //frameLerp
+				50, //initialLerp
 				0, //reversed
 				0 //flipflop
 			},
-			// WP_ANIM_SPECIAL2: none, the reload is not one round at a time
+			// WP_ANIM_SPECIAL2: a further round goes in
 			{
-				0, //firstframe
-				0, //numFrames
+				138, //firstframe
+				17, //numFrames
 				0, //loopFrames
-				0, //frameLerp
-				0, //initialLerp
+				49, //frameLerp
+				49, //initialLerp
 				0, //reversed
 				0 //flipflop
 			}
@@ -1000,7 +1000,7 @@ wpinfo_t bg_weaponlist[] =
 		"models/weapons2/spencer/v_spencer.md3", //v_model
 		0, //v_barrel
 		"sound/weapons/winch66_",  //snd_fire
-		"sound/weapons/rifle_reload1.wav", //snd_reload
+		"sound/weapons/spencer_open.wav", //snd_reload
 
 		"Spencer Carbine", //name
 		"models/weapons2/spencer/", //path

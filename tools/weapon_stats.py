@@ -54,7 +54,8 @@ SHOTGUNS = ['WP_REMINGTON_GAUGE', 'WP_SAWEDOFF', 'WP_WINCH97']
 # reloadRound for each further one); holding reload cuts the last N frames of
 # the reload animation off every step.
 ROUND_LOADERS = {'WP_WINCHESTER66': 6, 'WP_LIGHTNING': 6, 'WP_WINCH97': 7,
-                 'WP_PEACEMAKER': 16, 'WP_VANCLEEF': 16}
+                 'WP_PEACEMAKER': 16, 'WP_VANCLEEF': 16,
+                 'WP_SPENCER': 0}   # PM_SpencerReload: always loads all missing rounds
 LOC = {}                 # hit-zone damage factors, times zoneScale; set by parse()
 HEALTH = 100
 TARGET_R = 14.0          # radius of the target disc, game units
@@ -125,6 +126,8 @@ def parse():
         # BG_InitWeaponConfig: reload steps from the animations unless the file sets them
         f['reloadTime'] = anims['RELOAD']['len'] if 'RELOAD' in anims else 0
         f['reloadRound'] = anims['SPECIAL2']['len'] if 'SPECIAL2' in anims else 0
+        if name == 'WP_SPENCER':
+            f['reloadTime'] += anims['SPECIAL']['len']
         weapons[name] = f
     # prices: pickup name, quantity, type, tag, prize
     for m in re.finditer(r'/\* pickup \*/\s*"([^"]+)",\s*(\S+),\s*IT_WEAPON,\s*(WP_\w+),\s*(\d+),', src):

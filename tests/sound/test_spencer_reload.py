@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Spencer's reload clicks once for each of the seven cartridges, as the hand pushes them in.
+"""The Spencer's reload clicks once for each missing cartridge, as the hand pushes it in.
 
 The sound goes to a file, not to the speakers."""
 
@@ -18,8 +18,7 @@ from test_reverb import RATE, samples
 
 CLICK = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 	"../../pkg/smokinguns/sgpx_src.dpkdir/sound/weapons/spencer_load.wav")
-ROUNDS = 7
-STEP = 0.425  # seconds from one cartridge to the next
+STEP = 0.833  # seconds from one cartridge to the next: reloadRound of weapons.cfg
 
 
 def clicks(sound):
@@ -40,6 +39,12 @@ def clicks(sound):
 	return sorted(found)
 
 
+def press(client, button, seconds):
+	client.cmd("+" + button)
+	time.sleep(seconds)
+	client.cmd("-" + button)
+
+
 def main():
 	wav = os.path.join(tempfile.mkdtemp(prefix="sgsound-"), "spencer.wav")
 	with Client(name="spencer", size=(320, 240), record=wav) as client:
@@ -54,24 +59,23 @@ def main():
 		client.cmd("give ammo")
 		client.cmd("weapon 3")
 		time.sleep(2)
-		for _ in range(2):  # the first press only confirms the chosen weapon
-			client.cmd("+attack")
-			time.sleep(0.5)
-			client.cmd("-attack")
+		press(client, "attack", 0.5)  # only confirms the chosen weapon
+		time.sleep(1.5)
+		good = True
+		for missing, hold in ((1, 0.5), (7, 8)):
+			first = len(samples(wav))
+			press(client, "attack", hold)
 			time.sleep(1.5)
-		time.sleep(2)  # the echo of the shot
-		first = len(samples(wav))
-		client.cmd("+button5")
-		time.sleep(0.3)
-		client.cmd("-button5")
-		time.sleep(7)
-		times = clicks(samples(wav, first))
-	print("clicks at", " ".join(f"{t:.2f}" for t in times))
-	# the start sound has the same click, at the shutter
-	rounds = times[1:]
-	gaps = np.diff(rounds)
-	good = len(rounds) == ROUNDS and abs(gaps.mean() - STEP) < 0.03 and abs(gaps - STEP).max() < 0.15
-	print(f"{'PASS' if good else 'FAIL'}  {len(rounds)} cartridges" + (f", {gaps.mean():.3f} s apart" if len(gaps) else ""))
+			press(client, "button5", 0.3)
+			time.sleep(1.5 + missing * STEP + 1.5)
+			times = clicks(samples(wav, first))
+			print(f"{missing} missing: clicks at", " ".join(f"{t:.2f}" for t in times))
+			rounds = times[1:]  # the start sound has the same click, at the shutter
+			gaps = np.diff(rounds)
+			ok = len(rounds) == missing and (missing == 1 or abs(gaps - STEP).max() < 0.2)
+			print(f"{'PASS' if ok else 'FAIL'}  {len(rounds)} of {missing} cartridges"
+				+ (f", {gaps.mean():.3f} s apart" if len(gaps) else ""))
+			good = good and ok
 	return 0 if good else 1
 
 

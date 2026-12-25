@@ -91,7 +91,7 @@ const WeaponSection weaponSections[] = {
 	{ WP_VANCLEEF,        "vancleef",     K_DAMAGE | K_GUN | K_DUEL | K_AKIMBO | K_MAGAZINE | K_ALT | K_ROUNDS },
 	{ WP_WINCHESTER66,    "winchester66", K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ROUNDS },
 	{ WP_LIGHTNING,       "lightning",    K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ROUNDS },
-	{ WP_SPENCER,         "spencer",      K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
+	{ WP_SPENCER,         "spencer",      K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE | K_ROUNDS },
 	{ WP_SHARPS,          "sharps",       K_DAMAGE | K_GUN | K_DUEL | K_MAGAZINE },
 	{ WP_REMINGTON_GAUGE, "remington12",  K_DAMAGE | K_GUN | K_PELLETS | K_MAGAZINE | K_ALT | K_ROUNDS },
 	{ WP_SAWEDOFF,        "sawedoff",     K_DAMAGE | K_GUN | K_PELLETS | K_MAGAZINE | K_ALT | K_ROUNDS },
@@ -325,6 +325,9 @@ void BG_InitWeaponConfig( void ) {
 		// as PM_ReloadStart did before the weapons file
 		wp.reloadTime = AnimLength( wp.animations[WP_ANIM_RELOAD] );
 		wp.reloadRound = AnimLength( wp.animations[WP_ANIM_SPECIAL2] );
+		if ( w == WP_SPENCER ) {
+			wp.reloadTime += AnimLength( wp.animations[WP_ANIM_SPECIAL] );	// closing the tube
+		}
 	}
 
 	// 1.1 scaled the spread of bullet guns by 0.8 * 0.55 in every mode but duel, and by 0.8 in

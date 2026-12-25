@@ -116,6 +116,17 @@ static int PM_ReloadLength( int anim, qboolean weapon2 ) {
 	const int weapon = weapon2 ? pm->ps->weapon2 : pm->ps->weapon;
 	return anim == WP_ANIM_RELOAD ? bg_weaponlist[weapon].reloadTime : bg_weaponlist[weapon].reloadRound;
 }
+
+// how many rounds a reload of the Spencer loads: the missing ones, if the player has as many
+static int PM_SpencerRounds( void ) {
+	const wpinfo_t &wp = bg_weaponlist[WP_SPENCER];
+	return std::max( 1, std::min( wp.clipAmmo - pm->ps->ammo[WP_SPENCER], pm->ps->ammo[wp.clip] ) );
+}
+
+static int PM_SpencerReloadTime( void ) {
+	const wpinfo_t &wp = bg_weaponlist[WP_SPENCER];
+	return wp.reloadTime + ( PM_SpencerRounds() - 1 ) * wp.reloadRound;
+}
 //Spoon functions END
 
 /*
@@ -1983,7 +1994,7 @@ static qboolean PM_ReloadStart( qboolean weapon2, int *weaponTime, int *weaponst
 
 	if(weapon == WP_NONE) return qfalse;
 
-	// the Spencer loads all seven rounds at once, through the butt tube
+	// the Spencer's magazine fills at the end, when its tube is closed: PM_SpencerReload
 	if(weapon != WP_WINCHESTER66 && weapon != WP_PEACEMAKER && weapon != WP_VANCLEEF
 		&& weapon != WP_LIGHTNING && weapon != WP_WINCH97) {
 
@@ -2009,7 +2020,8 @@ static qboolean PM_ReloadStart( qboolean weapon2, int *weaponTime, int *weaponst
 			*weaponTime = PM_ReloadLength(WP_ANIM_SPECIAL2, weapon2);
 			PM_StartWeaponAnim(WP_ANIM_SPECIAL2, weapon2, reloadsound, qfalse);
 		} else {
-			*weaponTime = PM_ReloadLength(WP_ANIM_RELOAD, weapon2);
+			*weaponTime = weapon == WP_SPENCER ? PM_SpencerReloadTime() :
+				PM_ReloadLength(WP_ANIM_RELOAD, weapon2);
 			PM_StartWeaponAnim(WP_ANIM_RELOAD, weapon2, reloadsound, qfalse);
 		}
 
@@ -2275,31 +2287,25 @@ static qboolean PM_PlanarCheck ( void ){
 
 /*
 ==============
-PM_SpencerLoadSounds
+PM_SpencerReload
 
-The Spencer's reload is one animation, in which the hand pushes seven cartridges into the butt:
-a sound for each, when it goes in (tools/newweapons/spencer_build.py: CART_T0, CART_DT, CART_OUT).
-Called after the weapon time was counted down by this move.
+The Spencer opens its butt tube, takes the missing rounds one by one and closes the tube, which
+fills the magazine (PM_ReloadEnd). This starts the animation of the next step whenever a round is
+in, with its sound. Called after the weapon time was counted down by this move.
 ==============
 */
-#define SPENCER_ROUNDS			7		// in the animation, whatever the magazine holds
-#define SPENCER_FIRST_ROUND	35		// the frame of the reload in which the first cartridge is in
-#define SPENCER_ROUND_FRAMES	8.5f	// and the frames from one to the next
-
-static void PM_SpencerLoadSounds( void ) {
-	const wpinfo_t		&wp = bg_weaponlist[WP_SPENCER];
-	const animation_t	&anim = wp.animations[WP_ANIM_RELOAD];
-
+static void PM_SpencerReload( void ) {
 	if ( pm->ps->weapon != WP_SPENCER || pm->ps->weaponstate != WEAPON_RELOADING ) {
 		return;
 	}
 
-	const int now = wp.reloadTime - pm->ps->weaponTime;
+	const int rounds = PM_SpencerRounds();
+	const int now = PM_SpencerReloadTime() - pm->ps->weaponTime;
 	const int before = now - pml.msec;
-	for ( int i = 0; i < SPENCER_ROUNDS; i++ ) {
-		const int in = anim.initialLerp + (int)( ( SPENCER_FIRST_ROUND + i * SPENCER_ROUND_FRAMES ) * anim.frameLerp );
+	for ( int i = 0; i < rounds; i++ ) {
+		const int in = PM_AnimLength( WP_ANIM_RELOAD, qfalse ) + i * bg_weaponlist[WP_SPENCER].reloadRound;
 		if ( before < in && now >= in ) {
-			BG_AddPredictableEventToPlayerstate( EV_RELOAD2, WP_SPENCER, pm->ps );
+			PM_StartWeaponAnim( i + 1 < rounds ? WP_ANIM_SPECIAL2 : WP_ANIM_SPECIAL, qfalse, qtrue, qtrue );
 		}
 	}
 }
@@ -2942,7 +2948,7 @@ static void PM_Weapon( void ) {
 //	WEAPONTIME CHECK
 //
 
-	PM_SpencerLoadSounds();
+	PM_SpencerReload();
 	PM_WeaponAction(&pm->ps->weapon, &pm->ps->weaponTime, &pm->ps->weaponstate, qfalse);
 
 	if(pm->ps->weapon2)
