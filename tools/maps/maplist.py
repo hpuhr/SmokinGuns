@@ -334,7 +334,8 @@ h1 { font-size: 12pt; margin: 0 0 1.5mm } h1 small { font-size: 6.6pt; font-weig
 .safes { display: flex; flex-direction: column; gap: 1.2mm; min-height: 0 }
 .safe { flex: 1; display: flex; gap: 1mm; min-height: 0 } .safe .pic { flex: 0 0 26mm }
 .safe .text { font-size: 6.5pt; line-height: 1.17; align-self: center }
-.n1 .safe { flex-direction: column; gap: .7mm } .n1 .safe .pic { flex: 1 } .n1 .safe .text { align-self: auto; height: 8.6mm }
+.n1 .safe { flex-direction: column; justify-content: center; gap: .7mm; padding-left: 2mm }
+.n1 .safe .pic { flex: 0 0 62%; width: 36mm } .n1 .safe .text { align-self: auto }
 """
 # black and white: the name in black under the picture, a frame around it, no grey text or tint
 CSS_BW = """
