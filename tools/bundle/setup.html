@@ -1,46 +1,42 @@
 <!DOCTYPE html><html lang="de"><meta charset="utf-8"><title>Smokin' Guns Remastered Setup</title><style>
-@page { size: A4; margin: 15mm 16mm }
-body { font: 10.5pt/1.42 'DejaVu Sans', sans-serif; margin: 0; color: #000 }
-h1 { font-size: 19pt; margin: 0 0 1mm } h2 { font-size: 12.5pt; margin: 5.5mm 0 1.2mm; border-bottom: .3mm solid #999; padding-bottom: .6mm }
-p { margin: 0 0 1.6mm } ol, ul { margin: 0; padding-left: 6mm } li { margin-bottom: .9mm }
-code { font: 9.6pt 'DejaVu Sans Mono', monospace; background: #eee; padding: .2mm 1mm; border-radius: .6mm; white-space: nowrap }
-pre { font: 9.6pt/1.4 'DejaVu Sans Mono', monospace; background: #eee; padding: 1.6mm 2.5mm; margin: 1mm 0 1.6mm; border-radius: .8mm }
+@page { size: A4; margin: 11mm 15mm }
+body { font: 10pt/1.38 'DejaVu Sans', sans-serif; margin: 0; color: #000 }
+h1 { font-size: 19pt; margin: 0 0 2mm } h2 { font-size: 12.5pt; margin: 3.4mm 0 1.2mm; border-bottom: .3mm solid #999; padding-bottom: .5mm }
+p { margin: 0 0 1.4mm } ol, ul { margin: 0; padding-left: 6mm } li { margin-bottom: .8mm }
+code { font: 9.4pt 'DejaVu Sans Mono', monospace; background: #eee; padding: .2mm 1mm; border-radius: .6mm; white-space: nowrap }
+.server { border: .5mm solid #000; border-radius: 1.5mm; padding: 2mm 4mm; font-size: 11.5pt }
+.server td { padding: .4mm 5mm .4mm 0 } .server code { font-size: 11.5pt; font-weight: bold }
+.steps { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm 6mm }
+.step img { width: 100%; height: 35mm; object-fit: cover; border-radius: 1mm; display: block; margin-bottom: 1mm }
+.step b.n { display: inline-block; width: 5.4mm; line-height: 5.4mm; border-radius: 50%; background: #000; color: #fff; text-align: center; margin-right: 1mm }
 </style>
 <h1>Smokin' Guns Remastered 0.10</h1>
-<p>Nichts installieren, nichts einstellen: entpacken und starten. Entpackt sind es rund 4 GB.</p>
+<div class="server"><table>
+<tr><td>Server</td><td><code>lan.jesterbox.org:27961</code></td></tr>
+<tr><td>Passwort</td><td>steht in <code>server_info.txt</code> im Ordner <code>LAN</code></td></tr>
+<tr><td>Version</td><td>0.10, bei allen dieselbe</td></tr></table></div>
 
-<h2>Windows 10 / 11</h2>
-<ol><li><code>smokinguns-remastered-win64-0.10.zip</code> entpacken, egal wohin, nur nicht nach „Programme“.</li>
-<li>Doppelklick auf <code>smokinguns.bat</code>.</li>
-<li>Falls Windows warnt: „Weitere Informationen“, dann „Trotzdem ausführen“.</li></ol>
+<h2>Installieren</h2>
+<ul><li><b>Windows:</b> <code>smokinguns-remastered-win64-0.10.zip</code> entpacken (nicht nach „Programme“), Doppelklick auf
+<code>smokinguns.bat</code>. Falls Windows warnt: „Weitere Informationen“, dann „Trotzdem ausführen“.</li>
+<li><b>Linux, CachyOS:</b> <code>smokinguns-remastered-0.10.tar.gz</code> entpacken, darin <code>smokinguns.sh</code> starten.</li>
+<li><b>Name einstellen:</b> im Hauptmenü <b>Settings</b>, dann <b>Player</b>, Feld <b>Name</b>.</li></ul>
 
-<h2>CachyOS und anderes Linux</h2>
-<pre>tar xf smokinguns-remastered-0.10.tar.gz
-cd smokinguns-remastered-0.10
-./smokinguns.sh</pre>
+<h2>Auf unseren Server</h2>
+<div class="steps">
+<div class="step"><img src="setup/multiplayer.jpg"><b class="n">1</b>Im Hauptmenü auf die zwei gekreuzten Revolver klicken (<b>Multiplayer</b>), dann <b>Join</b>.</div>
+<div class="step"><img src="setup/join.jpg" style="object-position: bottom"><b class="n">2</b>Unten links stehen <b>Password</b> und <b>Specify</b>. Zuerst das Passwort, dann die Adresse.</div>
+<div class="step"><img src="setup/password.jpg"><b class="n">3</b><b>Password</b> anklicken, ins Feld klicken, Passwort eintippen, <b>Ok</b>.</div>
+<div class="step"><img src="setup/address.jpg"><b class="n">4</b><b>Specify</b> anklicken, ins Feld klicken, <b>das <code>0.0.0.0</code> löschen</b>, <code>lan.jesterbox.org:27961</code> eintippen, <b>Ok</b>. Das Spiel verbindet sofort.</div>
+</div>
+<p style="margin-top: 2.5mm">Im Spiel: <b>Esc</b>, dann <b>Join</b>, und ein Team wählen.</p>
 
-<h2>Mitspielen</h2>
-<p>Alle brauchen dieselbe Version, Windows und Linux spielen zusammen. Den Server im Spiel in der Serverliste unter LAN
-auswählen, oder die Konsole öffnen (Taste links neben der 1) und die IP-Adresse des Servers eingeben:</p>
-<pre>/connect 192.168.1.10</pre>
-
-<h2>Server starten</h2>
-<p>Im Menü, oder als eigener Server ohne Spielfenster (Eingabeaufforderung oder Terminal im Spielordner):</p>
-<pre>server.bat dm_train          Windows
-./server.sh dm_train         Linux
-BOTS=4 ./server.sh dm_train  Linux, mit Bots auf 4 Spieler aufgefüllt</pre>
-<p>Die Firewall des Servers muss UDP-Port 27960 durchlassen. Die Namen der Maps stehen in <code>maps.pdf</code>, zum
-Ausdrucken in <code>maps-bw.pdf</code>.</p>
-
-<h2>Wenn etwas nicht stimmt</h2>
-<ul><li><b>Fehler melden:</b> im Spiel F12 drücken, die Stelle markieren, kurz beschreiben, Enter. Bild, Log und PC-Daten (System, Grafikkarte) gehen an die Entwickler.</li>
+<h2>Wenn etwas nicht geht</h2>
+<ul><li><b>„Awaiting connection“ zählt hoch, dann kommt das Hauptmenü:</b> Adresse prüfen. Meist steht das <code>0.0.0.0</code> noch dahinter.</li>
+<li><b>„Invalid password“:</b> Schritt 3 wiederholen, dann Schritt 4.</li>
 <li><b>Spiel startet nicht:</b> Grafiktreiber aktualisieren (OpenGL 3.2 ist nötig).</li>
-<li><b>Einstellungen verstellt:</b> den Ordner <code>home</code> im Spielordner löschen.</li></ul>
+<li><b>Fehler im Spiel:</b> F12 drücken, Stelle markieren, kurz beschreiben, Enter. Bild, Log und PC-Daten gehen an die Entwickler.</li></ul>
 
-<h2>Das alte Smokin' Guns 1.1</h2>
-<p><code>smokinguns-1.1-org.zip</code> ist das Original von 2012 mit denselben Fan-Maps. Es ist ein eigenes Spiel: 1.1 und
-0.10 können nicht zusammen spielen.</p>
-<ul><li><b>Windows:</b> entpacken, <code>smokinguns.bat</code> starten.</li>
-<li><b>CachyOS:</b> einmal <code>sudo pacman -S wine</code>, dann entpacken und <code>./smokinguns.sh</code> starten.</li>
-<li>Die Auflösung wird automatisch gesetzt. Wenn sie nicht passt:
-<code>smokinguns.bat +set r_customwidth 2560 +set r_customheight 1440</code></li></ul>
+<h2>Außerdem im Ordner</h2>
+<p><code>maps.pdf</code> zeigt alle Maps, <code>maps-bw.pdf</code> ist zum Ausdrucken. <code>smokinguns-1.1-org.zip</code> ist das alte
+Original von 2012 (<code>smokinguns.bat</code> oder <code>smokinguns.sh</code>, unter CachyOS vorher Wine installieren). Damit kommt man nur auf den Server, wenn dort gerade 1.1 läuft.</p>
