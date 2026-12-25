@@ -23,7 +23,7 @@ Everything is under `pkg/smokinguns/sgpx_src.dpkdir/`:
 | `models/weapons2/vancleef/v_vancleef_l.md3` | first person, left hand (`l_weaponModel`, found by cgame as v_model + `_l.md3`) |
 | `models/weapons2/vancleef/e_vancleef.md3` | third person and pickup (fitted onto `e_peacemaker.md3`; same tags) |
 | `models/weapons2/vancleef/vancleef.tga` | skin: 1.1's peacem.tga plus a nickel and blued patch for the stock |
-| `models/weapons2/spencer/v_spencer.md3` | first person. 221 frames: 0-115 on the Winchester 1866's frame numbering, 116-220 the Spencer's own reload |
+| `models/weapons2/spencer/v_spencer.md3` | first person. 236 frames: 0-115 on the Winchester 1866's frame numbering, 116-235 the Spencer's own reload |
 | `models/weapons2/spencer/e_spencer.md3` | third person and pickup (fitted onto `e_winchester66.md3`; same tags) |
 | `models/weapons2/spencer/{gun_wood,gunmetal,metal_brace,moving_parts}_{d,n,s}` | Daemon diffuse, normal (DirectX) and specular+gloss maps |
 | `models/weapons2/spencer/CREDITS.txt` | the model's licence (CC BY 4.0, see below) |
@@ -58,15 +58,19 @@ What differs from the Peacemaker's animations:
 - FIRE 43-64
 - IDLE 94-102
 - DROP 106-114
-- **RELOAD 116-220** (105 frames). At a frameLerp of 40 ms that is 4.2 s; the frameLerp sets the reload
-  time, so it is the balance knob.
+- **RELOAD 116-235** (120 frames). At a frameLerp of 50 ms that is 6 s, a little less than the Lightning
+  needs for seven rounds (6.28 s). `reloadTime` in `configs/weapons.cfg` sets how long the gun is busy;
+  change it together with the frameLerp, or the picture and the gun drift apart.
 - SPECIAL2: none. The Winchester's 65-95 and 69-95 stay in the file unused.
 
 The Spencer reloads **all at once**, through the butt tube:
 - The gun turns muzzle down about the left hand, bringing the butt up into view.
 - The right hand twists the shutter on the butt plate and pulls the spring tube out, then puts it aside.
-- It drops seven cartridges into the butt one by one, pushes the tube home and twists it shut.
-- The gun returns to rest. Frames 116 and 220 match the idle pose (frame 98).
+- It brings seven cartridges to the hole one by one and pushes each in, brings the tube back, pushes it home
+  and twists it shut.
+- The gun returns to rest. Frames 116 and 235 match the idle pose (frame 98).
+- The hand at the butt is a surface of its own, `Loading_Arm`: 1.1's left hand of the Winchester's loading
+  (frame 81, a cartridge between thumb and fingers), mirrored. It changes places with `Right_Arm` out of view.
 
 `PM_ReloadStart` (`bg_pmove.cpp`, around line 1976) gives the all-at-once reload to every weapon except
 WP_WINCHESTER66, WP_PEACEMAKER, WP_LIGHTNING and WP_WINCH97.

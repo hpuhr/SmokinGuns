@@ -956,13 +956,14 @@ wpinfo_t bg_weaponlist[] =
 				0, //reversed
 				0 //flipflop
 			},
-			// WP_ANIM_RELOAD: all seven rounds at once through the butt tube, 4.2 s
+			// WP_ANIM_RELOAD: all seven rounds at once through the butt tube, 6 s: a little less than
+			// the Winchester and the Lightning need for seven
 			{
 				116, //firstframe
-				(221-116), //numFrames
+				(236-116), //numFrames
 				0, //loopFrames
-				40, //frameLerp
-				40, //initialLerp
+				50, //frameLerp
+				50, //initialLerp
 				0, //reversed
 				0 //flipflop
 			},
