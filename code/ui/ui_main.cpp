@@ -871,6 +871,7 @@ static void UI_ConnectTimeout( const cgClientState_t &cs, int realtime ) {
 }
 
 static void UI_DisplayRevertFrame(int realtime);
+static void UI_DefaultModelFrame(int realtime);
 
 void _UI_Refresh( int realtime, cgClientState_t cstate )
 {
@@ -921,6 +922,7 @@ void _UI_Refresh( int realtime, cgClientState_t cstate )
 	CG_UpdateCvars();
 
 	UI_DisplayRevertFrame( realtime );
+	UI_DefaultModelFrame( realtime );
 
 	if (Menu_Count() > 0) {
 		// paint all the menus
@@ -3648,6 +3650,51 @@ static void UI_DisplayRevertFrame(int realtime) {
 	if (seconds != shown) {
 		shown = seconds;
 		trap_Cvar_Set("ui_displayRevertText", va("Reverting in %d second%s", seconds, seconds == 1 ? "" : "s"));
+	}
+}
+
+// Each frame: in bank robbery the menus that ask for a player model choose one after 5 seconds without
+// a click, as if its picture was clicked. Escape closes the menu and joins no team, as before.
+static void UI_DefaultModelFrame(int realtime) {
+	static const struct { const char *menu, *item; } defaults[] = {
+		{ "ingame_joinred", "red_player_2" },	// lawmen: wq_male2, Clint
+		{ "ingame_joinblue", "blue_player_4" },	// outlaws: wq_female1
+	};
+	static const menuDef_t *open = NULL;
+	static int deadline = 0;
+	static int shown = -1;
+
+	menuDef_t *menu = NULL;
+	const char *choice = NULL;
+	if (uiInfo.cstate.connState == connstate_t::CA_ACTIVE && (int)trap_Cvar_VariableValue("g_gametype") == GT_BR) {
+		for (const auto &d : defaults) {
+			menuDef_t *m = Menus_FindByName(d.menu);
+			if (m && m->window.flags & WINDOW_VISIBLE) {
+				menu = m;
+				choice = d.item;
+			}
+		}
+	}
+	if (menu != open) {
+		open = menu;
+		deadline = realtime + 5000;
+		shown = -1;
+	}
+	if (!menu) {
+		return;
+	}
+	int seconds = (deadline - realtime + 999) / 1000;
+	if (seconds <= 0) {
+		itemDef_t *item = Menu_FindItemByName(menu, choice);
+		open = NULL;
+		if (item) {
+			Item_RunScript(item, item->action);
+		}
+		return;
+	}
+	if (seconds != shown) {
+		shown = seconds;
+		trap_Cvar_Set("ui_defaultModelText", va("Marked model in %d second%s", seconds, seconds == 1 ? "" : "s"));
 	}
 }
 

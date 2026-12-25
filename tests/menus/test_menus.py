@@ -605,6 +605,70 @@ def test_ingame_menu_knows_which_client_you_are(client):
 		expect(selected == name, f"the in-game menu selected {selected!r}, not the player {name!r}")
 
 
+def test_bank_robbery_chooses_a_model_after_5_seconds(client):
+	# In bank robbery the lawmen get Clint and the outlaws the woman when nobody clicks a model within
+	# 5 seconds. A click still chooses another one, and Escape joins no team.
+	def open_models(team):
+		client.key("Escape")
+		client.wait_menu("ingame")
+		client.click("ingame.menu", "join")
+		client.click("ingame_join.menu", f"team_{team}")
+		client.wait_menu(f"ingame_join{team}")
+		return time.time()
+
+	def on_server():
+		return re.findall(r"ClientUserinfoChanged: 0 \\?n\\.*?\\t\\(\d)\\model\\(\w+)", server.log_text())[-1]
+
+	def joined(teams, model):
+		deadline = time.time() + 12
+		while time.time() < deadline and not (on_server()[0] in teams and on_server()[1] == model):
+			time.sleep(0.2)
+		expect(on_server()[0] in teams and on_server()[1] == model,
+			f"the server has team and model {on_server()}, not {teams} {model}")
+		in_game(client)
+
+	# TEAM_RED or TEAM_RED_SPECTATOR (waits for the next round), and the same for blue
+	lawmen, outlaws = "14", "25"
+	with Server(hostname="sgui-model-test") as server:
+		client.wait_menu("main")
+		client.cmd("set team_model wq_male3")
+		client.cmd(f"connect localhost:{server.port}")
+		in_game(client)
+		open_models("red")
+		client.key("Escape")
+		time.sleep(6)
+		expect(on_server() == ("3", "wq_male3"), f"Escape did not stop the choice: {on_server()}")
+		in_game(client)
+		for team, teams, model in (("red", lawmen, "wq_male2"), ("blue", outlaws, "wq_female1")):
+			opened = open_models(team)
+			client.screenshot(os.path.join(SHOTS, f"default_model_{team}.png"))
+			text = cvar(client, "ui_defaultModelText")
+			expect(re.fullmatch(r"Marked model in [1-5] seconds?", text), f"the countdown shows {text!r}")
+			joined(teams, model)
+			expect(time.time() - opened > 2, "the model was chosen too early")
+			time.sleep(5)  # the server lets players change the team every 5 seconds
+		open_models("red")
+		client.click("ingame_joinred.menu", "red_player_1")
+		joined(lawmen, "wq_male1")
+		time.sleep(6)
+		expect(on_server()[1] == "wq_male1", "the default replaced the model that was clicked")
+
+
+@client_args("-set", "g_gametype", "3")
+def test_team_deathmatch_waits_for_a_model(client):
+	client.wait_menu("main")
+	client.cmd("devmap dm_fort")
+	in_game(client)
+	client.key("Escape")
+	client.wait_menu("ingame")
+	client.click("ingame.menu", "join")
+	client.click("ingame_join.menu", "team_red")
+	client.wait_menu("ingame_joinred")
+	time.sleep(7)
+	client.screenshot(os.path.join(SHOTS, "model_tdm.png"))
+	expect("ingame_joinred" in client.state()["visible"], "the menu closed without a click")
+
+
 def test_server_sends_movement_settings(client):
 	# The server sends pmove_fixed to its clients, so that client prediction and the server
 	# move the player in the same fixed steps. Predicting with pmove_fixed used to crash.

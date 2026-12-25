@@ -168,6 +168,38 @@ itemDef {
 	mouseExit {setitemcolor red_player_4 bordercolor .5 .5 .5 1 } 
 	}
 
+// Bank robbery: without a click, red_player_2 (Clint) is chosen when the countdown ends
+// (UI_DefaultModelFrame)
+itemDef {
+	name default_frame
+	style 0
+	rect 135 77 70 134
+	border 1
+	bordersize 2
+	bordercolor 1 .75 0 1
+	visible 1
+	cvarTest "g_gametype"
+	showCvar { "5" }
+	decoration
+	}
+
+itemDef {
+	name countdown
+	cvar "ui_defaultModelText"
+	style 0
+	rect 16 56 224 20
+	textalign 1
+	textalignx 112
+	textaligny 18
+	textstyle 3
+	textscale .25
+	forecolor 1 .75 0 1
+	visible 1
+	cvarTest "g_gametype"
+	showCvar { "5" }
+	decoration
+	}
+
 }
 
 }
