@@ -4613,6 +4613,10 @@ void BotBoughtItem(int client, const gitem_t *item) {
 	if (!bs || !bs->inuse)
 		return;
 	bs->act_buy_time = level.time;
+	// The bot stays a while where it shops (BotGetItemLongTermGoal). 1.1 set this for every request,
+	// also those the shop refused. A bot in a safe spot asks every frame, so without an item to go
+	// for it never left.
+	bs->buytime = level.time + 3000 + rand() % 4000;
 	if (g_botLog.integer)
 		G_LogPrintf("BotBuy: %d %s %d\n", client, item->classname, BotInSafeSpot(bs) ? 1 : 0);
 }
@@ -4625,8 +4629,6 @@ BotCheckBuy
 void BotCheckBuy(bot_state_t *bs){
 	int money, i, mark, mark2;
 	gitem_t *item;
-	qboolean bought = qfalse;
-	
 
 	// the balance test hands out the weapons
 	if(g_balanceTest.integer)
@@ -4719,7 +4721,6 @@ void BotCheckBuy(bot_state_t *bs){
 	if(mark != -1){
 		BotBuyItem(bs, item);
 		money -= item->prize;
-		bought = qtrue ;
 	}
 
 	// now look if we have enough money to buy some ammo
@@ -4727,7 +4728,6 @@ void BotCheckBuy(bot_state_t *bs){
 		item = BG_FindItemForAmmo(WP_CART_CLIP);
 		BotBuyItem(bs, item);
 		money -= item->prize;
-		bought = qtrue ;
 	}
 
 	// if still some money, buy a misc item
@@ -4778,7 +4778,6 @@ void BotCheckBuy(bot_state_t *bs){
 	if(mark != -1 || mark2 != -1){
 		BotBuyItem(bs, item);
 		money -= item->prize;
-		bought = qtrue ;
 	}
 
 	// if we have got some more money now, buy pistol ammo
@@ -4786,21 +4785,9 @@ void BotCheckBuy(bot_state_t *bs){
 		item = BG_FindItemForAmmo(WP_BULLETS_CLIP);
 		BotBuyItem(bs, item);
 		money -= item->prize;
-		bought = qtrue ;
 	}
 	bs->flags ^= BFL_BOUGHT;
 	BotChooseWeapon(bs);
-	
-	// Bugfix hinted by The Doctor
-	// http://www.smokin-guns.org/viewtopic.php?t=2382&start=15
-	if ( bought ) {
-		// TheDoctor: update the buytime only in case we buy something
-		bs->buytime = level.time + 3000 + rand() % 4000 ;
-	} else {
-		// Tequila: But why not delay next check a little to avoid chance to
-		// come back here during the next frame
-		bs->buytime = level.time + 1000 + rand() % 1000 ;
-	}
 }
 
 /*

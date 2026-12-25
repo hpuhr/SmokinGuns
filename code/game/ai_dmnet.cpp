@@ -805,7 +805,8 @@ int BotGetItemLongTermGoal(bot_state_t *bs, int tfl, bot_goal_t *goal) {
 			return_value = bx.ai.BotGetTopGoal(bs->gs, goal);
 			count++;
 
-			valid = (goal->entitynum >= 0 && goal->entitynum < MAX_GENTITIES);
+			// without a goal on the stack, goal holds whatever the caller left in it
+			valid = (return_value && goal->entitynum >= 0 && goal->entitynum < MAX_GENTITIES);
 
 			if(!valid) {
 #ifdef DEBUG
