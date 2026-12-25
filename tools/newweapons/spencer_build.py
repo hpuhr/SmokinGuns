@@ -11,7 +11,7 @@ Run with Blender's Python (bpy).
 
 Writes, all new files:
   models/weapons2/spencer/v_spencer.md3        first person: frames 0-115 on 1.1's Winchester 1866,
-                                               116-172 the Spencer's own reload through the butt tube
+                                               116-225 the Spencer's own reload through the butt tube
   models/weapons2/spencer/e_spencer.md3        third person and pickup
   models/weapons2/spencer/<material>_{d,n,s}   diffuse, normal (DirectX) and specular+gloss maps
   models/weapons2/spencer/CREDITS.txt          the model's author and licence
@@ -328,7 +328,10 @@ for f in range(nf):
 # frames of an animation are its times 1 .. N. The hand that works at the butt is 1.1's left hand of the
 # Winchester's loading, which holds a cartridge between thumb and fingers, mirrored: it changes places with
 # the right arm out of view.
-N_OPEN, N_ROUND, N_CLOSE = 22, 17, 18
+# A frame is 40 ms (bg_misc.cpp). Open: 0.4 s to raise the butt, 1 s to twist the tube loose, pull it out and
+# put it aside, 1 s to fetch a handful of cartridges and push in the first. Round: 0.6 s; the hand stays at the
+# hole and brings the next cartridge up from its palm. Close: 1.4 s. The hand stays below about 3 m/s.
+N_OPEN, N_ROUND, N_CLOSE = 60, 15, 35
 RELOAD0, NR = nf, N_OPEN + N_ROUND + N_CLOSE
 PINCH = 81                                         # 1.1's Winchester frame with the cartridge in the fingers
 CAP_AT = np.array([24.0, -8.0, -3.0])             # where the open butt comes to, in view (eye at 0, x ahead)
@@ -355,6 +358,23 @@ def keyed(keys, f):
         if f <= f1:
             return v0 + (np.asarray(v1) - v0) * smooth((f - f0) / (f1 - f0))
     return keys[-1][1]
+
+
+def flow(keys, f):
+    """value at frame f on a curve through (frame, value) keys: it slows down only where the movement turns or
+    rests, and runs through the other keys without a stop (monotone cubic, each axis on its own)"""
+    T = np.array([k[0] for k in keys], float); V = np.array([k[1] for k in keys], float)
+    f = np.clip(f, T[0], T[-1])
+    h = np.diff(T); d = np.diff(V, axis=0) / h[:, None]
+    m = np.zeros_like(V)                                   # speeds at the keys; 0 at both ends and at turns
+    for k in range(1, len(T) - 1):
+        w0, w1 = 2 * h[k] + h[k - 1], h[k] + 2 * h[k - 1]
+        same = d[k - 1] * d[k] > 1e-12
+        m[k, same] = (w0 + w1) / (w0 / d[k - 1, same] + w1 / d[k, same])
+    k = min(int(np.searchsorted(T, f, 'right')) - 1, len(h) - 1)
+    x = (f - T[k]) / h[k]
+    return ((1 + 2 * x) * (1 - x) ** 2 * V[k] + x * (1 - x) ** 2 * h[k] * m[k]
+            + x * x * (3 - 2 * x) * V[k + 1] + x * x * (x - 1) * h[k] * m[k + 1])
 
 
 SF = {s_['name']: s_ for s_ in out_surf}
@@ -431,12 +451,14 @@ print('loading hand: forearm toward', np.round(rot(low, WRIST_BEND) @ fdir, 2))
 
 POUCH = np.array([17.0, -25.0, -17.0])                     # down to the right, out of view
 Poff = np.array([8.0, -42.0, -42.0])                       # further, for the tube and the change of hands
+Pside = np.array([15.0, -27.0, -22.0])                     # where it puts the tube aside
 Hgrip = cap_L + out_L * 0.9                                # on the shutter's strip
 Hpull = Hgrip + out_L * Lpull
 CART_SHOW = 0.8                                            # held by its rear half, so the nose shows
 Hover = cap_L + out_L * (CART_HALF + CART_SHOW + 0.6)                  # the cartridge's nose just over the hole
 Hin = cap_L + out_L * 0.5                   # pushed in until the fingers reach the plate
 Hvia = Hover + out_L * 2.5 + np.array([-1.0, -5.0, 0.0])   # in from above and the right, clear of the butt
+Hback = Hover + out_L * 1.2 + np.array([-0.3, -1.6, 0.0])  # between two cartridges: just back from the hole
 
 def on_gun(sgun):
     """1.1's right hand on the wrist of the gun"""
@@ -445,35 +467,35 @@ def on_gun(sgun):
 
 
 QT = math.pi / 2
-gun_open, gun_close = [(0, 0.0), (7, 1.0)], [(12, 1.0), (18, 0.0)]
+gun_open, gun_close = [(0, 0.0), (11, 1.0)], [(25.5, 1.0), (35, 0.0)]
 # per animation: gun (0 rest, 1 butt up), right (1.1's right arm), load (the point between the loading
 # hand's fingertips), slide and twist of the tube, away (the times the pulled tube goes with the hand to
 # or from its place out of view), cart (the times the cartridge is in the fingers), fall (when it goes
 # down the tube), shown (the times the loading hand is there)
 PHASES = [
-    dict(n=N_OPEN, gun=gun_open, right=[(0, h0), (1.5, on_gun(keyed(gun_open, 1.5))), (4, Poff)],
-         load=[(3, Poff), (6.5, Hgrip + out_L * 2), (7.5, Hgrip), (9, Hgrip), (13, Hpull), (15.5, Poff), (16, POUCH),
-               (19, Hvia), (20.4, Hover), (22, Hin)],
-         slide=[(9, 0.0), (13, Lpull)], twist=[(7.5, 0.0), (9, QT)], away=(13, 15.5), cart=(16, 22), fall=None,
+    dict(n=N_OPEN, gun=gun_open, right=[(0, h0), (2, on_gun(keyed(gun_open, 2))), (9, Poff)],
+         load=[(3, Pside), (11, Hgrip + out_L * 2), (12.5, Hgrip), (16, Hgrip), (26, Hpull), (35, Pside), (37, POUCH),
+               (40, POUCH), (50, Hvia), (55, Hover), (60, Hin)],
+         slide=[(16, 0.0), (26, Lpull)], twist=[(12.5, 0.0), (16, QT)], away=(26, 35), cart=(38, 60), fall=None,
          shown=(3, 99)),
     dict(n=N_ROUND, gun=[(0, 1.0)], right=[(0, Poff)],
-         load=[(0, Hin), (0.8, Hin), (3.2, Hvia), (7, POUCH), (8.5, POUCH), (12.6, Hvia), (15, Hover), (17, Hin)],
-         slide=[(0, Lpull)], twist=[(0, QT)], away=None, cart=(8, 17), fall=0, shown=(0, 99)),
-    dict(n=N_CLOSE, gun=gun_close, right=[(13.5, Poff), (16.5, on_gun(keyed(gun_close, 16.5))), (18, h0)],
-         load=[(0, Hin), (0.6, Hin), (2.2, Hvia), (4, Poff), (4.6, Poff), (7, Hpull), (10.2, Hgrip), (11.6, Hgrip),
-               (14, Poff)],
-         slide=[(7, Lpull), (10.2, 0.0)], twist=[(10.2, QT), (11.6, 0.0)], away=(4.6, 7), cart=None, fall=0,
-         shown=(0, 14)),
+         load=[(0, Hin), (1, Hin), (6, Hback), (8, Hback), (11.5, Hover), (15, Hin)],
+         slide=[(0, Lpull)], twist=[(0, QT)], away=None, cart=(4, 15), fall=0, shown=(0, 99)),
+    dict(n=N_CLOSE, gun=gun_close, right=[(27, Poff), (33.5, on_gun(keyed(gun_close, 33.5))), (35, h0)],
+         load=[(0, Hin), (1, Hin), (4, Hvia), (8.5, Pside), (9, Pside), (16, Hpull), (24, Hgrip), (27, Hgrip),
+               (33, Pside)],
+         slide=[(16, Lpull), (24, 0.0)], twist=[(24, QT), (27, 0.0)], away=(9, 16), cart=None, fall=0,
+         shown=(0, 33)),
 ]
-CART_FALL = 1.6                                             # frames from the fingers down the tube
+CART_FALL = 2.0                                             # frames from the fingers down the tube
 
 
 def tube_offset(ph, u):
     """where the pulled tube is (view space), relative to fully pulled on the axis"""
     if ph['away'] and ph['away'][0] <= u <= ph['away'][1]:
-        return keyed(ph['load'], u) - Hpull
+        return flow(ph['load'], u) - Hpull
     out = ph['n'] == N_ROUND or (u > ph['away'][1] if ph['n'] == N_OPEN else u < ph['away'][0])
-    return Poff - Hpull if out else np.zeros(3)
+    return Pside - Hpull if out else np.zeros(3)
 
 
 # the cartridges: 1.1's, as the loading hand holds it
@@ -495,8 +517,10 @@ new_frames = {k: (np.empty((NR,) + v['xyz'].shape[1:]), np.empty((NR,) + v['xyz'
 steps = [(ph, u) for ph in PHASES for u in range(1, ph['n'] + 1)]
 for i, (ph, u) in enumerate(steps):
     Rg, tg = gun_pose(keyed(ph['gun'], u))
-    H, HL = keyed(ph['right'], u), keyed(ph['load'], u)
+    H, HL = keyed(ph['right'], u), flow(ph['load'], u)
     slide, tw = keyed(ph['slide'], u), keyed(ph['twist'], u)
+    if 0 < slide < Lpull:                                 # the tube goes with the hand that pulls it
+        slide = (HL - Hgrip) @ out_L
     Rt = rot(u_in, tw)
     for name_, srf in SF.items():
         X0 = srf['xyz'][IDLE]; N0_ = srf['normal'][IDLE]
@@ -522,6 +546,8 @@ for i, (ph, u) in enumerate(steps):
     cart_nrm[nf + i] = cart_pn
     if ph['cart'] and ph['cart'][0] <= u <= ph['cart'][1]:
         cart_xyz[nf + i] = cart_p + HL
+        if ph['n'] == N_ROUND:                             # it slides out of the palm to the fingertips
+            cart_xyz[nf + i] += out_L * 2 * CART_HALF * (1 - smooth((u - ph['cart'][0]) / 5.0))
     elif ph['fall'] is not None and u - ph['fall'] <= CART_FALL + 1:
         cart_xyz[nf + i] = cart_p + Hin - out_L * 5.0 * min((u - ph['fall']) / CART_FALL, 1.0)
     elif ph['fall'] is not None and u - ph['fall'] <= CART_FALL + 2:
@@ -540,6 +566,11 @@ for ph, u in steps:
     Rg, tg = gun_pose(keyed(ph['gun'], u))
     new_tags.append([(nm, Rg @ org + tg, ax @ Rg.T) for nm, org, ax in new_tags[IDLE]])
 NF = nf + NR
+for nm, ph in zip(('open', 'round', 'close'), PHASES):    # the loading hand's speed, view units per second
+    V = np.array([flow(ph['load'], u) for u in np.arange(max(ph['shown'][0], 0), min(ph['n'], ph['shown'][1]) + .01, 0.25)])
+    sp = np.linalg.norm(np.diff(V, axis=0), axis=1) / 0.010
+    inview = np.linalg.norm(V[1:] - cap_L, axis=1) < 22
+    print(f'  {nm}: hand up to {sp[inview].max():.0f} near the butt, {sp.max():.0f} anywhere')
 print(f'reload: open {RELOAD0}+{N_OPEN}, round {RELOAD0 + N_OPEN}+{N_ROUND}, close {RELOAD0 + N_OPEN + N_ROUND}+{N_CLOSE}')
 
 p = write_md3(OUT / 'v_spencer.md3', 'v_spencer', NF,

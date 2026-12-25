@@ -960,30 +960,30 @@ wpinfo_t bg_weaponlist[] =
 			// WP_ANIM_RELOAD: open the tube, the first round goes in
 			{
 				116, //firstframe
-				22, //numFrames
+				60, //numFrames
 				0, //loopFrames
-				25, //frameLerp
-				25, //initialLerp
+				40, //frameLerp
+				40, //initialLerp
 				0, //reversed
 				0 //flipflop
 			},
 			// WP_ANIM_SPECIAL: close the tube after the last round
 			{
-				155, //firstframe
-				18, //numFrames
+				191, //firstframe
+				35, //numFrames
 				0, //loopFrames
-				25, //frameLerp
-				25, //initialLerp
+				40, //frameLerp
+				40, //initialLerp
 				0, //reversed
 				0 //flipflop
 			},
 			// WP_ANIM_SPECIAL2: a further round goes in
 			{
-				138, //firstframe
-				17, //numFrames
+				176, //firstframe
+				15, //numFrames
 				0, //loopFrames
-				49, //frameLerp
-				49, //initialLerp
+				40, //frameLerp
+				40, //initialLerp
 				0, //reversed
 				0 //flipflop
 			}

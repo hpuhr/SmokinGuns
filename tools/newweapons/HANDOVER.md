@@ -23,7 +23,7 @@ Everything is under `pkg/smokinguns/sgpx_src.dpkdir/`:
 | `models/weapons2/vancleef/v_vancleef_l.md3` | first person, left hand (`l_weaponModel`, found by cgame as v_model + `_l.md3`) |
 | `models/weapons2/vancleef/e_vancleef.md3` | third person and pickup (fitted onto `e_peacemaker.md3`; same tags) |
 | `models/weapons2/vancleef/vancleef.tga` | skin: 1.1's peacem.tga plus a nickel and blued patch for the stock |
-| `models/weapons2/spencer/v_spencer.md3` | first person. 173 frames: 0-115 on the Winchester 1866's frame numbering, 116-172 the Spencer's own reload |
+| `models/weapons2/spencer/v_spencer.md3` | first person. 226 frames: 0-115 on the Winchester 1866's frame numbering, 116-225 the Spencer's own reload |
 | `models/weapons2/spencer/e_spencer.md3` | third person and pickup (fitted onto `e_winchester66.md3`; same tags) |
 | `models/weapons2/spencer/{gun_wood,gunmetal,metal_brace,moving_parts}_{d,n,s}` | Daemon diffuse, normal (DirectX) and specular+gloss maps |
 | `models/weapons2/spencer/CREDITS.txt` | the model's licence (CC BY 4.0, see below) |
@@ -58,21 +58,21 @@ What differs from the Peacemaker's animations:
 - FIRE 43-64
 - IDLE 94-102
 - DROP 106-114
-- **RELOAD 116-137** (22 frames of 25 ms): opens the tube, the first cartridge goes in
-- **SPECIAL2 138-154** (17 frames of 49 ms): one more cartridge, played for each further one
-- **SPECIAL 155-172** (18 frames of 25 ms): closes the tube. The Winchester's 65-95 stay in the file unused.
+- **RELOAD 116-175** (60 frames of 40 ms): 0.4 s to raise the butt, 1 s to take the tube out, 1 s for the first cartridge
+- **SPECIAL2 176-190** (15 frames of 40 ms): one more cartridge, played for each further one
+- **SPECIAL 191-225** (35 frames of 40 ms): closes the tube. The Winchester's 65-95 stay in the file unused.
 
 `PM_SpencerReload` (`bg_pmove.cpp`) plays them one after the other. `reloadTime` in `configs/weapons.cfg` is the
-time to load one round (1 s, open and close included), `reloadRound` that of each further one (0.833 s), so all
-seven take 6 s. The magazine fills at the end. Change these times together with the frameLerps, or the picture
+time to load one round (3.8 s, open and close included), `reloadRound` that of each further one (0.6 s), so all
+seven take 7.4 s. The user wants natural hand speeds: the script prints them, at most about 220 view units/s (3 m/s). The magazine fills at the end. Change these times together with the frameLerps, or the picture
 and the gun drift apart.
 
 The Spencer reloads through the butt tube:
 - The gun turns muzzle down about the left hand, bringing the butt up into view.
 - The right hand twists the shutter on the butt plate and pulls the spring tube out, then puts it aside.
-- It brings the missing cartridges to the hole one by one and pushes each in, brings the tube back, pushes it home
+- It fetches a handful of cartridges, stays at the hole and pushes the missing ones in one by one, brings the tube back, pushes it home
   and twists it shut.
-- The gun returns to rest. Frame 172 is the idle pose (frame 98).
+- The gun returns to rest. Frame 225 is the idle pose (frame 98).
 - The hand at the butt is a surface of its own, `Loading_Arm`: 1.1's left hand of the Winchester's loading
   (frame 81, a cartridge between thumb and fingers), mirrored. It changes places with `Right_Arm` out of view.
 
@@ -81,7 +81,7 @@ WP_WINCHESTER66, WP_PEACEMAKER, WP_LIGHTNING and WP_WINCH97.
 - **Do not add WP_SPENCER to that list.** The magazine is refilled from the cartridge belt when the tube is closed.
 - **Do not add it to the per-cartridge delay switch** either.
 - `spencer_open.wav` plays at the start: 1.1's `rifle_reload1.wav` with less silence before it, so that its click
-  falls on the twist of the shutter. `spencer_load.wav` plays as each cartridge goes in: the click at the end of
+  falls on the twist of the shutter (0.5 s). `spencer_load.wav` plays as each cartridge goes in: the click at the end of
   1.1's `rifle_reload2.wav`. `tests/sound/test_spencer_reload.py` counts them.
 
 The Winchester's special handling in `cgame/cg_weapons.cpp` (around line 530, the WP_ANIM_SPECIAL

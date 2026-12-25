@@ -18,7 +18,7 @@ from test_reverb import RATE, samples
 
 CLICK = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 	"../../pkg/smokinguns/sgpx_src.dpkdir/sound/weapons/spencer_load.wav")
-STEP = 0.833  # seconds from one cartridge to the next: reloadRound of weapons.cfg
+STEP = 0.6  # seconds from one cartridge to the next: reloadRound of weapons.cfg
 
 
 def clicks(sound):
@@ -67,7 +67,7 @@ def main():
 			press(client, "attack", hold)
 			time.sleep(1.5)
 			press(client, "button5", 0.3)
-			time.sleep(1.5 + missing * STEP + 1.5)
+			time.sleep(3.8 + (missing - 1) * STEP + 1.5)
 			times = clicks(samples(wav, first))
 			print(f"{missing} missing: clicks at", " ".join(f"{t:.2f}" for t in times))
 			rounds = times[1:]  # the start sound has the same click, at the shutter
