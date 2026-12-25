@@ -933,10 +933,12 @@ void _UI_Refresh( int realtime, cgClientState_t cstate )
 		UI_BuildFindPlayerList(qfalse);
 	}
 
-	// draw cursor; an issue report (F12) draws its own
+	// draw cursor; an issue report (F12) draws its own, and the credits video has none
 	UI_SetColor( NULL );
 	bool CG_IssueActive();
-	if (Menu_Count() > 0 && CG_Key_GetCatcher() & KEYCATCH_UI && !(trap_Key_GetCatcher() & KEYCATCH_CONSOLE) && !CG_IssueActive() ) {
+	const menuDef_t *credits = Menus_FindByName( "quitCredit" );
+	bool inCredits = credits && credits->window.flags & WINDOW_VISIBLE;
+	if (Menu_Count() > 0 && !inCredits && CG_Key_GetCatcher() & KEYCATCH_UI && !(trap_Key_GetCatcher() & KEYCATCH_CONSOLE) && !CG_IssueActive() ) {
 		UI_DrawHandlePic( uiInfo.uiDC.cursorx-12, uiInfo.uiDC.cursory-12, 24, 24, uiInfo.uiDC.Assets.cursor);
 	}
 

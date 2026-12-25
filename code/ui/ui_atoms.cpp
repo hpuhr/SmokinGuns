@@ -424,9 +424,16 @@ void UI_AdjustFrom640( float *x, float *y, float *w, float *h ) {
 UI_DrawBackdrop
 
 The picture of a fullscreen menu over the whole screen, in the art layer (UI_ArtRect, UI_DrawArt).
+A menu without a picture, such as the credits, is black, also beside its 4:3 area.
 ================
 */
 void UI_DrawBackdrop( qhandle_t shader ) {
+	if ( !shader ) {
+		trap_R_SetColor( colorBlack );
+		trap_R_DrawStretchPic( 0, 0, uiInfo.uiDC.glconfig.vidWidth, uiInfo.uiDC.glconfig.vidHeight, 0, 0, 0, 0, uiInfo.uiDC.whiteShader );
+		trap_R_SetColor( NULL );
+		return;
+	}
 	UI_DrawArt( uiInfo.uiDC.glconfig.vidWidth, uiInfo.uiDC.glconfig.vidHeight, shader );
 }
 

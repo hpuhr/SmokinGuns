@@ -131,6 +131,7 @@ def test_main_menu_buttons_open_their_menus(client):
 		back_to_main(client)
 
 
+@client_args(size=(1280, 720))
 def test_quit_credits_play_their_video(client):
 	# Yes in the quit popup opens the credits, which play video/credit.roq full screen.
 	# Daemon plays it as the videoMap of the shader video/credit.
@@ -145,6 +146,13 @@ def test_quit_credits_play_their_video(client):
 	expect(mean_brightness(first) > 10, "the credits are black")
 	changed = ImageChops.difference(Image.open(first).convert("L"), Image.open(second).convert("L")).getbbox()
 	expect(changed is not None, "the credits video does not move")
+	# the video has the 4:3 area in the middle; beside it the screen is black
+	picture = Image.open(second).convert("L")
+	side = (picture.width - picture.height * 4 // 3) // 2
+	expect(side > 10, f"the screen is not wide: {picture.size}")
+	for x in (0, picture.width - side + 2):
+		brightest = picture.crop((x, 0, x + side - 2, picture.height)).getextrema()[1]
+		expect(brightest < 8, f"the side of the credits at {x} is not black: {brightest}")
 
 
 def test_options_menu_sets_renamed_engine_cvars(client):
