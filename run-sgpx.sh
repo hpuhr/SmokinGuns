@@ -69,7 +69,9 @@ case $mode in
   links) exit 0 ;;
   # Daemon loads OpenGL with GLEW through GLX, which fails when SDL picks Wayland
   # F12 issue reports: the engine packs them into home/issues/ and uploads them (cl_issue.cpp)
+  # client.useLocalPaks: joins servers of a released package too (the LAN server), with the
+  # packages of this build in place of the server's versions
   client) export SDL_VIDEO_DRIVER="${SDL_VIDEO_DRIVER:-x11}"
-    exec "$BUILD/daemon" $COMMON -set client.allowRemotePakDir 1 "$@" ;;
+    exec "$BUILD/daemon" $COMMON -set client.allowRemotePakDir 1 -set client.useLocalPaks 1 "$@" ;;
   *) echo "usage: $0 server [map] | client [args]" >&2; exit 2 ;;
 esac
