@@ -1053,6 +1053,25 @@ def test_kicked_player_sees_why(client):
 		expect("was kicked" in cvar(client, "com_errorMessage"), "the error popup does not say why")
 
 
+def test_wrong_password_is_told_after_singleplayer(client):
+	# A singleplayer game sets ui_singlePlayerActive, which hides the error popup. Specify did not
+	# reset it, so a player with a wrong password came back to the main menu without a word.
+	with Server(hostname="sgui-password-test", extra_args=["-set", "g_password", "right", "-set", "g_needpass", "1"]) as server:
+		client.wait_menu("main")
+		client.cmd("set ui_singlePlayerActive 1")
+		client.cmd("set password wrong")
+		client.cmd(f"set ui_specifyAddress localhost:{server.port}")
+		client.click("main.menu", "joinserver_button")
+		client.wait_menu("pop_multiplayer")
+		client.click("pop_multiplayer.menu", "join")
+		client.wait_menu("joinserver")
+		client.click("joinserver.menu", "specify")
+		client.wait_menu("specify_popmenu")
+		client.click("pop_specify.menu", "yes")
+		client.wait_menu("error_popmenu")
+		expect("Invalid password" in cvar(client, "com_errorMessage"), "the error popup does not say why")
+
+
 def test_client_downloads_missing_map(client):
 	# A server can run a map from a pk3 that the client does not have. The client downloads
 	# the pk3 from the server. The map is a copy of dm_fort, whose textures every client has.

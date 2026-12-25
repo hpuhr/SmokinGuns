@@ -4052,6 +4052,8 @@ static void UI_RunMenuScript(const char **args) {
 			Q_strncpyz(addr, UI_Cvar_VariableString("ui_specifyAddress"), MAX_NAME_LENGTH);
 
 			if(strlen(addr)){
+				// as JoinServer: after a singleplayer game the menu would hide why the server refused
+				trap_Cvar_Set("ui_singlePlayerActive", "0");
 				trap_Cmd_ExecuteText( EXEC_APPEND, va("connect %s", addr) );
 				trap_Cmd_ExecuteText( EXEC_APPEND, "\n" );
 			}
