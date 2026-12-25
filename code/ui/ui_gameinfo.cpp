@@ -177,7 +177,7 @@ UI_LoadArenas
 void UI_LoadArenas( void ) {
 	int			numdirs;
 	char		filename[128];
-	char		dirlist[1024];
+	static char	dirlist[MAX_MAPS * MAX_QPATH];	// a file per map: 1024 bytes cut the list off at about 50 maps
 	char*		dirptr;
 	int			i, n;
 	int			dirlen;
@@ -186,7 +186,7 @@ void UI_LoadArenas( void ) {
 	ui_numArenas = 0;
 	uiInfo.mapCount = 0;
 
-	numdirs = trap_FS_GetFileList("maps", ".cfg", dirlist, 1024 );
+	numdirs = trap_FS_GetFileList("maps", ".cfg", dirlist, sizeof(dirlist) );
 	dirptr  = dirlist;
 	for (i = 0; i < numdirs; i++, dirptr += dirlen+1) {
 		dirlen = strlen(dirptr);

@@ -11,6 +11,7 @@ prints. Screenshots of failures go to build/sgpx/menutest.
 Set SGUI_KEEP=1 to keep each client's homepath and log.
 """
 
+import glob
 import io
 import os
 import re
@@ -395,6 +396,29 @@ def test_mouse_wheel_scrolls_the_map_list(client):
 	up = wheel("4", "up")
 	expect(not ImageChops.difference(top, up).getbbox(), "the wheel did not scroll the map list back up")
 	expect(cvar(client, "ui_mapIndex") == selected, "the wheel changed the selected map")
+
+
+def test_menu_lists_every_map(client):
+	# The menu reads one info file per map. With the fan maps the names of these files outgrew
+	# the 1024 bytes that 1.1 had for them, which cut the list off without a word.
+	client.wait_menu("main")
+	infos = {}
+	for pak in glob.glob(os.path.join(BUILD, "pkg/smokinguns/*.pk3")):
+		with zipfile.ZipFile(pak) as z:
+			for name in z.namelist():
+				if re.fullmatch(r"maps/[^/]+\.cfg", name):
+					infos.setdefault(name, z.read(name).decode("latin1"))
+	for path in glob.glob(os.path.join(REPO, "build/hdpkg/smokinguns/*_src.dpkdir/maps/*.cfg")):
+		with open(path, encoding="latin1") as f:
+			infos["maps/" + os.path.basename(path)] = f.read()
+	want = sum(len(re.findall(r'^\s*map\s+"', text, re.M)) for text in infos.values())
+	# the list is read when the menu of a new game opens
+	client.click("main.menu", "createserver_button")
+	client.wait_menu("skirmish")
+	start = len(client.log_text())
+	client.cmd("ui_menus")
+	got = int(client.wait_log(r"ui_menus: .* maps=(\d+)", start=start).group(1))
+	expect(got == want, f"the menu lists {got} maps of {want}")
 
 
 def test_defaults_button_resets_settings(client):

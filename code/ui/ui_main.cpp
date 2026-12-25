@@ -6363,12 +6363,12 @@ public:
 		menuDef_t *focus = Menu_GetFocused();
 		// status: lines of the Server Info popup; found: servers that Find Friend found,
 		// without its last line, which counts them
-		Print( "ui_menus: connstate=%d catcher=%d focus=%s visible=%s source=%s servers=%d bindwait=%d status=%d found=%d",
+		Print( "ui_menus: connstate=%d catcher=%d focus=%s visible=%s source=%s servers=%d bindwait=%d status=%d found=%d maps=%d",
 			int( uiInfo.cstate.connState ), CG_Key_GetCatcher(),
 			focus ? focus->window.name : "-", visible.empty() ? "-" : visible,
 			netSources[ui_netSource.integer], uiInfo.serverStatus.numDisplayServers,
 			int( Display_KeyBindPending() ), uiInfo.serverStatusInfo.numLines,
-			std::max( 0, uiInfo.numFoundPlayerServers - 1 ) );
+			std::max( 0, uiInfo.numFoundPlayerServers - 1 ), uiInfo.mapCount );
 	}
 };
 static UiMenusCmd uiMenusRegistration;
