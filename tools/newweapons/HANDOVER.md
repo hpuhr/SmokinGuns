@@ -92,7 +92,8 @@ What differs from the Winchester's animations:
 - The lever has a finger ring behind the trigger guard, like the Winchester's. The right hand pushes and pulls the lever by it.
 - The spent case still flies out on firing.
 - New parts make the butt reload possible:
-  - the spring tube in the stock (Ditmur's model has only its shutter)
+  - the spring tube in the stock (Ditmur's model has only its shutter); tube and cartridges run on the axis of the model's own
+    bore (`TUBE_OUT`, `TUBE_DIR` in `spencer_build.py`), do not add a second hole
   - the hole behind the shutter
   - a `Cartridge` surface: one of 1.1's cartridges, hidden outside the reload
 

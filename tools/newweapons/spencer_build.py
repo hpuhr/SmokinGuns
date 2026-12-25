@@ -158,10 +158,12 @@ def to_view(P):
 
 # ------------------------------------------------------------------ the butt magazine (for the reload)
 # The Spencer loads through the butt plate: a spring tube runs in the stock from the plate toward the
-# action, its handle the shutter strip on the plate. Ditmur's model has the shutter but not the tube.
-TUBE_OUT = np.array([-3.845, 0.0, 1.85])          # where the tube leaves the butt plate (Spencer units)
-TUBE_DIR = np.array([0.980, 0.0, 0.200]); TUBE_DIR /= np.linalg.norm(TUBE_DIR)   # into the stock
-TUBE_LEN, TUBE_R, HOLE_R = 2.6, 0.07, 0.08
+# action, its handle the shutter strip on the plate. Ditmur's model has the shutter and the bore through
+# the stock (radius 0.085), but not the tube: tube and cartridges run on that bore's axis.
+TUBE_OUT = np.array([-3.842, 0.0, 1.975])         # the bore's middle in the butt plate (Spencer units)
+TUBE_DIR = np.array([-1.176, 0.0, 2.494]) - TUBE_OUT; TUBE_DIR /= np.linalg.norm(TUBE_DIR)   # to its inner end
+TUBE_LEN, TUBE_R, HOLE_R = 2.6, 0.07, 0.085
+HOLE_DEEP = 0.10                                  # the dark disc closes the bore this far behind the plate
 SHUTTER = 'pasted__pasted__Magazine_Shutter1'
 TUBE_PARTS = ('SpringTube', SHUTTER)
 
@@ -192,9 +194,9 @@ def tube_parts():
     sh = sp[SHUTTER]                               # the shutter's metal
     U = np.repeat(sh['U'].mean(0)[None], len(P), 0)
     sp['SpringTube'] = dict(P=P, N=N, U=U, T=T, M=np.zeros(len(T), int), mats=[sh['mats'][0]])
-    # the hole behind the shutter: a dark disc on the butt plate
-    face = np.array([-1.0, 0.0, -0.075]); face /= np.linalg.norm(face)
-    c = TUBE_OUT + np.array([0.003, 0, 0])
+    # the bore is dark inside: a disc across it, a little behind the plate
+    face = -TUBE_DIR
+    c = TUBE_OUT + HOLE_DEEP * TUBE_DIR
     P = np.r_[c[None], c + HOLE_R * ring]
     N = np.repeat(face[None], len(P), 0)
     T = wind(P, N, np.array([(0, 1 + j, 1 + (j + 1) % seg) for j in range(seg)]))
@@ -458,7 +460,7 @@ CART_SHOW = 0.8                                            # held by its rear ha
 Hover = cap_L + out_L * (CART_HALF + CART_SHOW + 0.6)                  # the cartridge's nose just over the hole
 Hin = cap_L + out_L * 0.5                   # pushed in until the fingers reach the plate
 Hvia = Hover + out_L * 2.5 + np.array([-1.0, -5.0, 0.0])   # in from above and the right, clear of the butt
-Hback = Hover + out_L * 1.2 + np.array([-0.3, -1.6, 0.0])  # between two cartridges: just back from the hole
+Hback = Hover + out_L * 1.5                    # between two cartridges: straight back, still in line with the hole
 
 def on_gun(sgun):
     """1.1's right hand on the wrist of the gun"""
