@@ -1,5 +1,5 @@
-Smokin' Guns on the Daemon engine
-=================================
+Smokin' Guns Remastered on the Daemon engine
+============================================
 
 Runs on 64-bit Linux from 2021 on (Debian 11, Ubuntu 21.04, Fedora 34, RHEL 9 or newer). Nothing
 needs to be installed: unpack the folder anywhere and start the game from it.

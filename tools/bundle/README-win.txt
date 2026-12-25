@@ -1,5 +1,5 @@
-Smokin' Guns on the Daemon engine, for Windows
-==============================================
+Smokin' Guns Remastered on the Daemon engine, for Windows
+=========================================================
 
 Runs on 64-bit Windows 10 and 11. Nothing needs to be installed: unpack the zip anywhere (a path
 you can write to, not Program Files) and start the game from the folder.

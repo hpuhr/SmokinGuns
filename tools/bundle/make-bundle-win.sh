@@ -6,16 +6,16 @@
 # The engine is cross-compiled with mingw-w64 in a Debian 12 container (tools/bundle/Dockerfile.win,
 # needs docker), against Daemon's prebuilt windows-amd64-mingw libraries, which the build downloads
 # to build/win64-deps. The game package and the 1.1 and HD packages are the same files as in the
-# Linux bundle: the NaCl modules run on every platform. If build/bundle/smokinguns-sgpx-<version>/
+# Linux bundle: the NaCl modules run on every platform. If build/bundle/smokinguns-remastered-<version>/
 # exists, its packages are taken from there, else they are made the same way as make-bundle.sh does.
 #
-# Result: build/bundle/smokinguns-sgpx-win64-<version>/ and build/bundle/smokinguns-sgpx-win64-<version>.zip
+# Result: build/bundle/smokinguns-remastered-win64-<version>/ and build/bundle/smokinguns-remastered-win64-<version>.zip
 set -eu
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 VERSION=${1:-0.1}
-NAME=smokinguns-sgpx-win64-$VERSION
+NAME=smokinguns-remastered-win64-$VERSION
 OUT=$REPO/build/bundle/$NAME
-LINUX=$REPO/build/bundle/smokinguns-sgpx-$VERSION
+LINUX=$REPO/build/bundle/smokinguns-remastered-$VERSION
 WIN=$REPO/build/win64
 DEPS=$REPO/build/win64-deps
 IMAGE=sgpx-bundle-build-win

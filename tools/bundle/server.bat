@@ -1,5 +1,5 @@
 @echo off
-rem Start a dedicated Smokin' Guns server on UDP port 27960:
+rem Start a dedicated Smokin' Guns Remastered server on UDP port 27960:
 rem   server.bat [map] [engine arguments]       for example  server.bat dm_fort +set g_gametype 3
 rem "set BOTS=4" before it keeps the server filled up to 4 players with bots.
 setlocal EnableDelayedExpansion
@@ -11,7 +11,7 @@ if not defined BOTS set "BOTS=0"
 rem The HD packages, as for the game: the server runs the rebuilt maps' BSP files from them
 rem hd\extrapaks.txt lists them in the order of the Linux bundle's launcher
 if not exist "%DIR%\hd\extrapaks.txt" (
-	echo The HD packages are missing (hd folder^). Unpack the whole Smokin' Guns archive again.
+	echo The HD packages are missing (hd folder^). Unpack the whole Smokin' Guns Remastered archive again.
 	exit /b 1
 )
 set /p HD=<"%DIR%\hd\extrapaks.txt"

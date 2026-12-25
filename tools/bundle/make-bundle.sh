@@ -8,11 +8,11 @@
 # needs only glibc 2.30; the libraries it uses that a desktop may lack go along in lib/. The game
 # modules are the NaCl ones of package-sgpx.sh, which run on any x86-64 Linux.
 #
-# Result: build/bundle/smokinguns-sgpx-<version>/ and build/bundle/smokinguns-sgpx-<version>.tar.gz
+# Result: build/bundle/smokinguns-remastered-<version>/ and build/bundle/smokinguns-remastered-<version>.tar.gz
 set -eu
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 VERSION=${1:-0.1}
-NAME=smokinguns-sgpx-$VERSION
+NAME=smokinguns-remastered-$VERSION
 OUT=$REPO/build/bundle/$NAME
 ls -d "$REPO"/build/hdpkg/smokinguns/*_src.dpkdir > /dev/null 2>&1 ||
 	{ echo "error: no HD packages in $REPO/build/hdpkg/smokinguns (*_src.dpkdir): the game needs them" >&2; exit 1; }

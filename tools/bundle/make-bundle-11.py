@@ -9,7 +9,7 @@ file, because a pure server sends its players the names of all of them. Differen
   map info    in few files instead of one per map: 1.1's menu reads 1024 bytes of file names, then stops
   NightFort   compiled with its light in the bsp: 1.1 has no lightmaps from files without shaders
 
-Result: build/bundle/smokinguns-1.1-fanmaps/ and .zip
+Result: build/bundle/smokinguns-1.1-org/ and .zip
 """
 import re
 import shutil
@@ -24,7 +24,7 @@ sys.path.insert(0, str(REPO / "tools/maps"))
 import build  # noqa: E402
 import fanmaps  # noqa: E402
 
-NAME = "smokinguns-1.1-fanmaps"
+NAME = "smokinguns-1.1-org"
 OUT = REPO / "build/bundle" / NAME
 GAME = ["smokinguns.exe", "smokinguns_dedicated.exe", "smokinguns.i386", "smokinguns_dedicated.i386", "SDL.dll",
         "libcurl-4.dll", "openal32.dll", "sg_48.png", "README", "COPYING.txt", "LICENSE.txt", "id-readme.txt",

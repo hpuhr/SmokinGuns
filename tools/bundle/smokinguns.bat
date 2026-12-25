@@ -1,5 +1,5 @@
 @echo off
-rem Start Smokin' Guns. Engine arguments may follow, for example
+rem Start Smokin' Guns Remastered. Engine arguments may follow, for example
 rem   smokinguns.bat +connect 192.168.1.10
 setlocal EnableDelayedExpansion
 set "DIR=%~dp0"
@@ -7,7 +7,7 @@ set "DIR=%DIR:~0,-1%"
 rem The HD packages load before the 1.1 data, so their files replace those of 1.1
 rem hd\extrapaks.txt lists them in the order of the Linux bundle's launcher
 if not exist "%DIR%\hd\extrapaks.txt" (
-	echo The HD packages are missing (hd folder^). Unpack the whole Smokin' Guns archive again.
+	echo The HD packages are missing (hd folder^). Unpack the whole Smokin' Guns Remastered archive again.
 	pause
 	exit /b 1
 )

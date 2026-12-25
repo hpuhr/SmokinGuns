@@ -1,5 +1,5 @@
 #!/bin/sh
-# Start Smokin' Guns. Engine arguments may follow, for example
+# Start Smokin' Guns Remastered. Engine arguments may follow, for example
 #   ./smokinguns.sh +connect 192.168.1.10
 DIR=$(cd "$(dirname "$0")" && pwd)
 # The engine loads OpenGL with GLEW through GLX, which fails when SDL picks Wayland
