@@ -92,6 +92,7 @@ build/sgpx/daemon -libpath build/release -set fs_legacypaks 1 -set fs_basepak sm
 | `pkg/smokinguns/sgpx_src.dpkdir` | The port's package: `DEPS`, `server_public.cfg` (the settings of slipher's public test server, for `+preset server_public.cfg`), the default binds and the 1.1 demo command names in `default.cfg`, shader fixes, the shader of the credits video, a silent jump sound that Daemon can load, and the menus in `ui`, which replace those of `sg_pak0.pk3` |
 | `run-sgpx.sh` | Links the 1.1 data, copies the 1.1 images whose names Daemon refuses, and starts the client or a server |
 | `package-sgpx.sh` | Builds the NaCl game modules into a package |
+| `tools/bundle/` | Archives for players: `make-bundle.sh` (Linux), then `make-bundle-win.sh` (Windows), `make-bundle-11.py` (the original 1.1 with the fan maps), and `setup.html`, the German guide that goes with them |
 | `test-modes.sh` | Runs a server for each game mode and reports the result |
 | `tests` | Menu tests in a headless client, and server tests |
 | `TODOS.md` | What the port lacks before it is a full game |
