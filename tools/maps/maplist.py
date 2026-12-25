@@ -354,16 +354,28 @@ def card_name(names):
     return "*_" + "/".join([bare[0]] + [re.sub(r"^\D+", "", b) for b in bare[1:]])
 
 
-def picture(path, bw):
+def picture(path, bw, contrast=False):
     """a jpg as data: url, dark and bright maps brought to a similar brightness for printing"""
     from PIL import Image, ImageFilter, ImageStat
     im = Image.open(path).convert("RGB").resize((640, 480), Image.LANCZOS)
     mean = ImageStat.Stat(im.convert("L")).mean[0] / 255
     gamma = min(1.15, max(0.45, math.log(0.42) / math.log(max(mean, 0.02))))
     im = im.point([round(255 * (v / 255) ** gamma) for v in range(256)] * 3)
-    if bw:
-        import cv2
-        import numpy as np
+    import cv2
+    import numpy as np
+    if contrast and not bw:
+        # the lightness from black to white, so that flat dark rooms gain the most; the colours grow with it
+        lab = cv2.cvtColor(np.asarray(im), cv2.COLOR_RGB2LAB)
+        light = cv2.createCLAHE(clipLimit=1.4, tileGridSize=(3, 2)).apply(lab[..., 0]).astype(float)
+        low, high = np.percentile(light, (1, 99))
+        gain = min(255 / max(high - low, 1), 2.2)
+        middle = (low + high) / 2
+        x = np.clip((light - middle) * gain / 255 + 0.5 + (middle / 255 - 0.5) * 0.4, 0, 1)
+        x = 0.6 * x + 0.4 * x * x * (3 - 2 * x)
+        colour = (lab[..., 1:].astype(float) - 128) * min(1.35, 1 + (gain - 1) * 0.35) + 128
+        lab = np.dstack([255 * x, np.clip(colour, 0, 255)]).round().astype("uint8")
+        im = Image.fromarray(cv2.cvtColor(lab, cv2.COLOR_LAB2RGB))
+    elif bw:
         # texture grain smoothed, contrast in every part of the picture, then all of the way from black to white
         grey = cv2.bilateralFilter(np.asarray(im.convert("L")), 9, 28, 5)
         grey = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(3, 2)).apply(grey)
@@ -408,7 +420,7 @@ def pdf(rows, shots, safe_shots, out, bw=False):
         if robbery:
             safes = SAFES[robbery[0]]
             card = f'<div class="robbery">{card}<div class="safes n{len(safes)}">' + "".join(
-                f"""<div class="safe"><div class="pic" style="background-image:url({picture(safe_shots / robbery[0] / f'{shot}_hd.png', bw)})"></div>
+                f"""<div class="safe"><div class="pic" style="background-image:url({picture(safe_shots / robbery[0] / f'{shot}_hd.png', bw, True)})"></div>
 <div class="text">{html.escape(text)}</div></div>""" for shot, text in safes) + "</div></div>"
         cards.append((2 if robbery else 1, card))
     lines, pages = lay_out(cards), []
