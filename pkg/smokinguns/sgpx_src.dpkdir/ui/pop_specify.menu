@@ -60,7 +60,7 @@ itemDef {
 	name addressEntry
 	style 1
 	maxchars 64
-	maxPaintChars 18
+	maxPaintChars 24
 	text ""
 	textscale .25
 	TYPE 4

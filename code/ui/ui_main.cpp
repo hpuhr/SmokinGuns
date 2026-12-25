@@ -6074,7 +6074,7 @@ static cvarTable_t		cvarTable[] = {
 	{ &ui_duel_fraglimit, "ui_duel_fraglimit", "5", CVAR_ARCHIVE },
 	{ &ui_duel_timelimit, "ui_duel_timelimit", "0", CVAR_ARCHIVE },
 
-	{ &ui_specifyAddress, "ui_specifyAddress", "0.0.0.0", CVAR_ARCHIVE },
+	{ &ui_specifyAddress, "ui_specifyAddress", "lan.jesterbox.org:27961", CVAR_ARCHIVE },  // our LAN server
 
 	{ &ui_team_fraglimit, "ui_team_fraglimit", "40", CVAR_ARCHIVE },
 	{ &ui_team_timelimit, "ui_team_timelimit", "0", CVAR_ARCHIVE },
