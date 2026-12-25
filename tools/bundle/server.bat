@@ -2,7 +2,7 @@
 rem Start a dedicated Smokin' Guns Remastered server on UDP port 27960:
 rem   server.bat [map] [engine arguments]       for example  server.bat dm_fort +set g_gametype 3
 rem "set BOTS=4" before it keeps the server filled up to 4 players with bots.
-setlocal EnableDelayedExpansion
+setlocal
 set "DIR=%~dp0"
 set "DIR=%DIR:~0,-1%"
 set "MAP=%~1"
@@ -14,9 +14,9 @@ if not exist "%DIR%\hd\extrapaks.txt" (
 	echo The HD packages are missing (hd folder^). Unpack the whole Smokin' Guns Remastered archive again.
 	exit /b 1
 )
-set /p HD=<"%DIR%\hd\extrapaks.txt"
-set HDARGS=-pakpath "%DIR%\hd" -set fs_extrapaks "!HD!"
-endlocal & set "DIR=%DIR%" & set "MAP=%MAP%" & set "BOTS=%BOTS%" & set "HDARGS=%HDARGS%"
+rem for /f, not set /p: that reads only the first 1021 characters of the line
+for /f "usebackq delims=" %%a in ("%DIR%\hd\extrapaks.txt") do set "HD=%%a"
+set HDARGS=-pakpath "%DIR%\hd" -set fs_extrapaks "%HD%"
 rem the engine arguments after the map
 set "REST="
 if not "%~1"=="" shift
