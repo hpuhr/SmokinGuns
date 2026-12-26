@@ -13,6 +13,7 @@ fi
 HD=$(for d in "$DIR"/hd/smokinguns/*.dpk; do n=$(basename "$d" .dpk); printf 'smokinguns/%s ' "${n%_*}"; done)
 set -- -pakpath "$DIR/hd" -set fs_extrapaks "${HD% }" "$@"
 # server.private 1: not listed on the internet, but found by the LAN list of the game
+# vm.timeout: a map may load for longer than the 2 seconds after which the engine gives up on the game code
 exec "$DIR/daemonded" -libpath "$DIR" -homepath "$DIR/home-server" \
-	-set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set server.private 1 \
+	-set vm.timeout 30 -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set server.private 1 \
 	-set bot_minplayers "${BOTS:-0}" "$@" +map "$MAP"

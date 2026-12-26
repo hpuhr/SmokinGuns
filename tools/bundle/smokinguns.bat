@@ -15,4 +15,5 @@ rem for /f, not set /p: that reads only the first 1021 characters of the line
 for /f "usebackq delims=" %%a in ("%DIR%\hd\extrapaks.txt") do set "HD=%%a"
 set HDARGS=-pakpath "%DIR%\hd" -set fs_extrapaks "%HD%"
 rem sv_networkScope 2: a game hosted from the menu lets players in from the internet too
-start "" "%DIR%\daemon.exe" -libpath "%DIR%" -homepath "%DIR%\home" -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set sv_networkScope 2 %HDARGS% %*
+rem vm.timeout: a map may load for longer than the 2 seconds after which the engine gives up on the game code
+start "" "%DIR%\daemon.exe" -libpath "%DIR%" -homepath "%DIR%\home" -set vm.timeout 30 -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set sv_networkScope 2 %HDARGS% %*

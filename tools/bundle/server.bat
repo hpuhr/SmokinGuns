@@ -27,4 +27,5 @@ shift
 goto args
 :run
 rem server.private 1: not listed on the internet, but found by the LAN list of the game
-"%DIR%\daemonded.exe" -libpath "%DIR%" -homepath "%DIR%\home-server" -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set server.private 1 -set bot_minplayers %BOTS% %HDARGS% %REST% +map %MAP%
+rem vm.timeout: a map may load for longer than the 2 seconds after which the engine gives up on the game code
+"%DIR%\daemonded.exe" -libpath "%DIR%" -homepath "%DIR%\home-server" -set vm.timeout 30 -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set server.private 1 -set bot_minplayers %BOTS% %HDARGS% %REST% +map %MAP%

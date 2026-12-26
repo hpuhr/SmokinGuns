@@ -13,5 +13,6 @@ HD=$(for d in "$DIR"/hd/smokinguns/*.dpk; do n=$(basename "$d" .dpk); printf 'sm
 set -- -pakpath "$DIR/hd" -set fs_extrapaks "${HD% }" "$@"
 # sv_networkScope 2: a game hosted from the menu lets players in from the internet too; Daemon
 # lets only the LAN into a game hosted from the client
+# vm.timeout: a map may load for longer than the 2 seconds after which the engine gives up on the game code
 exec "$DIR/daemon" -libpath "$DIR" -homepath "$DIR/home" \
-	-set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set sv_networkScope 2 "$@"
+	-set vm.timeout 30 -set fs_legacypaks 1 -set fs_basepak smokinguns/sgpx -set sv_networkScope 2 "$@"
