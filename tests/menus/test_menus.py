@@ -559,6 +559,21 @@ def test_player_menu_chooses_a_model(client):
 		f"the 8 icons chose {chosen}")
 
 
+def test_backspace_deletes_in_the_player_name(client):
+	client.wait_menu("main")
+	client.cmd("set ui_Name Clint; set name Clint")
+	client.click("main.menu", "settings_button")
+	client.wait_menu("setup_menu")
+	client.click("settings.menu", "player")
+	client.wait_menu("player_menu")
+	client.click("settings_player.menu", "namefield")
+	client.key("BackSpace", "BackSpace", "f", "f")
+	client.key("Return")
+	client.screenshot(os.path.join(SHOTS, "player_name.png"))
+	names = [cvar(client, "ui_Name"), cvar(client, "name")]
+	expect("Cliff" in names, f"the name is {names}, not 'Cliff'")
+
+
 def test_specify_takes_the_address_at_once(client):
 	def typed(expected, what):
 		value = cvar(client, "ui_specifyAddress")
