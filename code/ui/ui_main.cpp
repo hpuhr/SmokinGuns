@@ -1615,35 +1615,18 @@ static void UI_DrawMapCinematic(rectDef_t *rect, float scale, vec4_t color, qboo
 
 
 
-static qboolean updateModel = qtrue;
-static qboolean q3Model = qfalse;
-
+// The portrait of the chosen model. The original turned the 3D model here, but this menu is only
+// open without a map, and then the engine cannot draw a scene.
 static void UI_DrawPlayerModel(rectDef_t *rect) {
-	static playerInfo_t info;
 	char model[MAX_QPATH];
-	vec3_t	viewangles;
-	vec3_t	moveangles;
+	trap_Cvar_VariableStringBuffer( "model", model, sizeof(model) );
 
-	strcpy(model, UI_Cvar_VariableString("model"));
-
-	if (!q3Model) {
-		q3Model = qtrue;
-		updateModel = qtrue;
+	char *skin = strchr( model, '/' );
+	if ( skin ) {
+		*skin++ = '\0';
 	}
-	if (updateModel) {
-		memset( &info, 0, sizeof(playerInfo_t) );
-		viewangles[YAW]   = 180 - 10;
-		viewangles[PITCH] = 0;
-		viewangles[ROLL]  = 0;
-		VectorClear( moveangles );
-		UI_PlayerInfo_SetModel( &info, model);
-		UI_PlayerInfo_SetInfo( &info, LEGS_IDLE, TORSO_PISTOL_STAND, viewangles, vec3_origin, WP_PEACEMAKER, qfalse );
-//		UI_RegisterClientModelname( &info, model, head, team);
-		updateModel = qfalse;
-	}
-
-	UI_DrawPlayer( rect->x, rect->y, rect->w, rect->h, &info, uiInfo.uiDC.realTime / 2);
-
+	UI_DrawHandlePic( rect->x, rect->y, rect->w, rect->h, trap_R_RegisterShaderNoMip(
+		va( "models/wq3_players/%s/icon_%s", model, skin ? skin : "red" ) ) );
 }
 
 static void UI_DrawNetSource(rectDef_t *rect, float scale, vec4_t color, int textStyle) {
@@ -2739,7 +2722,6 @@ static qboolean UI_ClanName_HandleKey(int flags, float *special, int key) {
 			i = uiInfo.teamCount - 1;
 		}
 		trap_Cvar_Set( "ui_teamName", uiInfo.teamList[i].teamName);
-		updateModel = qtrue;
 		return qtrue;
 	}
 	return qfalse;
@@ -5039,7 +5021,6 @@ static void UI_FeederSelection(float feederID, int index) {
 	if (feederID == FEEDER_Q3HEADS) {
 		if (index >= 0 && index < uiInfo.q3HeadCount) {
 			trap_Cvar_Set( "model", uiInfo.q3HeadNames[index]);
-			updateModel = qtrue;
 		}
 	} else if (feederID == FEEDER_MAPS || feederID == FEEDER_ALLMAPS) {
 		int actual, map;
@@ -5312,56 +5293,31 @@ PlayerModel_BuildList
 */
 static void UI_BuildQ3Model_List( void )
 {
-	int		numdirs;
-	int		numfiles;
-	char	dirlist[2048];
-	char	filelist[2048];
-	char	skinname[64];
-	char*	dirptr;
-	char*	fileptr;
-	int		i;
-	int		j;
-	int		dirlen;
-	int		filelen;
+	static char	filelist[32768];
+	char	path[MAX_QPATH];
+	char	*fileptr = filelist;
 
 	uiInfo.q3HeadCount = 0;
 	uiInfo.characterCount = 0;
 
-	// iterate directory of all player models
-	numdirs = trap_FS_GetFileList("models/wq3_players", "/", dirlist, 2048 );
-	dirptr  = dirlist;
-	for (i=0; i<numdirs && uiInfo.q3HeadCount < MAX_PLAYERMODELS; i++,dirptr+=dirlen+1)
+	// Daemon lists no folders of a package, so look through all files for <model>/icon_<skin>.tga
+	int numfiles = trap_FS_GetFileListRecursive( "models/wq3_players", "tga", filelist, sizeof(filelist) );
+	for ( int i = 0; i < numfiles && uiInfo.q3HeadCount < MAX_PLAYERMODELS; i++, fileptr += strlen(fileptr) + 1 )
 	{
-		dirlen = strlen(dirptr);
-
-		if (dirlen && dirptr[dirlen-1]=='/') dirptr[dirlen-1]='\0';
-
-		if (!strcmp(dirptr,".") || !strcmp(dirptr,".."))
+		COM_StripExtension( fileptr, path, sizeof(path) );
+		char *file = strchr( path, '/' );
+		if ( !file || !Str::IsIPrefix( "icon_", file + 1 ) )
 			continue;
+		*file++ = '\0';
 
-		// iterate all skin files in directory
-		numfiles = trap_FS_GetFileList( va("models/wq3_players/%s",dirptr), "tga", filelist, 2048 );
-		fileptr  = filelist;
-		for (j=0; j<numfiles && uiInfo.q3HeadCount < MAX_PLAYERMODELS;j++,fileptr+=filelen+1)
-		{
-			filelen = strlen(fileptr);
-
-			COM_StripExtension(fileptr, skinname, sizeof(skinname));
-
-			// look for icon_????
-			if (Str::IsIPrefix("icon_", skinname))
-			{
-				if (Q_stricmp(skinname, "icon_default") == 0) {
-					Com_sprintf( uiInfo.q3HeadNames[uiInfo.q3HeadCount], sizeof(uiInfo.q3HeadNames[uiInfo.q3HeadCount]), dirptr);
-				} else {
-					Com_sprintf( uiInfo.q3HeadNames[uiInfo.q3HeadCount], sizeof(uiInfo.q3HeadNames[uiInfo.q3HeadCount]), "%s/%s",dirptr, skinname + 5);
-				}
-				Com_Printf("Registering SG model: models/wq3_players/%s/%s\n",dirptr,skinname);
-				uiInfo.q3HeadIcons[uiInfo.q3HeadCount++] = trap_R_RegisterShaderNoMip(va("models/wq3_players/%s/%s",dirptr,skinname));
-			}
+		char *name = uiInfo.q3HeadNames[uiInfo.q3HeadCount];
+		if ( !Q_stricmp( file, "icon_default" ) ) {
+			Q_strncpyz( name, path, sizeof(uiInfo.q3HeadNames[0]) );
+		} else {
+			Com_sprintf( name, sizeof(uiInfo.q3HeadNames[0]), "%s/%s", path, file + 5 );
 		}
+		uiInfo.q3HeadIcons[uiInfo.q3HeadCount++] = trap_R_RegisterShaderNoMip( va( "models/wq3_players/%s/%s", path, file ) );
 	}
-
 }
 
 

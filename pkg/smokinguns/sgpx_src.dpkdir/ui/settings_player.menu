@@ -107,7 +107,7 @@ itemDef {
 itemDef {
 	name modelselection
 	ownerdraw UI_PLAYERMODEL
-	rect 350 50 330 330
+	rect 432 127 136 136
 	style 1
 	decoration 
 	visible 1

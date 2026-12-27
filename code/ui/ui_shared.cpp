@@ -1879,7 +1879,8 @@ qboolean Item_ListBox_HandleKey(itemDef_t *item, int key, qboolean down, qboolea
 					Item_RunScript(item, listPtr->doubleClick);
 				}
 				lastListBoxClickTime = DC->realTime + DOUBLE_CLICK_DELAY;
-				if (item->cursorPos != listPtr->cursorPos) {
+				// the first model is not chosen yet when its place is
+				if (item->cursorPos != listPtr->cursorPos || item->special == FEEDER_Q3HEADS) {
 					item->cursorPos = listPtr->cursorPos;
 					DC->feederSelection(item->special, item->cursorPos);
 				}
