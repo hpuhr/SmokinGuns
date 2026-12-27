@@ -1201,6 +1201,36 @@ void Script_SetFocus(itemDef_t *item, const char **args) {
 	}
 }
 
+// Typing goes to this text field from now on, behind its text, so that Backspace works at once
+static void Item_TextField_Edit(itemDef_t *item) {
+	char buff[1024] = "";
+	editFieldDef_t *editPtr = (editFieldDef_t*)item->typeData;
+	if (item->cvar) {
+		DC->getCVarString(item->cvar, buff, sizeof(buff));
+	}
+	int len = strlen(buff);
+	if (editPtr->maxChars && len > editPtr->maxChars) {
+		len = editPtr->maxChars;
+	}
+	item->cursorPos = len;
+	editPtr->paintOffset = editPtr->maxPaintChars && len > editPtr->maxPaintChars ? len - editPtr->maxPaintChars : 0;
+	g_editingField = qtrue;
+	g_editItem = item;
+}
+
+// editfield <name>: as if the text field was clicked, for the onOpen of a menu
+static void Script_EditField(itemDef_t *item, const char **args) {
+	const char *name;
+	if (String_Parse(args, &name)) {
+		itemDef_t *field = Menu_FindItemByName((menuDef_t*)item->parent, name);
+		if (field && (field->type == ITEM_TYPE_EDITFIELD || field->type == ITEM_TYPE_NUMERICFIELD)) {
+			Menu_ClearFocus((menuDef_t*)item->parent);
+			field->window.flags |= WINDOW_HASFOCUS;
+			Item_TextField_Edit(field);
+		}
+	}
+}
+
 void Script_SetPlayerModel(itemDef_t *item, const char **args) {
 	const char *name;
 	if (String_Parse(args, &name)) {
@@ -1260,6 +1290,7 @@ commandDef_t commandList[] =
 	{"setbackground", &Script_SetBackground},		// works on this
 	{"setitemcolor", &Script_SetItemColor},			// group/name
 	{"setteamcolor", &Script_SetTeamColor},			// sets this background color to team color
+	{"editfield", &Script_EditField},				// name of a text field
 	{"setfocus", &Script_SetFocus},					// sets this background color to team color
 	{"setplayermodel", &Script_SetPlayerModel},		// sets this background color to team color
 	{"setplayerhead", &Script_SetPlayerHead},		// sets this background color to team color
@@ -2746,9 +2777,7 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 					}
 				} else if (item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD) {
 					if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory)) {
-						item->cursorPos = 0;
-						g_editingField = qtrue;
-						g_editItem = item;
+						Item_TextField_Edit(item);
 					}
 				} else {
 					if (Rect_ContainsPoint(&item->window.rect, DC->cursorx, DC->cursory)) {
@@ -2783,9 +2812,7 @@ void Menu_HandleKey(menuDef_t *menu, int key, qboolean down) {
 		case K_ENTER:
 			if (item) {
 				if (item->type == ITEM_TYPE_EDITFIELD || item->type == ITEM_TYPE_NUMERICFIELD) {
-					item->cursorPos = 0;
-					g_editingField = qtrue;
-					g_editItem = item;
+					Item_TextField_Edit(item);
 				} else {
 						Item_Action(item);
 				}

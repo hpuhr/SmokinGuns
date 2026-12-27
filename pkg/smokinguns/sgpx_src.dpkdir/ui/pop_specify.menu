@@ -7,18 +7,19 @@ menuDef {
     	name "specify_popmenu"
     	visible 0
     	fullscreen 0
-	rect 145 145 350 190
+	rect 4 145 632 190
 	focusColor 1 .75 0 1
-    	style 1    	
+    	style 1
 	border 1
 	popup
+	onOpen { editfield addressEntry }
 	onESC { close specify_popmenu ; open joinserver }
 
 
 
 itemDef {
 	name window
-	rect 0 0 350 190
+	rect 0 0 632 190
 	style 3
 	background "ui/wq3_assets/menu_pop2.tga"
 	border 0
@@ -35,13 +36,13 @@ itemDef {
 	style 0
 	decoration
 	textscale .45
-	rect 1 27 350 30
+	rect 1 27 632 30
 	textalign 1
-	textalignx 175
+	textalignx 316
 	textaligny 24
 	forecolor 0 0 0 1
 	visible 1
-	
+
 	}
 itemDef {
 	name address
@@ -49,9 +50,9 @@ itemDef {
 	style 0
 	decoration
 	textscale .45
-	rect 0 26 350 30
+	rect 0 26 632 30
 	textalign 1
-	textalignx 175
+	textalignx 316
 	textaligny 24
 	forecolor 1 1 1 1
 	visible 1
@@ -60,12 +61,12 @@ itemDef {
 	name addressEntry
 	style 1
 	maxchars 64
-	maxPaintChars 24
+	maxPaintChars 50
 	text ""
 	textscale .5
 	TYPE 4
 	cvar "ui_specifyAddress"
-	rect 22 70 306 40
+	rect 10 70 612 40
 	textalign 0
 	textalignx 6
 	textaligny 29
@@ -84,28 +85,28 @@ itemDef {
 	textscale .4
 	style WINDOW_STYLE_FILLED
 	background "ui/wq3_assets/button.tga"
-	rect 152 124 46 40
+	rect 293 124 46 40
 	textalign 1
 	textalignx 23
 	textaligny 29
 	forecolor 1 1 1 1
-	backcolor 1 1 1 1 
+	backcolor 1 1 1 1
 	visible 1
 	action { play "sound/misc/menu1.wav" ;
-	uiScript specifyServer; 
-	close specify_popmenu ; 
+	uiScript specifyServer;
+	close specify_popmenu ;
 	open joinserver }
-	mouseEnter { show yes_alt } 
-	mouseExit { hide yes_alt } 	
+	mouseEnter { show yes_alt }
+	mouseExit { hide yes_alt }
 	}
 itemDef {
       	name yes_alt
 	group grpControlbutton
 	style WINDOW_STYLE_SHADER
 	background "ui/wq3_assets/button_selected.tga"
- 	rect 152 124 46 40
+ 	rect 293 124 46 40
       	visible 0
-	decoration	  
+	decoration
     	}
 
 }

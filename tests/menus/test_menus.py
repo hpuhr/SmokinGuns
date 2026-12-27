@@ -543,6 +543,50 @@ def cvar(client, name):
 	return m.group(1)
 
 
+def test_player_menu_chooses_a_model(client):
+	client.wait_menu("main")
+	client.click("main.menu", "settings_button")
+	client.wait_menu("setup_menu")
+	client.click("settings.menu", "player")
+	client.wait_menu("player_menu")
+	x, y = 67, 50 + 160 # the list headlist in the menu at y 50
+	chosen = []
+	for i in range(8): # beginning with the first, which was not selectable
+		client.click_at(x + 32 * i + 16, y + 16)
+		chosen.append(cvar(client, "model"))
+	client.screenshot(os.path.join(SHOTS, "player_menu.png"))
+	expect(sorted(chosen) == sorted(f"wq_{m}/{s}" for m in ("male1", "male2", "male3", "female1") for s in ("red", "blue")),
+		f"the 8 icons chose {chosen}")
+
+
+def test_specify_takes_the_address_at_once(client):
+	def typed(expected, what):
+		value = cvar(client, "ui_specifyAddress")
+		expect(value == expected, f"{what}: the address is {value!r}, not {expected!r}")
+
+	client.wait_menu("main")
+	client.cmd("set ui_specifyAddress 10.0.0.12")
+	client.click("main.menu", "joinserver_button")
+	client.click("pop_multiplayer.menu", "join")
+	client.wait_menu("joinserver")
+	client.click("joinserver.menu", "specify")
+	client.wait_menu("specify_popmenu")
+	client.key("BackSpace", "BackSpace", "3", "4") # without a click into the field
+	typed("10.0.0.34", "after opening")
+	client.click("pop_specify.menu", "addressEntry")
+	client.key("BackSpace", "5")
+	typed("10.0.0.35", "after a click")
+	for _ in range(9):
+		client.key("BackSpace")
+	name = "a-rather-long-host-name.for-the-lan-party.example"
+	client.key(*({"-": "minus", ".": "period"}.get(c, c) for c in name))
+	typed(name, "a long name")
+	client.screenshot(os.path.join(SHOTS, "specify.png"))
+	client.key("Return")
+	client.click("pop_specify.menu", "yes")
+	client.wait_state(lambda s: "specify_popmenu" not in s["visible"] and "joinserver" in s["visible"], "back in the browser")
+
+
 def bots_in_status(client):
 	start = len(client.log_text())
 	client.cmd("status")
