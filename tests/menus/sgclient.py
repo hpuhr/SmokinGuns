@@ -96,7 +96,7 @@ def menu_rects(menu_file, screen=None):
 	else:
 		with zipfile.ZipFile(SG_PAK) as pak:
 			text = pak.read("ui/" + menu_file).decode("latin-1")
-	text = re.sub(r"//[^\n]*", "", text)
+	text = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
 	defines = dict(re.findall(r"^#define\s+(\w+)\s+(\S+)", text, re.M))
 	items = []
 	menu = {"x": 0.0, "y": 0.0}

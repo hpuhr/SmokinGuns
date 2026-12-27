@@ -574,6 +574,61 @@ def test_backspace_deletes_in_the_player_name(client):
 	expect("Cliff" in names, f"the name is {names}, not 'Cliff'")
 
 
+def test_backspace_deletes_in_every_text_field(client):
+	wrong = []
+
+	def check(where, cvar_name, rect):
+		"""rect None: the field is reached with Tab from the one before"""
+		client.cmd(f"set {cvar_name} 123")
+		if rect:
+			x, y, w, h = rect
+			client.click_at(x + w / 2, y + h / 2)
+		else:
+			client.key("Tab")
+		client.key("BackSpace", "7")
+		value = cvar(client, cvar_name)
+		if value != "127":
+			wrong.append(f"{where} {cvar_name} {value!r}")
+
+	client.wait_menu("main")
+	client.click("main.menu", "joinserver_button")
+	client.click("pop_multiplayer.menu", "join")
+	client.wait_menu("joinserver")
+	for button, name, file, fields in (
+			("password", "password_popmenu", "pop_password.menu", {"passwordEntry": "password"}),
+			("createFavorite", "createfavorite_popmenu", "pop_createfavorite.menu", {"nameEntry": "ui_favoriteName", "addressEntry": "ui_favoriteAddress"}),
+			("findplayer", "findplayer_popmenu", "pop_findplayer.menu", {"namefield": "ui_findplayer"})):
+		client.click("joinserver.menu", button)
+		client.wait_menu(name)
+		rects = menu_rects(file, client.screen_size())
+		for field, cvar_name in fields.items():
+			check(name, cvar_name, rects[field])
+			client.key("Return")
+		if name == "createfavorite_popmenu":
+			check(name, "ui_favoriteName", rects["nameEntry"])
+			check(name + " with Tab", "ui_favoriteAddress", None)
+			client.key("Return")
+		client.key("Escape")
+		client.wait_state(lambda s: name not in s["visible"], f"{name} closed")
+	back_to_main(client)
+
+	server = ("sv_hostname", "g_password", "timelimit", "g_roundtime", "sv_maxrate", "sv_zombietime", "sv_reconnectlimit", "ui_blueteam", "ui_redteam")
+	for file, name in (("skirmish.menu", "skirmish"), ("createserver.menu", "createserver")):
+		if name == "skirmish":
+			client.click("main.menu", "createserver_button")
+		else:
+			client.click("main.menu", "joinserver_button")
+			client.click("pop_multiplayer.menu", "create")
+		client.wait_menu(name)
+		rects = menu_rects(file, client.screen_size())
+		for cvar_name in (c for c in server if "cvar:" + c in rects):
+			check(name, cvar_name, rects["cvar:" + cvar_name])
+			client.key("Return")
+		client.screenshot(os.path.join(SHOTS, f"fields_{name}.png"))
+		back_to_main(client)
+	expect(not wrong, f"Backspace fails in {wrong}")
+
+
 def test_specify_takes_the_address_at_once(client):
 	def typed(expected, what):
 		value = cvar(client, "ui_specifyAddress")
