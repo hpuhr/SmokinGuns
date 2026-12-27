@@ -54,6 +54,10 @@ bool VMCvar_IsRegistered( const char *name );
 
 #ifndef SDK_BASEGAME
 #define	GAME_VERSION		BASEGAME "-1"
+
+// The version of Smokin' Guns Remastered. Server and players need the same one, so change it with
+// every release and patch: a game with another version gets a message instead of the server's package.
+#define SGPX_VERSION	"0.14.1"
 #else
 #define	GAME_VERSION		SDK_BASEGAME "-1"
 #endif

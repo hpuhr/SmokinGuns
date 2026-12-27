@@ -1412,6 +1412,8 @@ to the server machine, but qfalse on map changes and tournement
 restarts.
 ============
 */
+static Cvar::Cvar<std::string> sg_remastered( "sg_remastered", "version of the server's game", Cvar::SERVERINFO | Cvar::ROM, SGPX_VERSION );
+
 const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
 	const char		*value;
 //	char		*areabits;
@@ -1453,6 +1455,15 @@ const char *ClientConnect( int clientNum, qboolean firstTime, qboolean isBot ) {
 			return "Please download " PRODUCT_NAME " " PRODUCT_VERSION " from " PRODUCT_URL ;
 	}
 #endif
+
+	// Without this, a game with another package downloads the server's for minutes, while its screen says "Connecting"
+	if ( firstTime && !isBot && strcmp( Info_ValueForKey( userinfo, "ip" ), "localhost" ) ) {
+		value = Info_ValueForKey( userinfo, "cg_remastered" );
+		if ( strcmp( value, SGPX_VERSION ) ) {
+			return va( "Wrong version: the server has " SGPX_VERSION ", your game has %s. Both need the same version.",
+				*value ? value : "an older one" );
+		}
+	}
 
 	value = Info_ValueForKey( userinfo, "version" );
 	int verMinor;

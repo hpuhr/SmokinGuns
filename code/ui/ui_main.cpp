@@ -857,6 +857,30 @@ bool UI_ConnectEscape( void ) {
 	return true;
 }
 
+// The server compares it with its own, see ClientConnect
+static Cvar::Cvar<std::string> cg_remastered( "cg_remastered", "version of this game", Cvar::USERINFO | Cvar::ROM, SGPX_VERSION );
+
+// Servers before 0.14.1 do not compare the versions. The engine then downloads the server's game package,
+// very slowly, so say what is wrong instead. Maps are still downloaded.
+static void UI_CheckServerVersion( const cgClientState_t &cs ) {
+	char name[MAX_QPATH], info[MAX_INFO_STRING];
+	if ( cs.connState != connstate_t::CA_CONNECTED && cs.connState != connstate_t::CA_DOWNLOADING ) {
+		return;
+	}
+	trap_Cvar_VariableStringBuffer( "cl_downloadName", name, sizeof(name) );
+	if ( !strstr( name, "smokinguns/sgpx_" ) ) {
+		return;
+	}
+	trap_GetConfigString( CS_SERVERINFO, info, sizeof(info) );
+	std::string version = Info_ValueForKey( info, "sg_remastered" );
+	trap_Cvar_Set( "ui_singlePlayerActive", "0" );	// it would hide the message
+	if ( version == SGPX_VERSION ) {
+		Sys::Drop( "Wrong version: the server and your game are both " SGPX_VERSION ", but their files differ. Both need the same package." );
+	}
+	Sys::Drop( "Wrong version: the server has %s, your game has " SGPX_VERSION ". Both need the same version.",
+		version.empty() ? "an older one" : version );
+}
+
 static void UI_ConnectTimeout( const cgClientState_t &cs, int realtime ) {
 	static int start;  // when the client began waiting for the server's answer, 0 when it isn't
 	if ( !UI_AwaitingServer( cs ) || cs.connState == connstate_t::CA_CONNECTED ) {
@@ -883,6 +907,7 @@ void _UI_Refresh( int realtime, cgClientState_t cstate )
 	uiInfo.cstate = cstate;
 	UI_UpdateScreen( cstate.connState );
 	UI_ConnectTimeout( cstate, realtime );
+	UI_CheckServerVersion( cstate );
 
 	//if ( !( trap_Key_GetCatcher() & KEYCATCH_UI ) ) {
 	//	return;
@@ -5566,6 +5591,9 @@ void _UI_SetActiveMenu( uiMenuCommand_t menu ) {
 			Menus_CloseAll();
 			Menus_ActivateByName("main");
 			trap_Cvar_VariableStringBuffer("com_errorMessage", buf, sizeof(buf));
+			if (const char *own = strstr(buf, "CGame VM: Wrong version")) {	// from UI_CheckServerVersion
+				trap_Cvar_Set("com_errorMessage", own + strlen("CGame VM: "));
+			}
 			if (strlen(buf)) {
 				if (!ui_singlePlayerActive.integer) {
 					Menus_ActivateByName("error_popmenu");
